@@ -13,6 +13,7 @@ import {
   type FeaturedLocationRole,
 } from '@/features/inventory/featuredLocations';
 import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
 
 const DETAIL_ROLE_LABELS: Record<FeaturedLocationRole, string> = {
   storeSale: '門市可售',
@@ -30,6 +31,7 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onAddToCart?: (product: Product) => void;
   onEdit?: (product: Product) => void;
+  onViewLogs?: (product: Product) => void;
   showAddToCart?: boolean;
   zIndexClassName?: string;
 }
@@ -41,10 +43,12 @@ export function ProductDetailModal({
   onClose,
   onAddToCart,
   onEdit,
+  onViewLogs,
   showAddToCart = true,
   zIndexClassName,
 }: ProductDetailModalProps) {
   const storeName = useSessionStore((s) => s.storeName);
+  const navigateToProductLogs = useUiStore((s) => s.navigateToProductLogs);
   // 結帳頁一直掛著這個視窗；打開時才讀庫存地點，不在每次進結帳頁時多打一次 API。
   const { locations, isLoading: locationsLoading } = useLocations({ enabled: open });
   const [activeProduct, setActiveProduct] = useState<Product | null>(product);
@@ -306,7 +310,26 @@ export function ProductDetailModal({
         </div>
 
         {/* 彈窗底部操作按鈕 */}
-        <div className="flex justify-end gap-3 pt-2">
+        <div className="flex flex-wrap justify-end gap-3 pt-2">
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => {
+              if (onViewLogs) {
+                onViewLogs(currentProduct);
+              } else {
+                navigateToProductLogs({
+                  id: currentProduct.id,
+                  sku: currentProduct.sku,
+                  name: currentProduct.name,
+                });
+              }
+              onClose();
+            }}
+            className="text-sm font-semibold text-amber-300 border-amber-700/60 hover:bg-amber-950/40"
+          >
+            查看此商品異動紀錄
+          </Button>
           {onEdit && (
             <Button
               variant="secondary"

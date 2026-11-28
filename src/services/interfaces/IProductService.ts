@@ -11,14 +11,11 @@ import type {
   InventoryTransferRequest,
   InventoryAdjustRequest,
   BatchInventoryAdjustRequest,
-  InventoryAdjustmentLog,
   MoveAllInventoryRequest,
   CreateInventoryReceiptRequest,
   InventoryReceipt,
-  InventoryReceiptPage,
-  InventoryReceiptQuery,
-  InventoryMovementPage,
-  InventoryMovementQuery,
+  InventoryLogPage,
+  InventoryLogQuery,
 } from '@/types/inventory';
 
 export interface IProductService {
@@ -41,8 +38,7 @@ export interface IProductService {
   /** 把該地點設成絕對數量，可以是負數。 */
   adjustStock(request: InventoryAdjustRequest): Promise<boolean>;
   batchAdjustStock(request: BatchInventoryAdjustRequest): Promise<boolean>;
-  getStockAdjustmentLogs(): Promise<InventoryAdjustmentLog[]>;
   createReceipt(request: CreateInventoryReceiptRequest): Promise<InventoryReceipt>;
-  searchReceipts(query?: InventoryReceiptQuery): Promise<InventoryReceiptPage>;
-  searchMovements(query?: InventoryMovementQuery): Promise<InventoryMovementPage>;
+  /** 統一庫存異動紀錄分頁查詢（進貨、調整/調撥、結帳銷售與退貨）。 */
+  searchInventoryLogs(query?: InventoryLogQuery): Promise<InventoryLogPage>;
 }

@@ -171,15 +171,6 @@ export interface BatchInventoryAdjustRequest {
   note?: string;
 }
 
-export interface InventoryAdjustmentLog {
-  id: string;
-  timestamp: string;
-  operatorName: string;
-  items: InventoryItemAdjustment[];
-  totalQtyChange: number;
-  note?: string;
-}
-
 export interface InventoryReceiptLineRequest {
   productId: string;
   quantity: number;
@@ -211,13 +202,45 @@ export interface InventoryReceipt {
   totalQuantity: number;
 }
 
-export interface InventoryReceiptPage {
-  items: InventoryReceipt[];
+export type InventoryLogCategory = 'receipt' | 'adjustment' | 'checkout';
+export type InventoryLogCategoryFilter = 'all' | InventoryLogCategory;
+export type InventoryLogSourceType = 'receipt' | 'adjustment' | 'transfer' | 'checkout_order';
+
+/** GET /inventory/logs 依操作單據（sourceType + sourceId）聚合的一筆異動紀錄。 */
+export interface InventoryLog {
+  id: string;
+  category: InventoryLogCategory;
+  sourceType: InventoryLogSourceType;
+  createdAt: string;
+  operatorName: string;
+  totalQtyChange: number;
+  note?: string | null;
+  orderNumber?: string | null;
+  branchName?: string | null;
+  supplier?: string | null;
+  items: InventoryItemAdjustment[];
+}
+
+export interface InventoryLogPage {
+  items: InventoryLog[];
   page: number;
   pageSize: number;
   total: number;
 }
 
+export interface InventoryLogQuery {
+  category?: InventoryLogCategoryFilter;
+  storeName?: string;
+  locationId?: string;
+  productId?: string;
+  keyword?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** Mock 內部儲存單列流水用。 */
 export type InventoryMovementType =
   | 'receipt'
   | 'transfer_out'
@@ -233,32 +256,13 @@ export interface InventoryMovement {
   sku?: string;
   name?: string;
   locationId: string;
+  locationName?: string;
   quantityDelta: number;
   quantityAfter: number;
   reason?: string;
+  sourceType?: InventoryLogSourceType;
   sourceId: string;
+  seq?: number;
   operatorName: string;
   createdAt: string;
-}
-
-export interface InventoryMovementPage {
-  items: InventoryMovement[];
-  page: number;
-  pageSize: number;
-  total: number;
-}
-
-export interface InventoryReceiptQuery {
-  locationId?: string;
-  productId?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface InventoryMovementQuery {
-  productId?: string;
-  locationId?: string;
-  type?: string;
-  page?: number;
-  pageSize?: number;
 }

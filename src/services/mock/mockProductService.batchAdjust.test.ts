@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Product } from '@/types/product';
 import { MockProductService } from './mockProductService';
-import { getProducts, getStockLogs, setProducts } from './storageHelper';
+import { getProducts, setProducts } from './storageHelper';
 import { defaultLocationRows, LOCATIONS_STORAGE_KEY } from './inventoryCatalog';
 
 const NORMAL = 'e1a10001-0000-4000-8000-000000000001';
@@ -34,18 +34,22 @@ describe('mock batchAdjustStock 異動原因選填', () => {
   });
 
   it('accepts a transfer without a reason', async () => {
-    await expect(new MockProductService().batchAdjustStock({ adjustments: [transfer] })).resolves.toBe(true);
+    const service = new MockProductService();
+    await expect(service.batchAdjustStock({ adjustments: [transfer] })).resolves.toBe(true);
     const rows = getProducts()[0].inventories;
     expect(rows.find((r) => r.location === NORMAL)?.quantity).toBe(3);
     expect(rows.find((r) => r.location === RETURNED)?.quantity).toBe(2);
-    expect(getStockLogs()[0].note).toBeUndefined();
+    const logs = await service.searchInventoryLogs({ category: 'adjustment' });
+    expect(logs.items[0].note).toBeNull();
   });
 
   it('treats a blank reason as none and trims a filled one', async () => {
     const service = new MockProductService();
     await service.batchAdjustStock({ adjustments: [transfer], note: '   ' });
-    expect(getStockLogs().some((log) => log.note === undefined)).toBe(true);
+    let logs = await service.searchInventoryLogs({ category: 'adjustment' });
+    expect(logs.items.some((log) => !log.note)).toBe(true);
     await service.batchAdjustStock({ adjustments: [transfer], note: '  補貨  ' });
-    expect(getStockLogs().some((log) => log.note === '補貨')).toBe(true);
+    logs = await service.searchInventoryLogs({ category: 'adjustment' });
+    expect(logs.items.some((log) => log.note === '補貨')).toBe(true);
   });
 });

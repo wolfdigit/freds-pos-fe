@@ -4,9 +4,18 @@ import { getHashFromState } from '@/utils/hashRouter';
 import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
 
 export type ActiveTab = 'checkout' | 'inventory' | 'customers' | 'settings' | 'reports';
+export type InventorySubTab = 'products' | 'logs';
+
+export interface InventoryLogProductTarget {
+  id: string;
+  sku: string;
+  name: string;
+}
 
 interface UiStore {
   activeTab: ActiveTab | null;
+  inventorySubTab: InventorySubTab;
+  inventoryLogProduct: InventoryLogProductTarget | null;
   isSidebarCollapsed: boolean;
   isManualPriceModalOpen: boolean;
   isPaymentModalOpen: boolean;
@@ -18,9 +27,16 @@ interface UiStore {
 
   toggleSidebar: () => void;
   setActiveTab: (tab: ActiveTab | null) => void;
+  setInventorySubTab: (subTab: InventorySubTab) => void;
+  navigateToProductLogs: (product: InventoryLogProductTarget) => void;
+  clearInventoryLogProduct: () => void;
   navigateToCustomer: (customerId: string) => void;
   setSelectedCustomerId: (id: string | null) => void;
-  syncStateFromHash: (tab: ActiveTab | null, customerId: string | null) => void;
+  syncStateFromHash: (
+    tab: ActiveTab | null,
+    customerId: string | null,
+    inventorySubTab?: InventorySubTab
+  ) => void;
   openManualPriceModal: (item: CartItem) => void;
   closeManualPriceModal: () => void;
   openPaymentModal: () => void;
@@ -32,9 +48,13 @@ interface UiStore {
   closeAllOverlays: () => void;
 }
 
-function syncHashWithState(activeTab: ActiveTab | null, selectedCustomerId: string | null) {
+function syncHashWithState(
+  activeTab: ActiveTab | null,
+  selectedCustomerId: string | null,
+  inventorySubTab: InventorySubTab = 'products'
+) {
   if (typeof window === 'undefined') return;
-  const targetHash = getHashFromState(activeTab, selectedCustomerId);
+  const targetHash = getHashFromState(activeTab, selectedCustomerId, inventorySubTab);
   if (window.location.hash !== targetHash) {
     window.location.hash = targetHash;
   }
@@ -42,6 +62,8 @@ function syncHashWithState(activeTab: ActiveTab | null, selectedCustomerId: stri
 
 export const useUiStore = create<UiStore>((set) => ({
   activeTab: null,
+  inventorySubTab: 'products',
+  inventoryLogProduct: null,
   isSidebarCollapsed: false,
   isManualPriceModalOpen: false,
   isPaymentModalOpen: false,
@@ -59,12 +81,34 @@ export const useUiStore = create<UiStore>((set) => ({
         return state;
       }
       const customerId = tab === 'customers' ? state.selectedCustomerId : null;
-      syncHashWithState(tab, customerId);
+      const subTab = tab === 'inventory' ? state.inventorySubTab : 'products';
+      syncHashWithState(tab, customerId, subTab);
       return {
         activeTab: tab,
         isSidebarCollapsed: tab !== null,
       };
     }),
+  setInventorySubTab: (subTab) =>
+    set((state) => {
+      if (state.activeTab === 'inventory') {
+        syncHashWithState('inventory', null, subTab);
+      }
+      return { inventorySubTab: subTab };
+    }),
+  navigateToProductLogs: (product) =>
+    set((state) => {
+      if (state.activeTab !== 'inventory' && !confirmDiscardUnsavedChanges()) {
+        return state;
+      }
+      syncHashWithState('inventory', null, 'logs');
+      return {
+        activeTab: 'inventory',
+        inventorySubTab: 'logs',
+        inventoryLogProduct: { id: product.id, sku: product.sku, name: product.name },
+        isSidebarCollapsed: true,
+      };
+    }),
+  clearInventoryLogProduct: () => set({ inventoryLogProduct: null }),
   navigateToCustomer: (customerId) =>
     set((state) => {
       if (state.activeTab !== 'customers' && !confirmDiscardUnsavedChanges()) {
@@ -84,19 +128,24 @@ export const useUiStore = create<UiStore>((set) => ({
       }
       return { selectedCustomerId: id };
     }),
-  syncStateFromHash: (tab, customerId) =>
+  syncStateFromHash: (tab, customerId, inventorySubTab = 'products') =>
     set((state) => {
-      if (state.activeTab === tab && state.selectedCustomerId === customerId) {
+      if (
+        state.activeTab === tab &&
+        state.selectedCustomerId === customerId &&
+        state.inventorySubTab === inventorySubTab
+      ) {
         return state;
       }
       // 瀏覽器返回 / 手動改網址：有未存檔變更且使用者取消時，把網址改回目前頁面。
       if (tab !== state.activeTab && !confirmDiscardUnsavedChanges()) {
-        syncHashWithState(state.activeTab, state.selectedCustomerId);
+        syncHashWithState(state.activeTab, state.selectedCustomerId, state.inventorySubTab);
         return state;
       }
       return {
         activeTab: tab,
         selectedCustomerId: customerId,
+        inventorySubTab,
         isSidebarCollapsed: tab !== null,
       };
     }),

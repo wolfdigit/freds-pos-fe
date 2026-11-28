@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { productService } from '@/services';
+import type { InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
+import type { StoreDto } from '@/types/system';
+import { formatDate, nowIso } from '@/utils/date';
+import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
+import { useToastStore } from '@/components/feedback/toastStore';
+import { errorMessage } from '@/auth/businessError';
+
+export type LogStoreFilter = { kind: 'store'; storeName: string } | { kind: 'all' };
+
+export const ALL_LOCATIONS_LOG_FILTER: LogStoreFilter = { kind: 'all' };
+const LOGS_PAGE_SIZE = 20;
+
+export interface LogStoreButton {
+  key: string;
+  label: string;
+  filter: LogStoreFilter;
+}
+
+/** 預設與商品頁、日報表一致：有登入門市時預設看該門市的綁定庫存點；未選門市（管理員）時看全部據點。 */
+export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
+  const name = loginStoreName.trim();
+  return name ? { kind: 'store', storeName: name } : ALL_LOCATIONS_LOG_FILTER;
+}
+
+export function logStoreButtons(stores: readonly StoreDto[], loginStoreName: string): LogStoreButton[] {
+  const login = loginStoreName.trim();
+  const buttons: LogStoreButton[] = [];
+  if (login) {
+    buttons.push({ key: `store:${login}`, label: login, filter: { kind: 'store', storeName: login } });
+  }
+  buttons.push({ key: 'all', label: '全部據點', filter: ALL_LOCATIONS_LOG_FILTER });
+  const others = [...new Set(stores.map((s) => s.name))]
+    .filter((name) => name && name !== login)
+    .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  for (const name of others) {
+    buttons.push({ key: `store:${name}`, label: name, filter: { kind: 'store', storeName: name } });
+  }
+  return buttons;
+}
+
+export function logStoreKey(filter: LogStoreFilter): string {
+  return filter.kind === 'all' ? 'all' : `store:${filter.storeName}`;
+}
+
+/** 把 YYYY-MM-DD（本地日曆日）轉成後端 startDate / endDate（endDate 為隔天零點）。 */
+export function localDateBounds(startDate: string, endDate: string): { startDate?: string; endDate?: string } {
+  const parseStart = (ymd: string): Date | null => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+    if (!m) return null;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const parseEndExclusive = (ymd: string): Date | null => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+    if (!m) return null;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+
+  const s = startDate ? parseStart(startDate) : null;
+  const e = endDate ? parseEndExclusive(endDate) : null;
+  return {
+    ...(s ? { startDate: s.toISOString() } : {}),
+    ...(e ? { endDate: e.toISOString() } : {}),
+  };
+}
+
+export function shiftLocalDays(daysOffset: number): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysOffset);
+  return formatDate(target.toISOString());
+}
+
+export type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
+
+export function useInventoryLogs(enabled: boolean) {
+  const loginStoreName = useSessionStore((s) => s.storeName).trim();
+  const targetProduct = useUiStore((s) => s.inventoryLogProduct);
+  const clearTargetProduct = useUiStore((s) => s.clearInventoryLogProduct);
+  const showToast = useToastStore((s) => s.showToast);
+
+  const [storeFilter, setStoreFilter] = useState<LogStoreFilter>(() => defaultLogStoreFilter(loginStoreName));
+  useEffect(() => {
+    setStoreFilter(defaultLogStoreFilter(loginStoreName));
+  }, [loginStoreName]);
+
+  const [category, setCategory] = useState<InventoryLogCategoryFilter>('all');
+  const [locationId, setLocationId] = useState<string>('');
+  const [keyword, setKeyword] = useState<string>('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+
+  const [logs, setLogs] = useState<InventoryLog[]>([]);
+  const [total, setTotal] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [keyword]);
+
+  const applyDatePreset = useCallback((preset: DatePreset) => {
+    setDatePreset(preset);
+    const today = formatDate(nowIso());
+    if (preset === 'all') {
+      setStartDate('');
+      setEndDate('');
+    } else if (preset === 'today') {
+      setStartDate(today);
+      setEndDate(today);
+    } else if (preset === '7d') {
+      setStartDate(shiftLocalDays(-6));
+      setEndDate(today);
+    } else if (preset === '30d') {
+      setStartDate(shiftLocalDays(-29));
+      setEndDate(today);
+    }
+  }, []);
+
+  const updateStartDate = useCallback((val: string) => {
+    setDatePreset('custom');
+    setStartDate(val);
+  }, []);
+
+  const updateEndDate = useCallback((val: string) => {
+    setDatePreset('custom');
+    setEndDate(val);
+  }, []);
+
+  const queryParams = useMemo(() => {
+    const bounds = localDateBounds(startDate, endDate);
+    return {
+      category,
+      storeName: storeFilter.kind === 'store' ? storeFilter.storeName : undefined,
+      locationId: locationId || undefined,
+      productId: targetProduct?.id || undefined,
+      keyword: debouncedKeyword || undefined,
+      ...bounds,
+    };
+  }, [category, storeFilter, locationId, targetProduct?.id, debouncedKeyword, startDate, endDate]);
+
+  const fetchFirstPage = useCallback(async () => {
+    if (!enabled) return;
+    const seq = ++requestSeq.current;
+    setIsLoading(true);
+    try {
+      const res = await productService.searchInventoryLogs({
+        ...queryParams,
+        page: 1,
+        pageSize: LOGS_PAGE_SIZE,
+      });
+      if (seq !== requestSeq.current) return;
+      setLogs(res.items);
+      setTotal(res.total);
+      setPage(1);
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      setLogs([]);
+      setTotal(0);
+      showToast(errorMessage(err, '載入庫存異動紀錄失敗'), 'error');
+    } finally {
+      if (seq === requestSeq.current) setIsLoading(false);
+    }
+  }, [enabled, queryParams, showToast]);
+
+  useEffect(() => {
+    void fetchFirstPage();
+  }, [fetchFirstPage]);
+
+  const loadMore = useCallback(async () => {
+    if (!enabled || isLoading || isLoadingMore || logs.length >= total) return;
+    const nextPage = page + 1;
+    const seq = requestSeq.current;
+    setIsLoadingMore(true);
+    try {
+      const res = await productService.searchInventoryLogs({
+        ...queryParams,
+        page: nextPage,
+        pageSize: LOGS_PAGE_SIZE,
+      });
+      if (seq !== requestSeq.current) return;
+      setLogs((prev) => {
+        const seen = new Set(prev.map((r) => `${r.sourceType}:${r.id}`));
+        const appended = res.items.filter((r) => !seen.has(`${r.sourceType}:${r.id}`));
+        return [...prev, ...appended];
+      });
+      setTotal(res.total);
+      setPage(nextPage);
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      showToast(errorMessage(err, '載入更多異動紀錄失敗'), 'error');
+    } finally {
+      if (seq === requestSeq.current) setIsLoadingMore(false);
+    }
+  }, [enabled, isLoading, isLoadingMore, logs.length, total, page, queryParams, showToast]);
+
+  const resetFilters = useCallback(() => {
+    setCategory('all');
+    setLocationId('');
+    setKeyword('');
+    setDebouncedKeyword('');
+    applyDatePreset('all');
+    clearTargetProduct();
+  }, [applyDatePreset, clearTargetProduct]);
+
+  return {
+    loginStoreName,
+    storeFilter,
+    setStoreFilter,
+    category,
+    setCategory,
+    locationId,
+    setLocationId,
+    keyword,
+    setKeyword,
+    startDate,
+    endDate,
+    datePreset,
+    applyDatePreset,
+    updateStartDate,
+    updateEndDate,
+    targetProduct,
+    clearTargetProduct,
+    resetFilters,
+    logs,
+    total,
+    hasMore: logs.length < total,
+    isLoading,
+    isLoadingMore,
+    loadMore,
+    reload: fetchFirstPage,
+  };
+}
