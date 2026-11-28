@@ -2,7 +2,7 @@ import { Input } from '@/components/common/Input';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
-import type { Customer } from '@/types/customer';
+import { getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { cn } from '@/utils/cn';
 
 interface CustomerListPanelProps {
@@ -32,14 +32,6 @@ export function CustomerListPanel({
   total,
   onPageChange,
 }: CustomerListPanelProps) {
-
-  const getBadgeColor = (tier: string) => {
-    if (tier === 'S') return 'purple';
-    if (tier === 'A') return 'amber';
-    if (tier === 'B') return 'cyan';
-    if (tier === 'Retail') return 'emerald';
-    return 'zinc';
-  };
 
   return (
     <div className="flex h-full w-80 flex-col border-r border-zinc-800 pr-4">
@@ -87,29 +79,65 @@ export function CustomerListPanel({
         ) : (
           customers.map((c) => {
             const isSelected = selectedId === c.id;
+            const isWatch = c.vipTier === 'watch';
+            const isBlocked = c.vipTier === 'blocked';
             return (
               <button
                 key={c.id}
                 onClick={() => onSelect(c.id)}
                 className={cn(
                   'w-full rounded-xl border p-3 text-left transition-all duration-150',
-                  isSelected
+                  isBlocked
+                    ? isSelected
+                      ? 'border-rose-400 bg-rose-950/75 ring-1 ring-rose-400/60 shadow-md shadow-rose-950/50'
+                      : 'border-rose-700/70 bg-rose-950/45 hover:border-rose-500/80 hover:bg-rose-950/65'
+                    : isWatch
+                    ? isSelected
+                      ? 'border-amber-400 bg-amber-950/75 ring-1 ring-amber-400/60 shadow-md shadow-amber-950/50'
+                      : 'border-amber-700/70 bg-amber-950/40 hover:border-amber-500/80 hover:bg-amber-950/60'
+                    : isSelected
                     ? 'border-cyan-500/80 bg-cyan-950/30 shadow-md shadow-cyan-950/30'
                     : 'border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700 hover:bg-zinc-800/50'
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <p className={cn('text-base font-semibold', isSelected ? 'text-cyan-300' : 'text-zinc-100')}>
+                  <p
+                    className={cn(
+                      'text-base font-semibold',
+                      isBlocked
+                        ? isSelected
+                          ? 'text-rose-200'
+                          : 'text-rose-100'
+                        : isWatch
+                        ? isSelected
+                          ? 'text-amber-200'
+                          : 'text-amber-100'
+                        : isSelected
+                        ? 'text-cyan-300'
+                        : 'text-zinc-100'
+                    )}
+                  >
                     {c.name}
                   </p>
-                  <Badge color={getBadgeColor(c.vipTier)}>{c.vipTierName}</Badge>
+                  <Badge color={getVipTierBadgeColor(c.vipTier)}>{c.vipTierName}</Badge>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between font-mono text-xs">
-                  <span className="text-zinc-400 flex items-center">
+                  <span
+                    className={cn(
+                      'flex items-center',
+                      isBlocked ? 'text-rose-200/80' : isWatch ? 'text-amber-200/80' : 'text-zinc-400'
+                    )}
+                  >
                     <span className="select-text">{c.phone || '無電話'}</span>
                   </span>
                   {c.email && (
-                    <span className="text-zinc-500 truncate max-w-[120px]" title={c.email}>
+                    <span
+                      className={cn(
+                        'truncate max-w-[120px]',
+                        isBlocked ? 'text-rose-300/65' : isWatch ? 'text-amber-300/65' : 'text-zinc-500'
+                      )}
+                      title={c.email}
+                    >
                       {c.email}
                     </span>
                   )}

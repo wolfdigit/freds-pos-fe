@@ -17,7 +17,7 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [vipTier, setVipTier] = useState<VipTier>('Retail');
+  const [vipTier, setVipTier] = useState<VipTier>('normal');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
@@ -37,7 +37,7 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
         setName('');
         setPhone('');
         setEmail('');
-        setVipTier('Retail');
+        setVipTier('normal');
         setNote('');
       }
       setErrors({});
@@ -140,17 +140,16 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
         </div>
 
         <div>
-          <label htmlFor="customer-tier" className="mb-1 block text-xs font-medium text-zinc-400">客戶等級 / 經銷分類</label>
+          <label htmlFor="customer-tier" className="mb-1 block text-xs font-medium text-zinc-400">會員等級</label>
           <select
             id="customer-tier"
             value={vipTier}
             onChange={(e) => setVipTier(e.target.value as VipTier)}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-cyan-400 focus:outline-none"
           >
-            <option value="Retail">Retail (一般零售)</option>
-            <option value="B">B 級批發經銷</option>
-            <option value="A">A 級批發經銷</option>
-            <option value="S">S 級特約經銷</option>
+            <option value="normal">普通</option>
+            <option value="watch">待觀察</option>
+            <option value="blocked">封鎖</option>
           </select>
         </div>
 

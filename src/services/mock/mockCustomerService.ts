@@ -79,7 +79,7 @@ export class MockCustomerService implements ICustomerService {
       throw new BusinessError('CUSTOMER_EMAIL_DUPLICATE', '電子信箱已存在');
     }
 
-    const tier = request.vipTier || 'Retail';
+    const tier = request.vipTier || 'normal';
     const newCustomer: Customer = {
       id: `cust-${Date.now()}`,
       name: request.name.trim(),

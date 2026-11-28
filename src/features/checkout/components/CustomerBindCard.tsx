@@ -5,7 +5,8 @@ import { useCartStore } from '@/store/cartStore';
 import { useUiStore } from '@/store/uiStore';
 import { customerService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
-import type { Customer } from '@/types/customer';
+import { getVipTierBadgeColor, type Customer } from '@/types/customer';
+import { cn } from '@/utils/cn';
 
 interface CustomerBindCardProps {
   dropdownPosition?: 'top' | 'bottom';
@@ -86,34 +87,68 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
     attachCustomer(customer);
     setQuery('');
     setIsDropdownOpen(false);
-    showToast(`已綁定會員：${customer.name} (已套用 VIP 特價)`, 'success');
+    showToast(`已綁定會員：${customer.name}`, 'success');
   };
 
   const navigateToCustomer = useUiStore((s) => s.navigateToCustomer);
 
   if (attachedCustomer) {
+    const isWatch = attachedCustomer.vipTier === 'watch';
+    const isBlocked = attachedCustomer.vipTier === 'blocked';
     return (
-      <div className="space-y-3 rounded-lg border border-cyan-800/80 bg-cyan-950/30 p-3.5">
+      <div
+        className={cn(
+          'space-y-3 rounded-lg border p-3.5',
+          isBlocked
+            ? 'border-rose-600/80 bg-rose-950/55'
+            : isWatch
+            ? 'border-amber-600/80 bg-amber-950/50'
+            : 'border-cyan-800/80 bg-cyan-950/30'
+        )}
+      >
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2.5">
               <button
                 onClick={() => navigateToCustomer(attachedCustomer.id)}
-                className="text-lg font-bold text-cyan-200 hover:text-cyan-400 hover:underline flex items-center gap-1.5 transition-colors text-left"
+                className={cn(
+                  'text-lg font-bold hover:underline flex items-center gap-1.5 transition-colors text-left',
+                  isBlocked
+                    ? 'text-rose-100 hover:text-rose-200'
+                    : isWatch
+                    ? 'text-amber-100 hover:text-amber-200'
+                    : 'text-cyan-200 hover:text-cyan-400'
+                )}
                 title="點擊前往客戶會員頁面"
               >
                 <span>{attachedCustomer.name}</span>
-                <span className="text-xs font-normal text-cyan-400/80">查看會員 →</span>
+                <span
+                  className={cn(
+                    'text-xs font-normal',
+                    isBlocked
+                      ? 'text-rose-300/85'
+                      : isWatch
+                      ? 'text-amber-300/85'
+                      : 'text-cyan-400/80'
+                  )}
+                >
+                  查看會員 →
+                </span>
               </button>
-              <Badge color="cyan">{attachedCustomer.vipTierName}</Badge>
+              <Badge color={getVipTierBadgeColor(attachedCustomer.vipTier)}>{attachedCustomer.vipTierName}</Badge>
             </div>
-            <p className="font-mono text-base text-zinc-300 mt-0.5">
+            <p
+              className={cn(
+                'font-mono text-base mt-0.5',
+                isBlocked ? 'text-rose-200/90' : isWatch ? 'text-amber-200/90' : 'text-zinc-300'
+              )}
+            >
               {attachedCustomer.phone}
             </p>
           </div>
           <button
             onClick={() => attachCustomer(null)}
-            className="text-sm font-medium text-zinc-400 hover:text-rose-400 transition-colors px-2 py-1 rounded hover:bg-zinc-900"
+            className="text-sm font-medium text-zinc-300 hover:text-rose-300 transition-colors px-2 py-1 rounded hover:bg-zinc-900/70"
           >
             解除綁定
           </button>
@@ -172,21 +207,46 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
           {/* 自動彈出會員下拉列表 */}
           {isDropdownOpen && suggestions.length > 0 && (
             <div className={`absolute left-0 right-0 ${dropdownPlacementClass} z-30 max-h-64 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 shadow-2xl backdrop-blur-md`}>
-              {suggestions.map((cust) => (
-                <div
-                  key={cust.id}
-                  onClick={() => handleSelectCustomer(cust)}
-                  className="flex cursor-pointer items-center justify-between border-b border-zinc-800 px-4 py-3 text-base hover:bg-cyan-950/40 hover:text-cyan-200 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-zinc-100">{cust.name}</span>
-                    <span className="font-mono text-sm text-zinc-400">{cust.phone}</span>
+              {suggestions.map((cust) => {
+                const isWatch = cust.vipTier === 'watch';
+                const isBlocked = cust.vipTier === 'blocked';
+                return (
+                  <div
+                    key={cust.id}
+                    onClick={() => handleSelectCustomer(cust)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between border-b px-4 py-3 text-base transition-colors',
+                      isBlocked
+                        ? 'border-rose-800/70 bg-rose-950/60 hover:bg-rose-900/70'
+                        : isWatch
+                        ? 'border-amber-800/70 bg-amber-950/55 hover:bg-amber-900/65'
+                        : 'border-zinc-800 hover:bg-cyan-950/40 hover:text-cyan-200'
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          'font-bold',
+                          isBlocked ? 'text-rose-100' : isWatch ? 'text-amber-100' : 'text-zinc-100'
+                        )}
+                      >
+                        {cust.name}
+                      </span>
+                      <span
+                        className={cn(
+                          'font-mono text-sm',
+                          isBlocked ? 'text-rose-200/85' : isWatch ? 'text-amber-200/85' : 'text-zinc-400'
+                        )}
+                      >
+                        {cust.phone}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge color={getVipTierBadgeColor(cust.vipTier)}>{cust.vipTierName}</Badge>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge color="cyan">{cust.vipTierName}</Badge>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

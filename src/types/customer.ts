@@ -1,8 +1,7 @@
 export type VipTier =
-  | 'S'
-  | 'A'
-  | 'B'
-  | 'Retail';
+  | 'normal'
+  | 'watch'
+  | 'blocked';
 
 export interface Customer {
   id: string;
@@ -51,14 +50,27 @@ export interface CustomerSearchResponse {
 
 export function getVipTierName(tier: VipTier): string {
   switch (tier) {
-    case 'S':
-      return 'S 級特約經銷';
-    case 'A':
-      return 'A 級批發經銷';
-    case 'B':
-      return 'B 級批發經銷';
-    case 'Retail':
+    case 'watch':
+      return '待觀察';
+    case 'blocked':
+      return '封鎖';
+    case 'normal':
     default:
-      return '零售客戶 (Retail)';
+      return '普通';
+  }
+}
+
+export function getVipTierBadgeColor(
+  tier: VipTier | string
+): 'emerald' | 'amber' | 'rose' | 'zinc' {
+  switch (tier) {
+    case 'normal':
+      return 'emerald';
+    case 'watch':
+      return 'amber';
+    case 'blocked':
+      return 'rose';
+    default:
+      return 'zinc';
   }
 }
