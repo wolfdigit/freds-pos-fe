@@ -85,8 +85,8 @@ describe('return restock locations', () => {
         name: '會員',
         phone: '0900000000',
         email: null,
-        vipTier: 'Retail',
-        vipTierName: '零售客戶 (Retail)',
+        vipTier: 'normal',
+        vipTierName: '普通',
         totalSpent: 0,
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
@@ -212,8 +212,8 @@ describe('points discount (點數折抵)', () => {
     setOrders([]);
     setCustomers([
       {
-        id: 'cust-1', name: '王小明', phone: '0900000000', email: null, vipTier: 'Retail',
-        vipTierName: '零售客戶 (Retail)', totalSpent: 0, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
+        id: 'cust-1', name: '王小明', phone: '0900000000', email: null, vipTier: 'normal',
+        vipTierName: '普通', totalSpent: 0, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
       },
     ]);
   });

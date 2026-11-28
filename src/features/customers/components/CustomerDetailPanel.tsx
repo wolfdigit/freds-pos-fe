@@ -1,6 +1,7 @@
-import type { Customer } from '@/types/customer';
+import { getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
+import { cn } from '@/utils/cn';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { CustomerHistoryTab } from './CustomerHistoryTab';
@@ -11,27 +12,47 @@ interface CustomerDetailPanelProps {
 }
 
 export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPanelProps) {
-  const getBadgeColor = (tier: string) => {
-    if (tier === 'S') return 'purple';
-    if (tier === 'A') return 'amber';
-    if (tier === 'B') return 'cyan';
-    if (tier === 'Retail') return 'emerald';
-    return 'zinc';
-  };
+  const isWatch = customer.vipTier === 'watch';
+  const isBlocked = customer.vipTier === 'blocked';
 
   return (
     <div className="flex-1 flex flex-col h-full pl-6 overflow-hidden">
       {/* 會員概況頂部卡片 */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 shadow-lg shadow-black/30 shrink-0">
+      <div
+        className={cn(
+          'rounded-xl border p-5 shadow-lg shrink-0',
+          isBlocked
+            ? 'border-rose-600/75 bg-rose-950/45 shadow-rose-950/30'
+            : isWatch
+            ? 'border-amber-600/75 bg-amber-950/40 shadow-amber-950/30'
+            : 'border-zinc-800 bg-zinc-900/60 shadow-black/30'
+        )}
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-600 to-emerald-600 font-mono text-xl font-bold text-white shadow-md shadow-cyan-900/30">
+            <div
+              className={cn(
+                'flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br font-mono text-xl font-bold text-white shadow-md',
+                isBlocked
+                  ? 'from-rose-600 to-red-700 shadow-rose-900/40'
+                  : isWatch
+                  ? 'from-amber-500 to-orange-600 shadow-amber-900/40'
+                  : 'from-cyan-600 to-emerald-600 shadow-cyan-900/30'
+              )}
+            >
               {customer.name.slice(0, 2)}
             </div>
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-zinc-100">{customer.name}</h2>
-                <Badge color={getBadgeColor(customer.vipTier)}>{customer.vipTierName}</Badge>
+                <h2
+                  className={cn(
+                    'text-xl font-bold',
+                    isBlocked ? 'text-rose-100' : isWatch ? 'text-amber-100' : 'text-zinc-100'
+                  )}
+                >
+                  {customer.name}
+                </h2>
+                <Badge color={getVipTierBadgeColor(customer.vipTier)}>{customer.vipTierName}</Badge>
               </div>
               <p className="mt-1 font-mono text-sm text-zinc-400 flex flex-wrap items-center gap-3">
                 <span className="flex items-center">
