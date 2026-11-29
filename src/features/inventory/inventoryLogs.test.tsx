@@ -176,6 +176,9 @@ describe('inventory logs subtab and filters', () => {
     await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
     expect(logQueries[0].get('storeName')).toBe('奇可門市');
     expect(await screen.findByText('後方倉庫 ➔ 奇可現貨 調撥 4 台')).toBeInTheDocument();
+    // 右側依涉及據點拆成獨立對齊欄位（奇可現貨、後方倉庫）
+    const colHeaders = screen.getAllByTestId('inventory-log-location-col').map((th) => th.textContent);
+    expect(colHeaders).toEqual(['奇可現貨', '後方倉庫']);
     expect(screen.queryByText('廠商：甲商模型')).not.toBeInTheDocument();
     expect(screen.getByText('淨變動 0')).toBeInTheDocument();
     expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();

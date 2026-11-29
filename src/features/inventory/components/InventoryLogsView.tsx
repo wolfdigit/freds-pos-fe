@@ -16,6 +16,8 @@ import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
 import { formatReceiptDateTime } from '@/utils/date';
 import { resolveLocationDisplayName, sanitizeSummaryText } from '@/utils/locationName';
+import { orderLocationsForStore } from '../locationOrder';
+import type { InventoryItemAdjustment } from '@/types/inventory';
 
 const CATEGORY_OPTIONS: { value: InventoryLogCategoryFilter; label: string }[] = [
   { value: 'all', label: '全部類型' },
@@ -72,6 +74,24 @@ function sourceBadge(log: InventoryLog): { label: string; className: string } {
   };
 }
 
+function itemSummaryBadgeClass(item: InventoryItemAdjustment): string {
+  const isTransfer =
+    item.changes.length === 2 &&
+    item.changes[0].diff + item.changes[1].diff === 0 &&
+    item.changes[0].diff !== 0;
+  if (isTransfer) {
+    return 'bg-cyan-950/80 border-cyan-500/50 text-cyan-200';
+  }
+  const net = item.changes.reduce((sum, c) => sum + c.diff, 0);
+  if (net > 0) {
+    return 'bg-emerald-950/80 border-emerald-500/50 text-emerald-200';
+  }
+  if (net < 0) {
+    return 'bg-rose-950/80 border-rose-500/50 text-rose-200';
+  }
+  return 'bg-amber-950/80 border-amber-500/50 text-amber-200';
+}
+
 interface InventoryLogsViewProps {
   enabled: boolean;
 }
@@ -110,6 +130,11 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
   const storeButtons = useMemo(
     () => logStoreButtons(stores, loginStoreName),
     [stores, loginStoreName]
+  );
+  const focusStore = storeFilter.kind === 'store' ? storeFilter.storeName : loginStoreName || null;
+  const orderedLocations = useMemo(
+    () => orderLocationsForStore(locations, focusStore),
+    [locations, focusStore]
   );
 
   const filterLocations = useMemo(
@@ -432,64 +457,143 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   </div>
                 </div>
 
-                {/* 展開商品與據點變化明細 */}
-                {expanded && (
-                  <div className="border-t border-zinc-800/80 bg-zinc-950/50 divide-y divide-zinc-800/60 px-4 py-2">
-                    {log.items.map((item) => (
-                      <div
-                        key={item.productId}
-                        className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {item.brand && (
-                              <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs font-bold text-zinc-300">
-                                {item.brand}
-                              </span>
-                            )}
-                            <span className="font-mono text-sm font-bold text-cyan-400">{item.sku}</span>
-                            {item.barcode && (
-                              <span className="font-mono text-xs text-zinc-400">({item.barcode})</span>
-                            )}
-                            <span className="rounded bg-cyan-950/60 border border-cyan-800/60 px-2 py-0.5 text-xs font-medium text-cyan-200">
-                              {sanitizeSummaryText(item.summaryText, locations)}
-                            </span>
-                          </div>
-                          <p className="text-sm text-zinc-200 truncate" title={item.name}>
-                            {item.name}
-                          </p>
-                        </div>
+                {/* 展開商品與據點變化明細（右側依涉及據點獨立分欄對齊） */}
+                {expanded && (() => {
+                  const orderRank = new Map(orderedLocations.map((loc, idx) => [loc.id, idx]));
+                  const iconById = new Map(locations.map((loc) => [loc.id, loc.icon]));
+                  const colMap = new Map<string, string>();
+                  for (const item of log.items) {
+                    for (const c of item.changes) {
+                      if (!colMap.has(c.location)) {
+                        colMap.set(
+                          c.location,
+                          resolveLocationDisplayName(c.location, locations, c.locationName)
+                        );
+                      }
+                    }
+                  }
+                  const cardColumns = Array.from(colMap.entries())
+                    .sort((a, b) => {
+                      const ra = orderRank.get(a[0]) ?? 9999;
+                      const rb = orderRank.get(b[0]) ?? 9999;
+                      return ra - rb || a[1].localeCompare(b[1], 'zh-Hant');
+                    })
+                    .map(([id, name]) => ({ id, name, icon: iconById.get(id) }));
 
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs shrink-0">
-                          {item.changes.map((c) => (
-                            <span
-                              key={c.location}
-                              className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-zinc-200 border border-zinc-800"
-                            >
-                              <span className="text-zinc-400">
-                                {resolveLocationDisplayName(c.location, locations, c.locationName)}:
-                              </span>
-                              <span>
-                                {c.oldQty} ➔ {c.newQty}
-                              </span>
-                              <strong
-                                className={
-                                  c.diff > 0
-                                    ? 'text-emerald-400'
-                                    : c.diff < 0
-                                      ? 'text-rose-400'
-                                      : 'text-zinc-400'
-                                }
+                  return (
+                    <div className="border-t border-zinc-800/80 bg-zinc-950/50 overflow-x-auto">
+                      <table className="w-full border-collapse text-left">
+                        <thead>
+                          <tr className="border-b border-zinc-800/80 bg-zinc-900/50 text-xs text-zinc-400">
+                            <th className="px-4 py-2 font-semibold">品項與異動說明</th>
+                            {cardColumns.map((col) => (
+                              <th
+                                key={col.id}
+                                scope="col"
+                                data-testid="inventory-log-location-col"
+                                className="w-40 min-w-[9.5rem] border-l border-zinc-800/80 px-3 py-2 text-center text-sm font-bold text-zinc-100 whitespace-nowrap"
                               >
-                                ({c.diff > 0 ? `+${c.diff}` : c.diff})
-                              </strong>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                                {col.icon ? <span className="mr-1">{col.icon}</span> : null}
+                                {col.name}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/60">
+                          {log.items.map((item) => {
+                            const changeByLoc = new Map(item.changes.map((c) => [c.location, c]));
+                            return (
+                              <tr key={item.productId} className="hover:bg-zinc-900/30 transition-colors">
+                                <td className="px-4 py-3 align-middle min-w-[260px]">
+                                  <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {item.brand && (
+                                        <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs font-bold text-zinc-300">
+                                          {item.brand}
+                                        </span>
+                                      )}
+                                      <span className="font-mono text-base font-bold text-cyan-400">
+                                        {item.sku}
+                                      </span>
+                                      {item.barcode && (
+                                        <span className="font-mono text-xs text-zinc-400">
+                                          ({item.barcode})
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`rounded-lg border px-3 py-1 text-sm sm:text-base font-bold tracking-wide shadow-sm ${itemSummaryBadgeClass(
+                                          item
+                                        )}`}
+                                      >
+                                        {sanitizeSummaryText(item.summaryText, locations)}
+                                      </span>
+                                    </div>
+                                    <p
+                                      className="text-sm sm:text-base font-medium text-zinc-100 truncate"
+                                      title={item.name}
+                                    >
+                                      {item.name}
+                                    </p>
+                                  </div>
+                                </td>
+
+                                {cardColumns.map((col) => {
+                                  const c = changeByLoc.get(col.id);
+                                  if (!c) {
+                                    return (
+                                      <td
+                                        key={col.id}
+                                        data-testid="inventory-log-location-cell"
+                                        className="w-40 min-w-[9.5rem] border-l border-zinc-800/80 px-3 py-3 text-center align-middle font-mono text-sm text-zinc-700"
+                                      >
+                                        —
+                                      </td>
+                                    );
+                                  }
+                                  const cellBg =
+                                    c.diff > 0
+                                      ? 'bg-emerald-950/20'
+                                      : c.diff < 0
+                                        ? 'bg-rose-950/20'
+                                        : 'bg-zinc-900/40';
+                                  const diffColor =
+                                    c.diff > 0
+                                      ? 'text-emerald-400'
+                                      : c.diff < 0
+                                        ? 'text-rose-400'
+                                        : 'text-zinc-300';
+                                  return (
+                                    <td
+                                      key={col.id}
+                                      data-testid="inventory-log-location-cell"
+                                      className={`w-40 min-w-[9.5rem] border-l border-zinc-800/80 px-3 py-2.5 text-center align-middle ${cellBg}`}
+                                    >
+                                      <div className="flex flex-col items-center gap-0.5">
+                                        <span className="text-xs font-bold text-zinc-200 whitespace-nowrap">
+                                          {col.name}
+                                        </span>
+                                        <div className="flex items-baseline justify-center gap-1.5 font-mono">
+                                          <strong className={`text-lg font-extrabold leading-tight ${diffColor}`}>
+                                            {c.diff > 0 ? `+${c.diff}` : c.diff}
+                                          </strong>
+                                          <span className="text-sm text-zinc-400 whitespace-nowrap">
+                                            {c.oldQty}
+                                            <span className="mx-0.5 text-zinc-500">➔</span>
+                                            <strong className="font-bold text-zinc-100">{c.newQty}</strong>
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
