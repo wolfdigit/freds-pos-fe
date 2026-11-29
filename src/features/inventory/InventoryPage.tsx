@@ -13,6 +13,7 @@ import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams, StockLocation } from '@/types/product';
 import type { InventoryItemAdjustment, InventoryLocationChange } from '@/types/inventory';
 import { useLocations } from './hooks/useLocations';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { Button } from '@/components/common/Button';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -191,7 +192,7 @@ export function InventoryPage() {
         if (pDraft[loc] !== undefined) {
           const origStock = p.inventories.find((s) => s.location === loc);
           const origQty = origStock?.quantity ?? 0;
-          const locName = origStock?.locationName || loc;
+          const locName = resolveLocationDisplayName(loc, locations, origStock?.locationName);
           const newQty = pDraft[loc];
           const diff = newQty - origQty;
           if (diff !== 0) {
@@ -238,7 +239,7 @@ export function InventoryPage() {
     }
 
     return list;
-  }, [products, draftStocks, draftProducts]);
+  }, [products, draftStocks, draftProducts, locations]);
 
   const modifiedCount = pendingAdjustments.length;
 
@@ -465,6 +466,7 @@ export function InventoryPage() {
       <StockAdjustmentConfirmModal
         open={isConfirmModalOpen}
         adjustments={pendingAdjustments}
+        locations={locations}
         onClose={() => setIsConfirmModalOpen(false)}
         onSuccess={handleBatchSaveSuccess}
       />
@@ -484,6 +486,7 @@ export function InventoryPage() {
       <StockAdjustmentReceiptModal
         open={isReceiptModalOpen}
         adjustments={receiptAdjustments}
+        locations={locations}
         onClose={() => setIsReceiptModalOpen(false)}
       />
 

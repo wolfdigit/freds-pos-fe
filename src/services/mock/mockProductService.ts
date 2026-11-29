@@ -37,9 +37,12 @@ import {
   loginStoreFrom,
   quantityAt,
   withStoreQuantities,
+  withSystemLocations,
   resolveLocationId,
   setQuantity,
 } from './inventoryCatalog';
+import type { InventoryLocationDto } from '@/types/inventory';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { addListedProducts, listedProductIds, soldInStore } from './storeProductCatalog';
 import { isSkuMatch, normalizeSku } from '@/utils/skuNormalizer';
 import { BusinessError } from '@/utils/errors';
@@ -55,11 +58,11 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function readLocations(): Array<{ id: string; name: string }> {
-  const stored = readJson<Array<{ id: string; name: string }>>(
+  const stored = readJson<InventoryLocationDto[]>(
     'FREDS_POS_LOCATIONS',
     defaultLocationRows()
   );
-  return stored.length > 0 ? stored : defaultLocationRows();
+  return withSystemLocations(stored.length > 0 ? stored : defaultLocationRows());
 }
 
 function knownLocation(locationId: string): { id: string; name: string } {
@@ -529,7 +532,7 @@ export class MockProductService implements IProductService {
     const endMs = query.endDate ? Date.parse(query.endDate) : NaN;
 
     const allMovements = readJson<InventoryMovement[]>(MOVEMENTS_STORAGE_KEY, []);
-    const locationsMap = new Map(readLocations().map((loc) => [loc.id, loc.name]));
+    const locations = readLocations();
     const productsMap = new Map(getProducts().map((p) => [p.id, p]));
     const receiptsMap = new Map(readJson<InventoryReceipt[]>(RECEIPTS_STORAGE_KEY, []).map((r) => [r.id, r]));
     const ordersMap = new Map(getOrders().map((o) => [o.id, o]));
@@ -599,7 +602,7 @@ export class MockProductService implements IProductService {
           const oldQty = first.quantityAfter - first.quantityDelta;
           const newQty = last.quantityAfter;
           const diff = locMovs.reduce((sum, x) => sum + x.quantityDelta, 0);
-          const locationName = locationsMap.get(locId) ?? last.locationName ?? locId;
+          const locationName = resolveLocationDisplayName(locId, locations, last.locationName);
           changes.push({ location: locId, locationName, oldQty, newQty, diff });
         }
 

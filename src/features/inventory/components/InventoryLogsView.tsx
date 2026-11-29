@@ -15,6 +15,7 @@ import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
 import { formatReceiptDateTime } from '@/utils/date';
+import { resolveLocationDisplayName, sanitizeSummaryText } from '@/utils/locationName';
 
 const CATEGORY_OPTIONS: { value: InventoryLogCategoryFilter; label: string }[] = [
   { value: 'all', label: '全部類型' },
@@ -451,7 +452,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                               <span className="font-mono text-xs text-zinc-400">({item.barcode})</span>
                             )}
                             <span className="rounded bg-cyan-950/60 border border-cyan-800/60 px-2 py-0.5 text-xs font-medium text-cyan-200">
-                              {item.summaryText}
+                              {sanitizeSummaryText(item.summaryText, locations)}
                             </span>
                           </div>
                           <p className="text-sm text-zinc-200 truncate" title={item.name}>
@@ -465,7 +466,9 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                               key={c.location}
                               className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-zinc-200 border border-zinc-800"
                             >
-                              <span className="text-zinc-400">{c.locationName}:</span>
+                              <span className="text-zinc-400">
+                                {resolveLocationDisplayName(c.location, locations, c.locationName)}:
+                              </span>
                               <span>
                                 {c.oldQty} ➔ {c.newQty}
                               </span>
@@ -508,6 +511,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         open={Boolean(tallyTarget)}
         adjustments={tallyTarget?.items ?? []}
         operatorName={tallyTarget?.operatorName}
+        locations={locations}
         onClose={() => setTallyTarget(null)}
       />
     </div>
