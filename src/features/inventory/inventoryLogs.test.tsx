@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { InventoryLocationDto } from '@/types/inventory';
 
 const liveConfig = {
   USE_MOCK: false,
@@ -18,12 +19,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-const LOCATIONS = [
+const LOCATIONS: InventoryLocationDto[] = [
   { id: 'loc-main', name: '奇可現貨', displayOrder: 1, storeNames: ['奇可門市'], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-wh', name: '後方倉庫', displayOrder: 2, storeNames: [], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-company', name: '公司總倉', displayOrder: 3, storeNames: [], returnedStoreNames: [], preorderStoreNames: [], systemRole: 'company' },
   { id: 'loc-defective', name: '退貨品', displayOrder: 5, storeNames: [], returnedStoreNames: ['奇可門市'], preorderStoreNames: [], systemRole: 'defective' },
   { id: 'loc-preorder', name: '預購保留', displayOrder: 6, storeNames: [], returnedStoreNames: [], preorderStoreNames: ['奇可門市'], systemRole: 'preorder' },
+  { id: 'loc-tainan', name: '台南現貨', displayOrder: 7, storeNames: ['台南快閃店'], returnedStoreNames: [], preorderStoreNames: [] },
 ];
 
 const STORES = [
@@ -31,6 +33,16 @@ const STORES = [
     name: '奇可門市',
     inventoryLocationId: 'loc-main',
     inventoryLocationName: '奇可現貨',
+    returnedInventoryLocationId: 'loc-defective',
+    returnedInventoryLocationName: '退貨品',
+    preorderInventoryLocationId: 'loc-preorder',
+    preorderInventoryLocationName: '預購保留',
+    productScope: 'all' as const,
+  },
+  {
+    name: '台南快閃店',
+    inventoryLocationId: 'loc-tainan',
+    inventoryLocationName: '台南現貨',
     returnedInventoryLocationId: 'loc-defective',
     returnedInventoryLocationName: '退貨品',
     preorderInventoryLocationId: 'loc-preorder',
@@ -165,6 +177,8 @@ describe('inventory logs subtab and filters', () => {
     expect(logQueries[0].get('storeName')).toBe('奇可門市');
     expect(await screen.findByText('後方倉庫 ➔ 奇可現貨 調撥 4 台')).toBeInTheDocument();
     expect(screen.queryByText('廠商：甲商模型')).not.toBeInTheDocument();
+    expect(screen.getByText('淨變動 0')).toBeInTheDocument();
+    expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
 
     // 切到「全部據點」後不帶 storeName，可看到公司總倉進貨單
     const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
@@ -199,5 +213,80 @@ describe('inventory logs subtab and filters', () => {
     // 點擊移除指定商品篩選
     await user.click(within(screen.getByTestId('active-product-log-filter')).getByTitle('移除指定商品篩選'));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('productId')).toBeNull());
+  });
+
+  it('narrows the location dropdown to the selected store and resets when the location is out of range', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    const select = await screen.findByLabelText('據點：');
+    await waitFor(() => expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      '全部庫存據點',
+      '奇可現貨',
+      '預購保留',
+      '退貨品',
+    ]));
+
+    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
+    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    await waitFor(() =>
+      expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+        '全部庫存據點',
+        '奇可現貨',
+        '後方倉庫',
+        '公司總倉',
+        '退貨品',
+        '預購保留',
+        '台南現貨',
+      ])
+    );
+
+    await user.selectOptions(select, 'loc-wh');
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBe('loc-wh'));
+
+    await user.click(within(storeTabs).getByRole('button', { name: '奇可門市' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBeNull());
+    expect(select).toHaveValue('');
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      '全部庫存據點',
+      '奇可現貨',
+      '預購保留',
+      '退貨品',
+    ]);
+  });
+});
+
+describe('locationsForLogStoreFilter', () => {
+  const storeFilter = { kind: 'store' as const, storeName: '奇可門市' };
+
+  async function loadHelper() {
+    const mod = await import('./hooks/useInventoryLogs');
+    return mod;
+  }
+
+  it("lists only the selected store's 3 bound locations in 可售 / 預購 / 退貨 order", async () => {
+    const { locationsForLogStoreFilter } = await loadHelper();
+    const names = locationsForLogStoreFilter(LOCATIONS, storeFilter, STORES).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '預購保留', '退貨品']);
+  });
+
+  it('keeps all locations in the given order when 全部據點 is selected', async () => {
+    const { locationsForLogStoreFilter, ALL_LOCATIONS_LOG_FILTER } = await loadHelper();
+    const names = locationsForLogStoreFilter(LOCATIONS, ALL_LOCATIONS_LOG_FILTER, STORES).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '後方倉庫', '公司總倉', '退貨品', '預購保留', '台南現貨']);
+  });
+
+  it('does not add 公司總倉 just because it is a system location, and dedupes shared bindings', async () => {
+    const { locationsForLogStoreFilter } = await loadHelper();
+    const shared = {
+      ...STORES[0],
+      inventoryLocationId: 'loc-main',
+      preorderInventoryLocationId: 'loc-main',
+      returnedInventoryLocationId: 'loc-defective',
+    };
+    const names = locationsForLogStoreFilter(LOCATIONS, storeFilter, [shared]).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '退貨品']);
   });
 });

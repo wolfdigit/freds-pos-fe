@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { productService } from '@/services';
-import type { InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
+import type { InventoryLocationDto, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { StoreDto } from '@/types/system';
 import { formatDate, nowIso } from '@/utils/date';
 import { useSessionStore } from '@/store/sessionStore';
@@ -43,6 +43,39 @@ export function logStoreButtons(stores: readonly StoreDto[], loginStoreName: str
 
 export function logStoreKey(filter: LogStoreFilter): string {
   return filter.kind === 'all' ? 'all' : `store:${filter.storeName}`;
+}
+
+/**
+ * 據點下拉選項：選單一門市時，只列該門市 3 個綁定庫存點（與後端 storeName 篩選同一組），
+ * 順序為可售、預購保留、退貨；重複 id 只保留最先出現的。選「全部據點」時維持傳入順序（全部地點）。
+ * 公司總倉等系統地點不會因為系統角色而自動列入，只有被該門市綁定才會出現。
+ */
+export function locationsForLogStoreFilter(
+  locations: readonly InventoryLocationDto[],
+  storeFilter: LogStoreFilter,
+  stores: readonly StoreDto[]
+): InventoryLocationDto[] {
+  if (storeFilter.kind === 'all') {
+    return [...locations];
+  }
+  const store = stores.find((row) => row.name === storeFilter.storeName);
+  if (!store) return [];
+  const ids = [
+    store.inventoryLocationId,
+    store.preorderInventoryLocationId,
+    store.returnedInventoryLocationId,
+  ];
+  const byId = new Map(locations.map((loc) => [loc.id, loc]));
+  const seen = new Set<string>();
+  const ordered: InventoryLocationDto[] = [];
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    const loc = byId.get(id);
+    if (!loc) continue;
+    seen.add(id);
+    ordered.push(loc);
+  }
+  return ordered;
 }
 
 /** 把 YYYY-MM-DD（本地日曆日）轉成後端 startDate / endDate（endDate 為隔天零點）。 */

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import { useLocations } from '../hooks/useLocations';
 import {
+  locationsForLogStoreFilter,
   logStoreButtons,
   logStoreKey,
   useInventoryLogs,
@@ -110,6 +111,18 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     [stores, loginStoreName]
   );
 
+  const filterLocations = useMemo(
+    () => locationsForLogStoreFilter(locations, storeFilter, stores),
+    [locations, storeFilter, stores]
+  );
+
+  useEffect(() => {
+    if (!locationId) return;
+    if (!filterLocations.some((loc) => loc.id === locationId)) {
+      setLocationId('');
+    }
+  }, [filterLocations, locationId, setLocationId]);
+
   // 記錄手動折疊/展開狀態：品項 <= 3 預設展開，品項較多預設收合可點開
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
   const [tallyTarget, setTallyTarget] = useState<InventoryLog | null>(null);
@@ -215,7 +228,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               className="min-h-10 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
             >
               <option value="">全部庫存據點</option>
-              {locations.map((loc) => (
+              {filterLocations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
                   {loc.icon ? `${loc.icon} ` : ''}
                   {loc.name}
@@ -349,7 +362,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 ? `+${log.totalQtyChange} 台`
                 : log.totalQtyChange < 0
                   ? `${log.totalQtyChange} 台`
-                  : '淨變動 0（調撥）';
+                  : '淨變動 0';
             const netColor =
               log.totalQtyChange > 0
                 ? 'text-emerald-400'
