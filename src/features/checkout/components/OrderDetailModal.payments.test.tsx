@@ -50,6 +50,27 @@ describe('OrderDetailModal 更改付款方式', () => {
     expect(history).toHaveTextContent('原因：客人改刷卡');
   });
 
+  it('shows the locked pill instead of the button when the caller marks payments locked', () => {
+    render(<OrderDetailModal open order={order()} onClose={vi.fn()} paymentEditLocked />);
+    expect(screen.getByTestId('payment-edit-locked')).toHaveTextContent('僅可修改登入門市付款紀錄');
+    expect(screen.queryByRole('button', { name: '更改付款方式' })).toBeNull();
+  });
+
+  it('shows no pill when the button is shown or nothing is passed', () => {
+    const { rerender } = render(<OrderDetailModal open order={order()} onClose={vi.fn()} onEditPayments={vi.fn()} />);
+    expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
+    rerender(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
+    expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
+  });
+
+  it('never shows a 找零 row, even for legacy payloads with changeAmount: null', () => {
+    const legacy = order({
+      payments: [{ type: 'cash', name: '現金', amount: 100, changeAmount: null } as unknown as CheckoutOrder['payments'][number]],
+    });
+    render(<OrderDetailModal open order={legacy} onClose={vi.fn()} />);
+    expect(screen.queryByText(/找零/)).toBeNull();
+  });
+
   it('has no history section when nothing changed', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByTestId('payment-change-history')).toBeNull();

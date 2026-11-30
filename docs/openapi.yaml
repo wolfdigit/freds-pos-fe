@@ -1732,11 +1732,6 @@ components:
           example: 現金
         amount:
           type: integer
-        tenderedCash:
-          type: integer
-          description: Cash notes received
-        changeAmount:
-          type: integer
         transactionRef:
           type: string
           description: Card last-4 or transfer last-5

@@ -456,13 +456,7 @@ export class MockCheckoutService implements ICheckoutService {
     const nextPayments: PaymentTender[] = current.map((p, i) => {
       const type = payload.payments[i].type;
       if (p.type === type) return p;
-      const next: PaymentTender = { ...p, type, name: paymentTenderName(type, p.amount) };
-      if (p.type === 'cash') {
-        // 現金改成其他方式：收現與找零已不適用。
-        delete next.tenderedCash;
-        delete next.changeAmount;
-      }
-      return next;
+      return { ...p, type, name: paymentTenderName(type, p.amount) };
     });
     const now = nowIso();
     const operator = session.cashierName || '店長 Fred';

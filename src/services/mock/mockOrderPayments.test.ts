@@ -31,7 +31,7 @@ describe('MockCheckoutService.updateOrderPayments', () => {
   beforeEach(() => {
     localStorage.clear();
     setOrders([
-      order('cash', '奇可門市', [{ type: 'cash', name: '現金', amount: 100, tenderedCash: 500, changeAmount: 400 }]),
+      order('cash', '奇可門市', [{ type: 'cash', name: '現金', amount: 100 }]),
       order('refund', '奇可門市', [{ type: 'cash', name: '現金退款', amount: -100 }]),
       order('split', '奇可門市', [
         { type: 'cash', name: '現金', amount: 60 },
@@ -42,7 +42,7 @@ describe('MockCheckoutService.updateOrderPayments', () => {
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'admin', cashierName: '店長 Fred', cashierId: 'staff-001' });
   });
 
-  it('changes cash to card, clears change, and records who/when/before/after/reason', async () => {
+  it('changes cash to card and records who/when/before/after/reason', async () => {
     const updated = await service.updateOrderPayments('cash', {
       payments: [{ type: 'credit_card_physical' }],
       reason: ' 客人改刷卡 ',

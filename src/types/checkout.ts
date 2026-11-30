@@ -14,8 +14,6 @@ export interface PaymentTender {
   type: PaymentMethodType;
   name: string;
   amount: number;
-  tenderedCash?: number;
-  changeAmount?: number;
   transactionRef?: string;
 }
 

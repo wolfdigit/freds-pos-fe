@@ -21,6 +21,8 @@ interface OrderDetailModalProps {
   storeName?: string;
   /** 日報表才傳：顯示「更改付款方式」按鈕。沒有權限時呼叫端不要傳。 */
   onEditPayments?: () => void;
+  /** 日報表裡沒有權限改付款方式時（店員看別家門市的單）傳 true：按鈕位置改顯示提示膠囊。 */
+  paymentEditLocked?: boolean;
 }
 
 /** 一次變更裡有換方式的那幾筆：「現金 → 信用卡」。多筆付款時前面加金額區分。 */
@@ -49,6 +51,7 @@ export function OrderDetailModal({
   onViewReceipt,
   storeName,
   onEditPayments,
+  paymentEditLocked = false,
 }: OrderDetailModalProps) {
   const navigateToCustomer = useUiStore((s) => s.navigateToCustomer);
 
@@ -286,12 +289,6 @@ export function OrderDetailModal({
                   <span className="font-bold text-zinc-100">{formatCurrency(p.amount)}</span>
                 </div>
               ))}
-              {order.payments[0]?.changeAmount !== undefined && (
-                <div className="flex justify-between items-center text-emerald-400 font-bold">
-                  <span>找零金額：</span>
-                  <span>{formatCurrency(order.payments[0].changeAmount)}</span>
-                </div>
-              )}
             </div>
 
             {order.note && (
@@ -388,6 +385,11 @@ export function OrderDetailModal({
               >
                 更改付款方式
               </Button>
+            )}
+            {!onEditPayments && paymentEditLocked && (
+              <span data-testid="payment-edit-locked">
+                <Badge color="zinc">僅可修改登入門市付款紀錄</Badge>
+              </span>
             )}
             {onViewReceipt && (
               <Button

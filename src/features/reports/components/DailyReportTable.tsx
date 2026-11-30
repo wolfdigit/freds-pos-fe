@@ -414,6 +414,7 @@ export function DailyReportTable({
         storeName={selectedOrder ? orderStoreName(selectedOrder, storeNames) : undefined}
         onClose={() => setSelectedOrder(null)}
         onEditPayments={canEditSelected ? () => setEditingPayments(true) : undefined}
+        paymentEditLocked={selectedOrder !== null && !canEditSelected}
       />
       <EditOrderPaymentsModal
         open={editingPayments && selectedOrder !== null}

@@ -14,25 +14,6 @@ export function safeAdd(...numbers: number[]): number {
 }
 
 /**
- * 計算找零金額 (實收 - 應付)
- */
-export function calculateChange(
-  tendered: number,
-  totalDue: number
-): {
-  isSufficient: boolean;
-  changeAmount: number;
-  shortageAmount: number;
-} {
-  const diff = Math.round(tendered - totalDue);
-  return {
-    isSufficient: diff >= 0,
-    changeAmount: Math.max(0, diff),
-    shortageAmount: Math.max(0, -diff),
-  };
-}
-
-/**
  * 帶正負號的金額：減價顯示 -NT$ 70，加價顯示 +NT$ 50，0 不加符號。
  * 與收據「價格調整」列相同的寫法。
  */

@@ -76,9 +76,10 @@ describe('ReportsPage 更改付款方式', () => {
     expect(await screen.findByTestId('payment-change-history')).toHaveTextContent('現金 → 信用卡');
     await waitFor(() => expect(history.mock.calls.length).toBeGreaterThan(calls));
     expect(screen.queryByTestId('edit-payments-modal')).toBeNull();
+    expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
   });
 
-  it('hides the button when staff opens another store’s order', async () => {
+  it('shows the pill instead of the button when staff opens another store’s order', async () => {
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南門市')]);
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
@@ -89,5 +90,19 @@ describe('ReportsPage 更改付款方式', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     expect(await screen.findByText(/銷售時間：/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '更改付款方式' })).toBeNull();
+    expect(screen.getByTestId('payment-edit-locked')).toHaveTextContent('僅可修改登入門市付款紀錄');
+  });
+
+  it('shows the button and no pill for admin on another store’s order', async () => {
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'admin' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南門市')]);
+    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-t');
+    fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
+    expect(await screen.findByRole('button', { name: '更改付款方式' })).toBeInTheDocument();
+    expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
   });
 });

@@ -117,8 +117,6 @@ export interface PaymentTender {
   type: PaymentMethodType;
   name: string;            // '現金' | '信用卡' | 'LINE Pay' | '銀行轉帳' | '貨到付款'
   amount: number;          // 支付金額
-  tenderedCash?: number;   // 若為現金，顧客實際給予鈔票金額 (例: 給 2000)
-  changeAmount?: number;   // 找零金額 (例: 找 350)
   transactionRef?: string; // 信用卡末四碼 / 轉帳末五碼
 }
 
@@ -761,7 +759,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     shippingFee: 0,
     totalAmount: 1100,
     payments: [
-      { type: 'cash', name: '現金', amount: 1100, tenderedCash: 2000, changeAmount: 900 }
+      { type: 'cash', name: '現金', amount: 1100 }
     ],
     invoice: { type: 'carrier', carrierCode: '/ABC+123' },
     earnedPoints: 11,
