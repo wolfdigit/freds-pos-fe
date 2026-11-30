@@ -9,6 +9,7 @@ import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { ReceiptModal } from '@/features/checkout/components/ReceiptModal';
 import { Modal } from '@/components/common/Modal';
+import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -163,28 +164,26 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
     }
   };
 
+  const paymentBadgeColor = (type: string): 'emerald' | 'purple' | 'cyan' | 'amber' | 'zinc' => {
+    if (type === 'cash') return 'emerald';
+    if (type.startsWith('bank_transfer')) return 'purple';
+    if (type.startsWith('credit_card')) return 'cyan';
+    if (type === 'line_pay') return 'amber';
+    return 'zinc';
+  };
+
+  // 結帳只會有一筆付款；舊資料若有多筆，逐筆列出付款方式。
   const renderPaymentBadge = (payments: CheckoutOrder['payments']) => {
     if (!payments || payments.length === 0) return <Badge color="zinc">未標示</Badge>;
-    if (payments.length > 1) return <Badge color="purple">組合支付 ({payments.length})</Badge>;
-    const p = payments[0];
-    switch (p.type) {
-      case 'cash':
-        return <Badge color="emerald">現金</Badge>;
-      case 'bank_transfer_ctbc':
-        return <Badge color="purple">轉帳(中信)</Badge>;
-      case 'bank_transfer_ubot':
-        return <Badge color="purple">轉帳(聯邦)</Badge>;
-      case 'credit_card_physical':
-        return <Badge color="cyan">信用卡</Badge>;
-      case 'credit_card_online':
-        return <Badge color="cyan">官網刷卡</Badge>;
-      case 'line_pay':
-        return <Badge color="amber">LINE Pay</Badge>;
-      case 'cod':
-        return <Badge color="zinc">貨到付款</Badge>;
-      default:
-        return <Badge color="zinc">{p.name || p.type}</Badge>;
-    }
+    return (
+      <span className="inline-flex flex-wrap gap-1" data-testid="history-payment-methods">
+        {payments.map((p, i) => (
+          <Badge key={i} color={paymentBadgeColor(p.type)}>
+            {paymentMethodLabel(p.type, p.name)}
+          </Badge>
+        ))}
+      </span>
+    );
   };
 
 
