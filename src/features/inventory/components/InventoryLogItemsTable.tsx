@@ -95,10 +95,11 @@ export function InventoryLogItemsTable({
   return (
     <div className="border-t border-zinc-800/80 bg-zinc-950/50">
       <div className="relative">
+        {/* 只橫向捲動。垂直交給整頁：內層 overflow-auto + overscroll-contain 會在滑鼠停在品項上時吃掉滾輪，頁面捲軸失效，也會多出第二條垂直捲軸。 */}
         <div
           ref={scrollRef}
           data-testid="inventory-log-items-scroll"
-          className="inventory-log-items-scroll max-h-[min(32rem,65vh)] overflow-auto overscroll-contain"
+          className="inventory-log-items-scroll overflow-x-auto overscroll-x-contain overscroll-y-auto"
         >
           <table className="w-max min-w-full border-collapse text-left">
             <thead>
