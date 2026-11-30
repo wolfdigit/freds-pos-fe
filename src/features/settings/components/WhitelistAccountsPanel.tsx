@@ -170,19 +170,60 @@ export function WhitelistAccountsPanel({
         <h3 className="text-lg font-bold text-zinc-100">使用者管理</h3>
         <p className="mt-2 text-sm leading-relaxed text-zinc-400">僅限已加入的 Google 帳號登入。</p>
       </div>
-      <form onSubmit={createAccount} className="grid gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 md:grid-cols-5">
-        <Input aria-label="顯示名稱" value={name} onChange={(event) => setName(event.target.value)} placeholder="顯示名稱" />
-        <Input aria-label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="email" required />
-        <select
-          aria-label="角色"
-          value={role}
-          onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'staff')}
-          className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100"
-        >
-          <option value="staff">staff</option>
-          <option value="admin">admin</option>
-        </select>
-        <Input aria-label="附註" value={note} onChange={(event) => setNote(event.target.value)} placeholder="附註" />
+      <form onSubmit={createAccount} className="grid items-end gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 md:grid-cols-5">
+        <div>
+          <label htmlFor="create-account-name" className="mb-1 block text-xs font-medium text-zinc-400">
+            顯示名稱
+          </label>
+          <Input
+            id="create-account-name"
+            aria-label="顯示名稱"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="顯示名稱"
+          />
+        </div>
+        <div>
+          <label htmlFor="create-account-email" className="mb-1 block text-xs font-medium text-zinc-300">
+            Email <span className="text-rose-400">*</span>
+          </label>
+          <Input
+            id="create-account-email"
+            aria-label="Email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="email"
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="create-account-role" className="mb-1 block text-xs font-medium text-zinc-300">
+            角色 <span className="text-rose-400">*</span>
+          </label>
+          <select
+            id="create-account-role"
+            aria-label="角色"
+            value={role}
+            onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'staff')}
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+          >
+            <option value="staff">staff</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="create-account-note" className="mb-1 block text-xs font-medium text-zinc-400">
+            附註
+          </label>
+          <Input
+            id="create-account-note"
+            aria-label="附註"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="附註"
+          />
+        </div>
         <Button type="submit" variant="primary" loading={pendingAction === 'create'} disabled={pendingAction !== null && pendingAction !== 'create'}>
           {pendingAction === 'create' ? '新增中...' : '新增帳號'}
         </Button>

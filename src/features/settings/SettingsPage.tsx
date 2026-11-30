@@ -509,13 +509,19 @@ export function SettingsPage() {
             </div>
 
             <form onSubmit={handleAddStoreSubmit} className="space-y-3">
-              <Input
-                value={newStoreInput}
-                onChange={(e) => setNewStoreInput(e.target.value)}
-                placeholder="輸入新門市名稱 (例如: 台中公益店)"
-                className="font-semibold"
-                disabled={storePending !== null}
-              />
+              <div>
+                <label htmlFor="new-store-name" className="mb-1 block text-sm text-zinc-300">
+                  門市名稱 <span className="text-rose-400">*</span>
+                </label>
+                <Input
+                  id="new-store-name"
+                  value={newStoreInput}
+                  onChange={(e) => setNewStoreInput(e.target.value)}
+                  placeholder="輸入新門市名稱 (例如: 台中公益店)"
+                  className="font-semibold"
+                  disabled={storePending !== null}
+                />
+              </div>
               {isLoading ? (
                 <div className="flex justify-center py-4"><Spinner /></div>
               ) : locationError ? (
@@ -536,7 +542,7 @@ export function SettingsPage() {
               ) : (
                 <div className="grid grid-cols-3 gap-3">
                   <label className="text-sm text-zinc-300">
-                    門市庫存
+                    門市庫存 <span className="text-rose-400">*</span>
                     <select
                       value={normalLocationId}
                       onChange={(e) => setNormalLocationId(e.target.value)}
@@ -548,7 +554,7 @@ export function SettingsPage() {
                     </select>
                   </label>
                   <label className="text-sm text-zinc-300">
-                    預購保留
+                    預購保留 <span className="text-rose-400">*</span>
                     <select
                       value={preorderLocationId}
                       onChange={(e) => setPreorderLocationId(e.target.value)}
@@ -560,7 +566,7 @@ export function SettingsPage() {
                     </select>
                   </label>
                   <label className="text-sm text-zinc-300">
-                    退貨庫存點
+                    退貨庫存點 <span className="text-rose-400">*</span>
                     <select
                       value={returnedLocationId}
                       onChange={(e) => setReturnedLocationId(e.target.value)}
@@ -782,7 +788,7 @@ function StoreRebindForm({
         ) : (
         <>
         <label className="block">
-          門市庫存
+          門市庫存 <span className="text-rose-400">*</span>
           <select value={normalId} onChange={(event) => setNormalId(event.target.value)} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2">
             {locations.map((location) => (
               <option key={location.id} value={location.id}>{location.name}</option>
@@ -790,7 +796,7 @@ function StoreRebindForm({
           </select>
         </label>
         <label className="block">
-          預購保留
+          預購保留 <span className="text-rose-400">*</span>
           <select value={preorderId} onChange={(event) => setPreorderId(event.target.value)} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2">
             {locations.map((location) => (
               <option key={`p-${location.id}`} value={location.id}>{location.name}</option>
@@ -798,7 +804,7 @@ function StoreRebindForm({
           </select>
         </label>
         <label className="block">
-          退貨庫存點
+          退貨庫存點 <span className="text-rose-400">*</span>
           <select value={returnedId} onChange={(event) => setReturnedId(event.target.value)} className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2">
             {locations.map((location) => (
               <option key={`r-${location.id}`} value={location.id}>{location.name}</option>

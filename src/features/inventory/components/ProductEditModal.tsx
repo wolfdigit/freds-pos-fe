@@ -100,7 +100,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
         {/* 廠牌與比例 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="edit-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">廠牌 / 品牌 *</label>
+            <label htmlFor="edit-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">
+              廠牌 / 品牌 <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="edit-product-brand"
               value={brand}
@@ -130,7 +132,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
         {/* 貨號與條碼 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="edit-product-sku" className="mb-1 block text-sm font-medium text-zinc-300">貨號 (SKU) *</label>
+            <label htmlFor="edit-product-sku" className="mb-1 block text-sm font-medium text-zinc-300">
+              貨號 (SKU) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="edit-product-sku"
               monospace
@@ -141,7 +145,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
             />
           </div>
           <div>
-            <label htmlFor="edit-product-barcode" className="mb-1 block text-sm font-medium text-zinc-300">國際條碼 (Barcode) *</label>
+            <label htmlFor="edit-product-barcode" className="mb-1 block text-sm font-medium text-zinc-300">
+              國際條碼 (Barcode) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="edit-product-barcode"
               monospace
@@ -155,7 +161,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
 
         {/* 商品品名 */}
         <div>
-          <label htmlFor="edit-product-name" className="mb-1 block text-sm font-medium text-zinc-300">商品品名 *</label>
+          <label htmlFor="edit-product-name" className="mb-1 block text-sm font-medium text-zinc-300">
+            商品品名 <span className="text-rose-400">*</span>
+          </label>
           <Input
             id="edit-product-name"
             value={name}
@@ -168,7 +176,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
         {/* 定價與規格 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="edit-product-price" className="mb-1 block text-sm font-medium text-zinc-300">建議售價 (MSRP / 門市定價) *</label>
+            <label htmlFor="edit-product-price" className="mb-1 block text-sm font-medium text-zinc-300">
+              建議售價 (MSRP / 門市定價) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="edit-product-price"
               monospace
