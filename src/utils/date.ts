@@ -1,9 +1,15 @@
+/**
+ * 時間規則：
+ * - 顯示一律跟隨瀏覽器時區（formatDateTime / formatDate / formatReceiptDateTime）。
+ * - 營業日固定 Asia/Taipei（taipeiDate / taipeiToday / shiftYmd），送給後端的日期都是台北營業日。
+ */
 const TAIPEI_TIME_ZONE = 'Asia/Taipei';
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
 /**
- * 收據抬頭時間。帶 Z 或數字時區的時間是絕對時刻，顯示為台灣時間。
- * 沒有時區的字串視為已寫好的鐘面，不再依機器時區或台北時區平移。
- * 無法解析或缺少的值原樣退回，不補造日期。
+ * 收據、付款修改紀錄、庫存紀錄的時間（含秒）。帶 Z 或數字時區的時間是絕對時刻，依瀏覽器時區顯示。
+ * 沒有時區的字串視為已寫好的鐘面，不再平移。無法解析或缺少的值原樣退回，不補造日期。
  */
 export function formatReceiptDateTime(value: string | null | undefined): string {
   if (value == null) return '';
@@ -13,7 +19,7 @@ export function formatReceiptDateTime(value: string | null | undefined): string 
   if (hasExplicitTimeZone(raw)) {
     const parsed = new Date(raw);
     if (Number.isNaN(parsed.getTime())) return raw;
-    return formatInstantInTaipei(parsed);
+    return `${localYmd(parsed)} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
   }
 
   return formatNaiveWallClock(raw);
@@ -21,21 +27,6 @@ export function formatReceiptDateTime(value: string | null | undefined): string 
 
 function hasExplicitTimeZone(value: string): boolean {
   return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
-}
-
-function formatInstantInTaipei(date: Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TAIPEI_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
-  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
-  return `${read('year')}-${read('month')}-${read('day')} ${read('hour')}:${read('minute')}:${read('second')}`;
 }
 
 function formatNaiveWallClock(value: string): string {
@@ -48,37 +39,78 @@ function formatNaiveWallClock(value: string): string {
   const minute = Number(match[5]);
   const second = match[6] === undefined ? null : Number(match[6]);
   if (!isValidWallClock(year, month, day, hour, minute, second)) return value;
-  const pad = (n: number) => String(n).padStart(2, '0');
   const clock = second === null ? `${pad(hour)}:${pad(minute)}` : `${pad(hour)}:${pad(minute)}:${pad(second)}`;
   return `${match[1]}-${match[2]}-${match[3]} ${clock}`;
 }
 
 function isValidWallClock(year: number, month: number, day: number, hour: number, minute: number, second: number | null): boolean {
   if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || (second !== null && second > 59)) return false;
+  return isValidCalendarDay(year, month, day);
+}
+
+function isValidCalendarDay(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
   const probe = new Date(Date.UTC(year, month - 1, day));
   return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
 }
 
+function localYmd(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /**
- * 格式化 ISO 字串為 "YYYY-MM-DD HH:mm" 顯示
+ * 格式化 ISO 字串為 "YYYY-MM-DD HH:mm" 顯示（瀏覽器時區）
  */
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${localYmd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /**
- * 格式化為 "YYYY-MM-DD" 顯示
+ * 格式化為 "YYYY-MM-DD" 顯示（瀏覽器時區）
  */
 export function formatDate(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return localYmd(d);
 }
 
 export function nowIso(): string {
   return new Date().toISOString();
+}
+
+const taipeiYmdFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TAIPEI_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** 時刻落在哪個台北營業日（YYYY-MM-DD）；無法解析回空字串。 */
+export function taipeiDate(value: string | number | Date): string {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = taipeiYmdFormat.formatToParts(d);
+  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${read('year')}-${read('month')}-${read('day')}`;
+}
+
+/** 現在的台北營業日（YYYY-MM-DD）。 */
+export function taipeiToday(now: Date = new Date()): string {
+  return taipeiDate(now);
+}
+
+/** 是否為有效的 YYYY-MM-DD 日曆日。 */
+export function isYmd(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return Boolean(m && isValidCalendarDay(Number(m[1]), Number(m[2]), Number(m[3])));
+}
+
+/** YYYY-MM-DD 加減天數（純日曆運算，與時區無關）；格式不對回空字串。 */
+export function shiftYmd(ymd: string, days: number): string {
+  if (!isYmd(ymd)) return '';
+  const [y, m, d] = ymd.split('-').map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, d + days));
+  return `${probe.getUTCFullYear()}-${pad(probe.getUTCMonth() + 1)}-${pad(probe.getUTCDate())}`;
 }

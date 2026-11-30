@@ -2,14 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { checkoutService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
-import { formatDate } from '@/utils/date';
-import { dayRangeForDate, useDailyReport } from './useDailyReport';
+import { shiftYmd, taipeiToday } from '@/utils/date';
+import { businessDateQuery, useDailyReport } from './useDailyReport';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_OPTIONS, paymentMethodLabel } from '@/types/report';
 
-function localDay(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return formatDate(d.toISOString());
+function taipeiDay(offsetDays: number): string {
+  return shiftYmd(taipeiToday(), offsetDays);
 }
 
 describe('useDailyReport', () => {
@@ -18,15 +16,42 @@ describe('useDailyReport', () => {
     useSessionStore.setState({ storeName: '' });
   });
 
-  it('turns a local date into a half-open [start, next midnight) range', () => {
-    const range = dayRangeForDate('2026-11-18');
-    expect(range).not.toBeNull();
-    const start = new Date(range!.startDate);
-    const end = new Date(range!.endDate);
-    expect([start.getFullYear(), start.getMonth(), start.getDate(), start.getHours()]).toEqual([2026, 10, 18, 0]);
-    expect([end.getFullYear(), end.getMonth(), end.getDate(), end.getHours()]).toEqual([2026, 10, 19, 0]);
-    expect(dayRangeForDate('2026-12-31')!.endDate).toBe(new Date(2027, 0, 1).toISOString());
-    expect(dayRangeForDate('not-a-date')).toBeNull();
+  it('sends the selected day as a Taipei businessDate', () => {
+    expect(businessDateQuery('2026-11-18')).toEqual({ businessDate: '2026-11-18' });
+    expect(businessDateQuery('2026-02-30')).toBeNull();
+    expect(businessDateQuery('not-a-date')).toBeNull();
+  });
+
+  it('uses the Taipei day for today, the quick chips and the day re-filter even when the browser is elsewhere', async () => {
+    // 瀏覽器在 America/Los_Angeles（見 vitest.config.ts）：洛杉磯 11/30 09:30 = 台北 12/01 01:30。
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T17:30:00Z'));
+    try {
+      const inTaipeiDay = {
+        id: 'o1', orderNumber: 'SO-20261201-003000-0001', createdAt: '2026-11-30T16:30:00Z', totalAmount: 100,
+        discountAmount: 0, items: [{ quantity: 1, subtotal: 100 }], payments: [{ type: 'cash', name: '現金', amount: 100 }],
+      };
+      const previousTaipeiDay = { ...inTaipeiDay, id: 'o0', createdAt: '2026-11-30T15:59:59Z' };
+      const history = vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([inTaipeiDay, previousTaipeiDay] as never);
+      vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([inTaipeiDay, previousTaipeiDay] as never);
+      const { result } = renderHook(() => useDailyReport());
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.selectedDate).toBe('2026-12-01');
+      expect(history).toHaveBeenLastCalledWith({ businessDate: '2026-12-01' });
+      // 本地再篩一次也用台北日：只留 12/01 那張。
+      await waitFor(() => expect(result.current.summary.orders.map((o) => o.id)).toEqual(['o1']));
+      await waitFor(() => expect(result.current.availableDatesWithOrders).toEqual(['2026-12-01', '2026-11-30']));
+
+      act(() => result.current.setQuickDate('yesterday'));
+      await waitFor(() => expect(history).toHaveBeenLastCalledWith({ businessDate: '2026-11-30' }));
+      act(() => result.current.setQuickDate('beforeYesterday'));
+      await waitFor(() => expect(history).toHaveBeenLastCalledWith({ businessDate: '2026-11-29' }));
+      act(() => result.current.setQuickDate('today'));
+      await waitFor(() => expect(history).toHaveBeenLastCalledWith({ businessDate: '2026-12-01' }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks the backend only for the selected day and follows the quick-date chips', async () => {
@@ -36,20 +61,20 @@ describe('useDailyReport', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(history).toHaveBeenCalledTimes(1);
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate(localDay(0)));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
     expect(recent).toHaveBeenCalledTimes(1);
 
     act(() => result.current.setQuickDate('yesterday'));
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate(localDay(-1)));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(-1)));
 
     act(() => result.current.setQuickDate('beforeYesterday'));
     await waitFor(() => expect(history).toHaveBeenCalledTimes(3));
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate(localDay(-2)));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(-2)));
 
     act(() => result.current.setSelectedDate('2026-10-17'));
     await waitFor(() => expect(history).toHaveBeenCalledTimes(4));
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate('2026-10-17'));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery('2026-10-17'));
     // 換日期不重抓「有紀錄」日期。
     expect(recent).toHaveBeenCalledTimes(1);
   });
@@ -70,8 +95,8 @@ describe('useDailyReport', () => {
   it('builds the date shortcuts from the recent orders page', async () => {
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([]);
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([
-      { createdAt: new Date(2026, 10, 17, 15).toISOString() },
-      { createdAt: new Date(2026, 10, 16, 9).toISOString() },
+      { createdAt: '2026-11-17T07:00:00Z' },
+      { createdAt: '2026-11-16T01:00:00Z' },
     ] as never);
     const { result } = renderHook(() => useDailyReport());
     await waitFor(() =>
@@ -80,7 +105,7 @@ describe('useDailyReport', () => {
   });
 
   it('sums discounts, returns, cash flow and per-method shares for the selected day', async () => {
-    const at = (h: number) => new Date(2026, 7, 23, h).toISOString();
+    const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([
       {
@@ -135,17 +160,17 @@ describe('useDailyReport store filter', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.storeFilter).toEqual({ kind: 'store', storeName: '奇可門市' });
-    expect(history).toHaveBeenLastCalledWith({ ...dayRangeForDate(localDay(0)), storeName: '奇可門市' });
+    expect(history).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: '奇可門市' });
     expect(recent).toHaveBeenLastCalledWith(100, { storeName: '奇可門市' });
 
     act(() => result.current.setStoreFilter({ kind: 'store', storeName: '台南快閃店' }));
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
-    expect(history).toHaveBeenLastCalledWith({ ...dayRangeForDate(localDay(0)), storeName: '台南快閃店' });
+    expect(history).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: '台南快閃店' });
     await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100, { storeName: '台南快閃店' }));
 
     act(() => result.current.setStoreFilter({ kind: 'all' }));
     await waitFor(() => expect(history).toHaveBeenCalledTimes(3));
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate(localDay(0)));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
     await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100));
   });
 
@@ -159,13 +184,13 @@ describe('useDailyReport store filter', () => {
     act(() => result.current.setStoreFilter({ kind: 'all' }));
     act(() => result.current.setSelectedDate('2026-10-17'));
     act(() => result.current.setSelectedPaymentMethod('cash'));
-    await waitFor(() => expect(history).toHaveBeenLastCalledWith(dayRangeForDate('2026-10-17')));
+    await waitFor(() => expect(history).toHaveBeenLastCalledWith(businessDateQuery('2026-10-17')));
     expect(result.current.storeFilter).toEqual({ kind: 'all' });
 
     act(() => useSessionStore.setState({ storeName: '台南快閃店' }));
     await waitFor(() => expect(result.current.storeFilter).toEqual({ kind: 'store', storeName: '台南快閃店' }));
     await waitFor(() =>
-      expect(history).toHaveBeenLastCalledWith({ ...dayRangeForDate('2026-10-17'), storeName: '台南快閃店' })
+      expect(history).toHaveBeenLastCalledWith({ ...businessDateQuery('2026-10-17'), storeName: '台南快閃店' })
     );
   });
 
@@ -175,7 +200,7 @@ describe('useDailyReport store filter', () => {
     const { result } = renderHook(() => useDailyReport());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.storeFilter).toEqual({ kind: 'all' });
-    expect(history).toHaveBeenLastCalledWith(dayRangeForDate(localDay(0)));
+    expect(history).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
   });
 
   it('does not keep another store\'s orders when switching stores fails', async () => {

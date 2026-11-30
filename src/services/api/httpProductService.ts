@@ -179,6 +179,8 @@ export class HttpProductService implements IProductService {
     if (query.keyword?.trim()) params.set('keyword', query.keyword.trim());
     if (query.startDate) params.set('startDate', query.startDate);
     if (query.endDate) params.set('endDate', query.endDate);
+    if (query.startBusinessDate) params.set('startBusinessDate', query.startBusinessDate);
+    if (query.endBusinessDate) params.set('endBusinessDate', query.endBusinessDate);
     if (query.page) params.set('page', String(query.page));
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     const qs = params.toString();

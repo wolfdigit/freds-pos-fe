@@ -4,7 +4,7 @@ import { DailyReportTable } from './components/DailyReportTable';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
-import { formatDate, nowIso } from '@/utils/date';
+import { taipeiToday } from '@/utils/date';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { reportStoreButtons, reportStoreKey } from './reportStoreFilter';
@@ -26,7 +26,7 @@ export function ReportsPage() {
     availableDatesWithOrders,
   } = useDailyReport();
 
-  const isToday = selectedDate === formatDate(nowIso());
+  const isToday = selectedDate === taipeiToday();
   const { stores } = useStoreChoices();
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
   const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);

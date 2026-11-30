@@ -46,6 +46,7 @@ import { resolveLocationDisplayName } from '@/utils/locationName';
 import { addListedProducts, listedProductIds, soldInStore } from './storeProductCatalog';
 import { isSkuMatch, normalizeSku } from '@/utils/skuNormalizer';
 import { BusinessError } from '@/utils/errors';
+import { taipeiDate } from '@/utils/date';
 
 function readJson<T>(key: string, fallback: T): T {
   const raw = localStorage.getItem(key);
@@ -584,6 +585,12 @@ export class MockProductService implements IProductService {
 
       if (!Number.isNaN(startMs) && createdMs < startMs) continue;
       if (!Number.isNaN(endMs) && createdMs >= endMs) continue;
+      // 營業日固定台北（含起訖兩天）。
+      if (query.startBusinessDate || query.endBusinessDate) {
+        const day = taipeiDate(createdAt);
+        if (query.startBusinessDate && day < query.startBusinessDate) continue;
+        if (query.endBusinessDate && day > query.endBusinessDate) continue;
+      }
 
       const byProduct = new Map<string, Map<string, InventoryMovement[]>>();
       for (const m of sortedMovs) {

@@ -23,7 +23,7 @@ describe('OrderDetailModal 更改付款方式', () => {
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
-  it('lists change history in Asia/Taipei with who, before → after and reason', () => {
+  it('lists change history in the browser time zone with who, before → after and reason', () => {
     render(
       <OrderDetailModal
         open
@@ -45,7 +45,7 @@ describe('OrderDetailModal 更改付款方式', () => {
       />,
     );
     const history = screen.getByTestId('payment-change-history');
-    expect(within(history).getByText(/2026-11-30 14:05:09 · 店員乙/)).toBeInTheDocument();
+    expect(within(history).getByText(/2026-11-29 22:05:09 · 店員乙/)).toBeInTheDocument();
     expect(history).toHaveTextContent('現金 → 信用卡');
     expect(history).toHaveTextContent('原因：客人改刷卡');
   });
