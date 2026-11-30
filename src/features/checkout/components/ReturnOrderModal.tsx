@@ -13,7 +13,7 @@ import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import type { CheckoutOrder, CheckoutOrderItem, OrderSearchParams } from '@/types/checkout';
 
-/** 每次查詢只抓一頁；更多結果用「載入更多」。 */
+/** 每次查詢只抓一頁；捲到清單底部自動載入下一頁。 */
 export const RETURN_ORDER_PAGE_SIZE = 20;
 
 interface ReturnOrderFilterInput {
@@ -93,9 +93,11 @@ export function ReturnOrderModal({
   const [loadedPage, setLoadedPage] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // 上一次載入下一頁失敗：停止捲到底自動載入，等使用者按「重試」。
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [trackedOpen, setTrackedOpen] = useState(open);
   const requestIdRef = useRef(0);
-  /** 目前清單用的篩選條件；「載入更多」沿用它，避免使用者改了欄位但還沒按查詢時混到不同條件。 */
+  /** 目前清單用的篩選條件；載入下一頁沿用它，避免使用者改了欄位但還沒按查詢時混到不同條件。 */
   const appliedFiltersRef = useRef<OrderSearchParams>({});
 
   // 複選品項狀態：key 為 `${order.id}_${item.productId || (item as any).id}_${item.sku}`
@@ -123,6 +125,7 @@ export function ReturnOrderModal({
     appliedFiltersRef.current = filters;
     setIsLoading(true);
     setIsLoadingMore(false);
+    setLoadMoreFailed(false);
     try {
       const result = await checkoutService.searchOrderPage({
         ...filters,
@@ -163,6 +166,7 @@ export function ReturnOrderModal({
     const requestId = requestIdRef.current;
     const nextPage = loadedPage + 1;
     setIsLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const result = await checkoutService.searchOrderPage({
         ...appliedFiltersRef.current,
@@ -176,6 +180,7 @@ export function ReturnOrderModal({
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       console.error(err);
+      setLoadMoreFailed(true);
       showToast('載入更多歷史訂單失敗', 'error');
     } finally {
       if (requestId === requestIdRef.current) setIsLoadingMore(false);
@@ -455,7 +460,12 @@ export function ReturnOrderModal({
         </div>
 
         {/* 歷史訂單列表與品項分項勾選 */}
-        <div className="max-h-[360px] overflow-y-auto space-y-3 pr-1" aria-busy={isLoading || undefined}>
+        <div
+          className="max-h-[360px] overflow-y-auto space-y-3 pr-1"
+          aria-busy={isLoading || undefined}
+          data-autoload-root
+          data-testid="return-order-list"
+        >
           {isLoading ? (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-zinc-400">
               <Spinner />
@@ -587,6 +597,7 @@ export function ReturnOrderModal({
               hasMore={orders.length < total}
               isLoadingMore={isLoadingMore}
               onLoadMore={loadMore}
+              loadMoreFailed={loadMoreFailed}
               unit="張單據"
             />
           )}

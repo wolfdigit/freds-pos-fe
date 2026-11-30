@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useProductList } from './hooks/useProductList';
 import { ProductTable } from './components/ProductTable';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
+import { supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import { StockTransferModal } from './components/StockTransferModal';
 import { CreateProductModal } from './components/CreateProductModal';
 import { StockAdjustmentConfirmModal } from './components/StockAdjustmentConfirmModal';
@@ -280,7 +281,7 @@ export function InventoryPage() {
     if (!hasMore || isLoading || isLoadingMore || loadMoreError) return;
     void loadMore();
   }, [hasMore, isLoading, isLoadingMore, loadMoreError, loadMore]);
-  const autoLoad = typeof IntersectionObserver !== 'undefined';
+  const autoLoad = supportsAutoLoad();
 
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
@@ -454,6 +455,7 @@ export function InventoryPage() {
           isLoadingMore={isLoadingMore}
           onLoadMore={() => void loadMore()}
           autoLoad={autoLoad}
+          sentinel={false}
           loadMoreFailed={Boolean(loadMoreError)}
         />
       )}

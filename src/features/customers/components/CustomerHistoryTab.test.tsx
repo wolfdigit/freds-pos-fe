@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutOrder, CheckoutOrderPage, OrderPageParams } from '@/types/checkout';
 import { CUSTOMER_HISTORY_PAGE_SIZE, CustomerHistoryTab } from './CustomerHistoryTab';
+import { activeAutoLoadObserver, installFakeIntersectionObserver, noActiveAutoLoadObserver } from '@/test/fakeIntersectionObserver';
 
 const searchOrderPage = vi.fn<(params: OrderPageParams) => Promise<CheckoutOrderPage>>();
 const getOrderHistory = vi.fn();
@@ -90,5 +91,46 @@ describe('CustomerHistoryTab', () => {
     expect(await screen.findByText('此會員目前無歷史結帳紀錄')).toBeInTheDocument();
     expect(searchOrderPage).not.toHaveBeenCalled();
     expect(getOrderHistory).not.toHaveBeenCalled();
+  });
+});
+
+describe('CustomerHistoryTab auto-load', () => {
+  beforeEach(() => {
+    searchOrderPage.mockReset();
+    getOrderHistory.mockReset();
+    installFakeIntersectionObserver();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('appends the next page when scrolled to the bottom and stops when everything is loaded', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    searchOrderPage
+      .mockResolvedValueOnce(pageOf([order(1), order(2)], 1, 3))
+      .mockImplementationOnce(async () => {
+        await gate;
+        return pageOf([order(3)], 2, 3);
+      });
+
+    render(
+      <div data-autoload-root data-testid="history-scroll">
+        <CustomerHistoryTab customerId="member-1" />
+      </div>
+    );
+    expect(await screen.findByText('SO-QA-0001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
+    const observer = activeAutoLoadObserver();
+    expect(observer.options?.root).toBe(screen.getByTestId('history-scroll'));
+
+    act(() => {
+      observer.fire();
+      observer.fire();
+    });
+    expect(await screen.findByTestId('auto-load-status')).toHaveTextContent('載入中');
+    release();
+    expect(await screen.findByText('SO-QA-0003')).toBeInTheDocument();
+    expect(searchOrderPage).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/已顯示 3 \/ 共 3 筆/)).toBeInTheDocument();
+    expect(noActiveAutoLoadObserver()).toBe(true);
   });
 });

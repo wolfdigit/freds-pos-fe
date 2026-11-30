@@ -1,5 +1,6 @@
 import { Button } from './Button';
 import { Spinner } from '@/components/feedback/Spinner';
+import { AutoLoadSentinel, supportsAutoLoad } from './AutoLoadSentinel';
 
 interface LoadMoreFooterProps {
   shown: number;
@@ -10,15 +11,20 @@ interface LoadMoreFooterProps {
   /** 量詞，例如「項」。 */
   unit?: string;
   /**
-   * 捲到底自動載入（清單自己偵測捲動位置並呼叫載入）：不顯示「載入更多」按鈕，
-   * 載入中顯示「載入中…」，失敗時顯示「重試」。
+   * 捲到底自動載入（預設：瀏覽器支援時開啟）：不顯示「載入更多」按鈕，
+   * 載入中顯示「載入中…」，失敗時顯示「重試」。false 時退回「載入更多」按鈕。
    */
   autoLoad?: boolean;
-  /** autoLoad 時上一次載入失敗。 */
+  /**
+   * 自動載入的哨兵放在這個 footer 裡（footer 在清單捲動容器內時用，預設）。
+   * footer 在捲動容器外面時傳 false，改在清單最後面自己放 AutoLoadSentinel。
+   */
+  sentinel?: boolean;
+  /** 上一次載入下一頁失敗：停止自動載入，顯示「重試」。 */
   loadMoreFailed?: boolean;
 }
 
-/** 分頁清單底部：顯示已載入筆數，還有下一頁時提供「載入更多」（或自動載入的狀態）。 */
+/** 分頁清單底部：顯示已載入筆數；還有下一頁時捲到底自動載入（或「載入更多」按鈕）。 */
 export function LoadMoreFooter({
   shown,
   total,
@@ -26,12 +32,24 @@ export function LoadMoreFooter({
   isLoadingMore,
   onLoadMore,
   unit = '項',
-  autoLoad = false,
+  autoLoad = supportsAutoLoad(),
+  sentinel = true,
   loadMoreFailed = false,
 }: LoadMoreFooterProps) {
   if (total === 0) return null;
   return (
-    <div className="flex items-center justify-center gap-3 py-2 text-xs text-zinc-500" data-testid="load-more-footer">
+    <div
+      className="relative flex items-center justify-center gap-3 py-2 text-xs text-zinc-500"
+      data-testid="load-more-footer"
+    >
+      {autoLoad && sentinel && (
+        <AutoLoadSentinel
+          enabled={hasMore && !isLoadingMore && !loadMoreFailed}
+          onReach={onLoadMore}
+          watchKey={shown}
+          className="pointer-events-none absolute inset-x-0 top-0 h-px"
+        />
+      )}
       <span>
         已顯示 {Math.min(shown, total)} / 共 {total} {unit}
       </span>
@@ -49,7 +67,8 @@ export function LoadMoreFooter({
       {hasMore && autoLoad && !isLoadingMore && loadMoreFailed && (
         <span className="flex items-center gap-2 text-rose-300" role="alert">
           載入失敗
-          <Button variant="secondary" size="sm" onClick={onLoadMore}>
+          {/* 按重試不搶焦點（結帳頁的條碼欄、進貨搜尋欄要保持焦點）。 */}
+          <Button variant="secondary" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={onLoadMore}>
             重試
           </Button>
         </span>

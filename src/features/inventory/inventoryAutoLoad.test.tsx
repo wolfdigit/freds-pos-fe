@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { activeAutoLoadObserver as activeObserver, installFakeIntersectionObserver } from '@/test/fakeIntersectionObserver';
 
 const liveConfig = {
   USE_MOCK: false,
@@ -37,44 +38,6 @@ function product(n: number) {
   };
 }
 
-/** 可以手動觸發的 IntersectionObserver（jsdom 沒有）。 */
-class FakeObserver {
-  static instances: FakeObserver[] = [];
-  observed: Element[] = [];
-  disconnected = false;
-  constructor(
-    private readonly callback: IntersectionObserverCallback,
-    readonly options?: IntersectionObserverInit
-  ) {
-    FakeObserver.instances.push(this);
-  }
-  observe(target: Element) {
-    this.observed.push(target);
-  }
-  unobserve() {}
-  disconnect() {
-    this.disconnected = true;
-  }
-  takeRecords() {
-    return [];
-  }
-  fire(isIntersecting = true) {
-    this.callback(
-      this.observed.map((target) => ({ target, isIntersecting }) as IntersectionObserverEntry),
-      this as unknown as IntersectionObserver
-    );
-  }
-}
-
-/** 目前在觀察表格底部的 observer。 */
-function activeObserver(): FakeObserver {
-  const live = FakeObserver.instances.filter(
-    (observer) => !observer.disconnected && observer.observed.some((el) => el.getAttribute('data-testid') === 'product-table-end')
-  );
-  expect(live).toHaveLength(1);
-  return live[0];
-}
-
 describe('inventory product list auto-load and row numbers', () => {
   const calls: string[] = [];
   let failPage: number | null = null;
@@ -84,11 +47,10 @@ describe('inventory product list auto-load and row numbers', () => {
     calls.length = 0;
     failPage = null;
     gate = null;
-    FakeObserver.instances = [];
     localStorage.clear();
     localStorage.setItem('AUTH_TOKEN', 'pos-session');
     window.__APP_CONFIG__ = liveConfig;
-    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    installFakeIntersectionObserver();
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

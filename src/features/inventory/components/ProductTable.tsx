@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
+import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
 import { formatLoginStoreQuantity, type Product, type StockLocation } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
@@ -19,7 +20,7 @@ interface ProductTableProps {
   /** 「可售／退貨／未販售」欄位指的門市；登入門市時是「本門市」。 */
   storeLabel?: string;
   /**
-   * 捲到表格底部附近時呼叫（自動載入下一頁）。不傳就不偵測。
+   * 捲到表格底部附近時呼叫（自動載入下一頁，觀察範圍是表格自己的捲動區）。不傳就不偵測。
    * 呼叫端自己判斷還有沒有下一頁、是否正在載入。
    */
   onReachEnd?: () => void;
@@ -41,29 +42,6 @@ export function ProductTable({
   onReachEnd,
 }: ProductTableProps) {
   const { locations: apiLocations } = useLocations();
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const onReachEndRef = useRef(onReachEnd);
-  useEffect(() => {
-    onReachEndRef.current = onReachEnd;
-  }, [onReachEnd]);
-  const watchEnd = Boolean(onReachEnd);
-
-  // 底部哨兵進入表格捲動區（含下方 400px 預載範圍）時通知呼叫端載入下一頁。
-  // 筆數改變時重新觀察：第一頁不夠填滿畫面、或剛載入的一頁仍不夠時，會再觸發一次。
-  useEffect(() => {
-    const root = scrollRef.current;
-    const sentinel = sentinelRef.current;
-    if (!watchEnd || !root || !sentinel || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) onReachEndRef.current?.();
-      },
-      { root, rootMargin: '0px 0px 400px 0px' }
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [watchEnd, products.length, isLoading]);
 
   // 庫存據點欄位：所選門市的可售、預購、退貨 → 系統地點 → 其他門市地點 → 沒有綁定的地點；
   // 商品資料裡有、但庫存點清單沒有的地點排最後。
@@ -106,7 +84,7 @@ export function ProductTable({
 
   return (
     <div
-      ref={scrollRef}
+      data-autoload-root
       data-testid="product-table-scroll"
       className="max-h-full min-h-[280px] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
     >
@@ -254,7 +232,7 @@ export function ProductTable({
           })}
         </tbody>
       </table>
-      {onReachEnd && <div ref={sentinelRef} aria-hidden="true" className="h-px" data-testid="product-table-end" />}
+      {onReachEnd && <AutoLoadSentinel enabled onReach={onReachEnd} watchKey={products.length} />}
     </div>
   );
 }
