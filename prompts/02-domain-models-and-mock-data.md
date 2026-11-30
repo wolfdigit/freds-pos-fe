@@ -109,13 +109,22 @@ export interface StockAdjustmentLog {
 ### 1.3 結帳單實體 (`src/types/checkout.ts`)
 
 ```typescript
-// Mockup 階段 UI 僅實作：cash | credit_card | line_pay | bank_transfer
-// 'cod'（貨到付款）保留於型別供未來官網訂單匯入，結帳彈窗不顯示此選項
-export type PaymentMethodType = 'cash' | 'credit_card' | 'line_pay' | 'bank_transfer' | 'cod';
+// 與 src/types/checkout.ts 相同的 7 種。結帳彈窗分兩排：
+// 門市：cash | bank_transfer_ctbc | bank_transfer_ubot | credit_card_physical | line_pay
+// 官網：cod | credit_card_online
+// 舊資料的 credit_card / bank_transfer 已由後端 migration 轉成 credit_card_physical / bank_transfer_ctbc，新單不接受舊名稱。
+export type PaymentMethodType =
+  | 'cash'
+  | 'bank_transfer_ctbc'
+  | 'bank_transfer_ubot'
+  | 'credit_card_physical'
+  | 'credit_card_online'
+  | 'line_pay'
+  | 'cod';
 
 export interface PaymentTender {
   type: PaymentMethodType;
-  name: string;            // '現金' | '信用卡' | 'LINE Pay' | '銀行轉帳' | '貨到付款'
+  name: string;            // '現金' | '轉帳(中信)' | '轉帳(聯邦)' | '信用卡' | '官網刷卡' | 'LINE Pay' | '貨到付款'（退款單加「退款」字尾）
   amount: number;          // 支付金額
   transactionRef?: string; // 信用卡末四碼 / 轉帳末五碼
 }
@@ -792,7 +801,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     shippingFee: 0,
     totalAmount: 7500,
     payments: [
-      { type: 'credit_card', name: '信用卡', amount: 7500, transactionRef: '1234' }
+      { type: 'credit_card_physical', name: '信用卡', amount: 7500, transactionRef: '1234' }
     ],
     invoice: { type: 'tax_id', taxId: '83521409', buyerTitle: '極速模型工作室' },
     earnedPoints: 75,

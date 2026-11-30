@@ -554,7 +554,7 @@ paths:
            - `itemsSubtotal = sum(subtotals)`
            - `discountAmount = sum((originalPrice - unitPrice) * quantity)`
            - Calculate final `totalAmount = itemsSubtotal + shippingFee`.
-           - Validate `sum(payments.amount) == totalAmount` (or `payments >= totalAmount` with cash change).
+           - Validate payments: sales need `sum(payments.amount) >= totalAmount`, refunds (negative total) need `==` (else 409 `PAYMENT_INSUFFICIENT`). The FE sends one payment equal to `totalAmount`; no tendered cash or change is recorded.
         4. **Inventory Atomicity**:
            - Positive items: lock and deduct `store` stock with row lock (`WHERE quantity >= :qty`).
            - Negative items: omitted or `restock: true` adds the count to the login store's normal location (sellable). `restock: false` adds the count to that store's returned location. Both change quantity. Also increment `returnedQuantity` on the original order.
@@ -1719,7 +1719,7 @@ components:
 
     PaymentMethodType:
       type: string
-      enum: [cash, credit_card, line_pay, bank_transfer, cod]
+      enum: [cash, bank_transfer_ctbc, bank_transfer_ubot, credit_card_physical, credit_card_online, line_pay, cod]
 
     PaymentTender:
       type: object

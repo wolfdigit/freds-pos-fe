@@ -155,7 +155,7 @@ USB / 藍芽條碼槍實質上為鍵盤模擬輸入設備（快速輸入一串�
 - Store action 使用動詞開頭：`addItem`、`attachCustomer`。
 - Modal / Drawer 元件以功能命名：`PaymentModal`、`PriceOverrideModal`（不用 `Modal1`、`Modal2`）。
 - Service 方法回傳 `Promise`，命名用 `get*` / `create*` / `search*` 前綴。
-- `PaymentMethodType` 的 `'cod'` 保留於型別但不實作 UI，避免與結帳櫃檯的 `createCheckoutOrder` 混淆。
+- `PaymentMethodType` 的 `'cod'`（貨到付款）與 `'credit_card_online'`（官網刷卡）列在結帳彈窗的「官網」那一排，與門市付款方式分開。
 
 ---
 
