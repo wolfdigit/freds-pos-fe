@@ -15,7 +15,7 @@ import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 
-/** 會員消費紀錄每次只抓一頁，更多用「載入更多」。 */
+/** 會員消費紀錄每次只抓一頁，捲到底自動載入下一頁。 */
 export const CUSTOMER_HISTORY_PAGE_SIZE = 20;
 
 function appendUnique(current: CheckoutOrder[], next: CheckoutOrder[]): CheckoutOrder[] {
@@ -35,6 +35,8 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
   const [total, setTotal] = useState(0);
   const [loadedPage, setLoadedPage] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // 上一次載入下一頁失敗：停止捲到底自動載入，等使用者按「重試」。
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const requestIdRef = useRef(0);
   const [receipt, setReceipt] = useState<CheckoutReceipt | null>(null);
 
@@ -53,6 +55,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
     const requestId = ++requestIdRef.current;
     setLoadError(null);
     setIsLoadingMore(false);
+    setLoadMoreFailed(false);
     // 沒有會員 id 就不查，避免不帶 customerId 變成查全部訂單。
     if (!customerId.trim()) {
       setOrders([]);
@@ -89,6 +92,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
     const requestId = requestIdRef.current;
     const nextPage = loadedPage + 1;
     setIsLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const result = await checkoutService.searchOrderPage({
         customerId,
@@ -102,6 +106,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
       console.error(err);
+      setLoadMoreFailed(true);
       showToast('載入更多結帳歷史失敗', 'error');
     } finally {
       if (requestId === requestIdRef.current) setIsLoadingMore(false);
@@ -345,6 +350,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
         hasMore={orders.length < total}
         isLoadingMore={isLoadingMore}
         onLoadMore={loadMore}
+        loadMoreFailed={loadMoreFailed}
         unit="筆"
       />
 

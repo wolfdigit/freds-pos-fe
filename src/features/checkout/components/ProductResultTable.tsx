@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import type { Product } from '@/types/product';
 import { Spinner } from '@/components/feedback/Spinner';
 import { Button } from '@/components/common/Button';
@@ -10,6 +10,8 @@ interface ProductResultTableProps {
   onAdd: (product: Product) => void;
   onViewDetail: (product: Product) => void;
   onCreateNew: () => void;
+  /** 放在捲動區最後面（表格下方）的內容，例如捲到底自動載入的哨兵。 */
+  endSlot?: ReactNode;
 }
 
 interface ProductGroup {
@@ -26,6 +28,7 @@ export function ProductResultTable({
   onAdd,
   onViewDetail,
   onCreateNew,
+  endSlot,
 }: ProductResultTableProps) {
   // 記錄同條碼多貨號群組中，每個群組目前選中的 productId
   const [selectedProductMap, setSelectedProductMap] = useState<Record<string, string>>({});
@@ -74,7 +77,11 @@ export function ProductResultTable({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 max-h-full">
+    <div
+      className="flex-1 overflow-y-auto overflow-x-hidden rounded-lg border border-zinc-800 bg-zinc-900/40 max-h-full"
+      data-autoload-root
+      data-testid="product-result-scroll"
+    >
       <table className="w-full table-fixed text-left text-xs border-collapse">
         <thead className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950 text-zinc-300 font-semibold select-none shadow-sm shadow-black/40">
           <tr>
@@ -167,6 +174,7 @@ export function ProductResultTable({
           })}
         </tbody>
       </table>
+      {endSlot}
     </div>
   );
 }

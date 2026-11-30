@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { activeAutoLoadObserver, installFakeIntersectionObserver } from '@/test/fakeIntersectionObserver';
 import type { Product, ProductPage, ProductPageParams } from '@/types/product';
 
 const searchProductPage = vi.fn();
@@ -198,5 +199,49 @@ describe('RestockModal 商品搜尋', () => {
     fireEvent.keyDown(input(), { key: 'Enter' });
     await waitFor(() => expect(toasts()).toContain('找不到條碼/貨號「9999999999999」對應的商品'));
     expect(screen.getByText('待入庫進貨批次清單 (0 項)')).toBeInTheDocument();
+  });
+});
+
+describe('RestockModal 搜尋結果自動載入', () => {
+  beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
+    installFakeIntersectionObserver();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('loads the next page at the bottom of the match list and keeps focus in the barcode input', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => product(`QA-${String(i).padStart(3, '0')}`));
+    let failNext = true;
+    searchProductPage.mockImplementation(async (params: ProductPageParams) => {
+      if (params.page === 2 && failNext) {
+        failNext = false;
+        throw new Error('boom');
+      }
+      const start = (params.page - 1) * params.pageSize;
+      return page(many.slice(start, start + params.pageSize), params, many.length);
+    });
+    render(<RestockModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
+    await typeAndSettle('QA');
+    expect(await screen.findByText('已顯示 50 / 共 120 項')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
+    // 觀察範圍是 modal 裡的搜尋結果清單（不是 modal 本體）。
+    expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('restock-match-list'));
+
+    input().focus();
+    act(() => activeAutoLoadObserver().fire());
+    const retry = await screen.findByRole('button', { name: '重試' });
+    expect(document.activeElement).toBe(input());
+
+    // 按重試（mousedown 不搶焦點）後接著載入。
+    expect(fireEvent.mouseDown(retry)).toBe(false);
+    fireEvent.click(retry);
+    expect(await screen.findByText('已顯示 100 / 共 120 項')).toBeInTheDocument();
+    act(() => activeAutoLoadObserver().fire());
+    expect(await screen.findByText('已顯示 120 / 共 120 項')).toBeInTheDocument();
+    expect(document.activeElement).toBe(input());
+    expect(searchProductPage).toHaveBeenLastCalledWith({ keyword: 'QA', page: 3, pageSize: 50 });
   });
 });

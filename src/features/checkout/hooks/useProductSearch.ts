@@ -8,10 +8,10 @@ export function useProductSearch() {
   const [brand, setBrand] = useState<string | 'ALL'>('ALL');
   // 停止輸入 300ms 後才查詢；品牌切換立即生效。
   const searchKeyword = useDebouncedValue(keyword);
-  // 一次只抓一頁，「載入更多」再接下一頁；較晚回來的舊結果不會蓋掉最新結果。
+  // 一次只抓一頁，捲到底自動接下一頁；較晚回來的舊結果不會蓋掉最新結果。
   // 換登入門市時重查：只販售清單商品的門市，搜尋結果不同。
   const storeName = useSessionStore((state) => state.storeName);
-  const { items, total, hasMore, isLoading, isLoadingMore, loadMore, resultFilters } = usePagedProducts(
+  const { items, total, hasMore, isLoading, isLoadingMore, loadMoreError, loadMore, resultFilters } = usePagedProducts(
     {
       keyword: searchKeyword,
       brand,
@@ -43,6 +43,7 @@ export function useProductSearch() {
     hasMore,
     isLoading,
     isLoadingMore,
+    loadMoreFailed: Boolean(loadMoreError),
     loadMore,
     resultsMatch,
   };
