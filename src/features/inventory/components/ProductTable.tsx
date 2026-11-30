@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { formatLoginStoreQuantity, type Product, type StockLocation } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
@@ -18,6 +18,11 @@ interface ProductTableProps {
   focusStoreName?: string | null;
   /** 「可售／退貨／未販售」欄位指的門市；登入門市時是「本門市」。 */
   storeLabel?: string;
+  /**
+   * 捲到表格底部附近時呼叫（自動載入下一頁）。不傳就不偵測。
+   * 呼叫端自己判斷還有沒有下一頁、是否正在載入。
+   */
+  onReachEnd?: () => void;
 }
 
 function getOrigStock(product: Product, location: StockLocation): number {
@@ -33,8 +38,32 @@ export function ProductTable({
   onSelectProduct,
   focusStoreName = null,
   storeLabel = '本門市',
+  onReachEnd,
 }: ProductTableProps) {
   const { locations: apiLocations } = useLocations();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const onReachEndRef = useRef(onReachEnd);
+  useEffect(() => {
+    onReachEndRef.current = onReachEnd;
+  }, [onReachEnd]);
+  const watchEnd = Boolean(onReachEnd);
+
+  // 底部哨兵進入表格捲動區（含下方 400px 預載範圍）時通知呼叫端載入下一頁。
+  // 筆數改變時重新觀察：第一頁不夠填滿畫面、或剛載入的一頁仍不夠時，會再觸發一次。
+  useEffect(() => {
+    const root = scrollRef.current;
+    const sentinel = sentinelRef.current;
+    if (!watchEnd || !root || !sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onReachEndRef.current?.();
+      },
+      { root, rootMargin: '0px 0px 400px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [watchEnd, products.length, isLoading]);
 
   // 庫存據點欄位：所選門市的可售、預購、退貨 → 系統地點 → 其他門市地點 → 沒有綁定的地點；
   // 商品資料裡有、但庫存點清單沒有的地點排最後。
@@ -77,12 +106,14 @@ export function ProductTable({
 
   return (
     <div
+      ref={scrollRef}
       data-testid="product-table-scroll"
-      className="min-h-[280px] max-h-[calc(100vh-310px)] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
+      className="max-h-full min-h-[280px] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
     >
       <table className="w-full text-left text-base border-collapse">
         <thead className="sticky top-0 z-20 bg-zinc-900 text-sm font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 shadow-md">
           <tr>
+            <th className="w-12 bg-zinc-900 py-3.5 pl-4 pr-1 text-right" scope="col">#</th>
             <th className="px-4 py-3.5 min-w-[160px] bg-zinc-900">商品貨號 (SKU) / 條碼</th>
             <th className="px-4 py-3.5 min-w-[280px] bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
             <th className="px-4 py-3.5 text-right bg-zinc-900">門市定價 (MSRP)</th>
@@ -98,7 +129,7 @@ export function ProductTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
-          {products.map((p) => {
+          {products.map((p, index) => {
             const pDraft = draftStocks[p.id] || {};
 
             // 動態計算預估總計
@@ -114,6 +145,11 @@ export function ProductTable({
                 className="hover:bg-zinc-900/70 transition-colors cursor-pointer group"
                 title="點擊查看商品詳細資訊與編輯"
               >
+                {/* 行號：目前已載入清單中的位置（從 1 開始） */}
+                <td className="w-12 py-3.5 pl-4 pr-1 text-right font-mono text-sm tabular-nums text-zinc-500" data-testid="product-row-number">
+                  {index + 1}
+                </td>
+
                 {/* 第一重點欄位：商品貨號 (SKU) 與 國際條碼 */}
                 <td className="px-4 py-3.5">
                   <p className="font-mono text-lg font-bold text-cyan-400 tracking-wide group-hover:text-cyan-300 transition-colors">
@@ -218,6 +254,7 @@ export function ProductTable({
           })}
         </tbody>
       </table>
+      {onReachEnd && <div ref={sentinelRef} aria-hidden="true" className="h-px" data-testid="product-table-end" />}
     </div>
   );
 }

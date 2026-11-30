@@ -130,6 +130,7 @@ export function useProductList(options: ProductListOptions = {}) {
     hasMore: paged.hasMore,
     isLoading: paged.isLoading,
     isLoadingMore: paged.isLoadingMore,
+    loadMoreError: paged.loadMoreError,
     loadMore: paged.loadMore,
     reload,
     pinProduct,

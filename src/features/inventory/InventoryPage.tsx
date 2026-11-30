@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useProductList } from './hooks/useProductList';
 import { ProductTable } from './components/ProductTable';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
@@ -116,6 +116,7 @@ export function InventoryPage() {
     hasMore,
     isLoading,
     isLoadingMore,
+    loadMoreError,
     loadMore,
     reload,
     pinProduct,
@@ -274,8 +275,16 @@ export function InventoryPage() {
     reload();
   };
 
+  // 捲到表格底部自動載入下一頁：載入中、已全部載入或上次失敗（等使用者按重試）時不再觸發。
+  const handleReachEnd = useCallback(() => {
+    if (!hasMore || isLoading || isLoadingMore || loadMoreError) return;
+    void loadMore();
+  }, [hasMore, isLoading, isLoadingMore, loadMoreError, loadMore]);
+  const autoLoad = typeof IntersectionObserver !== 'undefined';
+
   return (
-    <div className="space-y-4 text-base">
+    // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
+    <div className={inventorySubTab === 'logs' ? 'space-y-4 text-base' : 'flex h-full min-h-0 flex-col gap-4 text-base'}>
       {/* 頂部子頁籤切換：[商品庫存管理] / [庫存異動紀錄] */}
       <div
         className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3"
@@ -424,16 +433,19 @@ export function InventoryPage() {
       </div>
 
       {/* 庫存列表表格 (支援各地點數量直編、顯示條碼與特大數字) */}
-      <ProductTable
-        products={products}
-        isLoading={isLoading}
-        draftStocks={draftStocks}
-        onStockChange={handleStockChange}
-        onTransfer={setTransferTarget}
-        onSelectProduct={setSelectedDetailProduct}
-        focusStoreName={focusStore}
-        storeLabel={storeLabel}
-      />
+      <div className="flex min-h-[280px] flex-1 flex-col">
+        <ProductTable
+          products={products}
+          isLoading={isLoading}
+          draftStocks={draftStocks}
+          onStockChange={handleStockChange}
+          onTransfer={setTransferTarget}
+          onSelectProduct={setSelectedDetailProduct}
+          focusStoreName={focusStore}
+          storeLabel={storeLabel}
+          onReachEnd={autoLoad ? handleReachEnd : undefined}
+        />
+      </div>
       {!isLoading && (
         <LoadMoreFooter
           shown={products.length}
@@ -441,6 +453,8 @@ export function InventoryPage() {
           hasMore={hasMore}
           isLoadingMore={isLoadingMore}
           onLoadMore={() => void loadMore()}
+          autoLoad={autoLoad}
+          loadMoreFailed={Boolean(loadMoreError)}
         />
       )}
 
