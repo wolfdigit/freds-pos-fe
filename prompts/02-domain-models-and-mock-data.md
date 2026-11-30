@@ -109,16 +109,23 @@ export interface StockAdjustmentLog {
 ### 1.3 結帳單實體 (`src/types/checkout.ts`)
 
 ```typescript
-// Mockup 階段 UI 僅實作：cash | credit_card | line_pay | bank_transfer
-// 'cod'（貨到付款）保留於型別供未來官網訂單匯入，結帳彈窗不顯示此選項
-export type PaymentMethodType = 'cash' | 'credit_card' | 'line_pay' | 'bank_transfer' | 'cod';
+// 與 src/types/checkout.ts 相同的 7 種。結帳彈窗分兩排：
+// 門市：cash | bank_transfer_ctbc | bank_transfer_ubot | credit_card_physical | line_pay
+// 官網：cod | credit_card_online
+// 舊資料的 credit_card / bank_transfer 已由後端 migration 轉成 credit_card_physical / bank_transfer_ctbc，新單不接受舊名稱。
+export type PaymentMethodType =
+  | 'cash'
+  | 'bank_transfer_ctbc'
+  | 'bank_transfer_ubot'
+  | 'credit_card_physical'
+  | 'credit_card_online'
+  | 'line_pay'
+  | 'cod';
 
 export interface PaymentTender {
   type: PaymentMethodType;
-  name: string;            // '現金' | '信用卡' | 'LINE Pay' | '銀行轉帳' | '貨到付款'
+  name: string;            // '現金' | '轉帳(中信)' | '轉帳(聯邦)' | '信用卡' | '官網刷卡' | 'LINE Pay' | '貨到付款'（退款單加「退款」字尾）
   amount: number;          // 支付金額
-  tenderedCash?: number;   // 若為現金，顧客實際給予鈔票金額 (例: 給 2000)
-  changeAmount?: number;   // 找零金額 (例: 找 350)
   transactionRef?: string; // 信用卡末四碼 / 轉帳末五碼
 }
 
@@ -164,7 +171,7 @@ export interface CheckoutOrder {
   discountAmount: number;  // 優惠折抵
   shippingFee: number;     // 運費 (若寄送)
   totalAmount: number;     // 應收總額
-  payments: PaymentTender[]; // 支援多元/組合支付
+  payments: PaymentTender[]; // 結帳只選一種付款方式（陣列只有一筆）；可於日報表事後更改，見 paymentChanges
   invoice: InvoiceInfo;
   earnedPoints: number;    // 本次新增點數
   usedPoints: number;      // 本次折抵點數
@@ -730,7 +737,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
 
 ### 2.3 歷史結帳單種子 (`INITIAL_ORDERS`)
 
-供「客戶會員 → 歷史結帳紀錄」與「補印收據」展示使用，預置 3 筆涵蓋手動改價、組合支付等情境：
+供「客戶會員 → 歷史結帳紀錄」與「補印收據」展示使用，預置 3 筆涵蓋手動改價、信用卡付款＋統編發票等情境：
 
 ```typescript
 export const INITIAL_ORDERS: CheckoutOrder[] = [
@@ -761,7 +768,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     shippingFee: 0,
     totalAmount: 1100,
     payments: [
-      { type: 'cash', name: '現金', amount: 1100, tenderedCash: 2000, changeAmount: 900 }
+      { type: 'cash', name: '現金', amount: 1100 }
     ],
     invoice: { type: 'carrier', carrierCode: '/ABC+123' },
     earnedPoints: 11,
@@ -794,13 +801,12 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     shippingFee: 0,
     totalAmount: 7500,
     payments: [
-      { type: 'credit_card', name: '信用卡', amount: 5000, transactionRef: '1234' },
-      { type: 'bank_transfer', name: '銀行轉帳', amount: 2500, transactionRef: '67890' }
+      { type: 'credit_card_physical', name: '信用卡', amount: 7500, transactionRef: '1234' }
     ],
     invoice: { type: 'tax_id', taxId: '83521409', buyerTitle: '極速模型工作室' },
     earnedPoints: 75,
     usedPoints: 0,
-    note: '組合支付（信用卡＋轉帳）',
+    note: '統編發票',
     createdAt: '2026-08-18T14:15:00Z'
   },
   {

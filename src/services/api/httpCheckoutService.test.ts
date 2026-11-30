@@ -281,3 +281,45 @@ describe('HttpCheckoutService.searchOrderPage', () => {
     ]);
   });
 });
+
+describe('HttpCheckoutService.updateOrderPayments', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.__APP_CONFIG__ = {
+      USE_MOCK: false,
+      API_BASE_URL: 'http://pos.test/api/v1',
+      GOOGLE_CLIENT_ID: 'test-client',
+    };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('PATCHes the payment types and returns the updated order', async () => {
+    const seen: { method?: string; path: string; body: unknown }[] = [];
+    const updated = order('ord 1', '2026-11-30T02:00:00.000Z');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        seen.push({ method: init?.method, path: url.pathname, body: JSON.parse(String(init?.body)) });
+        return json(updated);
+      }),
+    );
+
+    const result = await new HttpCheckoutService().updateOrderPayments('ord 1', {
+      payments: [{ type: 'line_pay' }],
+      reason: '改 LINE Pay',
+    });
+
+    expect(result).toEqual(updated);
+    expect(seen).toEqual([
+      {
+        method: 'PATCH',
+        path: '/api/v1/checkout/orders/ord%201/payments',
+        body: { payments: [{ type: 'line_pay' }], reason: '改 LINE Pay' },
+      },
+    ]);
+  });
+});

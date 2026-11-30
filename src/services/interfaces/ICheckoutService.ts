@@ -6,6 +6,7 @@ import type {
   OrderPageParams,
   OrderSearchParams,
   RecentOrdersOptions,
+  UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 
 export interface ICheckoutService {
@@ -21,4 +22,6 @@ export interface ICheckoutService {
   getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]>;
   /** 依 ID 取得單一結帳單（補印收據 / 查看退貨狀態用） */
   getOrderById(orderId: string): Promise<CheckoutOrder | null>;
+  /** 事後更改付款方式（日報表）。只改方式，筆數與金額不變；回傳更新後的單（含 paymentChanges）。 */
+  updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder>;
 }

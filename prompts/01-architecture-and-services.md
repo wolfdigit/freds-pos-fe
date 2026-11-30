@@ -17,7 +17,7 @@ src/
 │   └── feedback/            # Toast 提示、Loading Spinner、確認對話框
 ├── features/                # 業務功能模組 (按核心領域劃分)
 │   ├── checkout/            # 出單 / 結帳櫃檯
-│   │   ├── components/      # 購物車清單、改價彈窗、組合支付面板
+│   │   ├── components/      # 購物車清單、改價彈窗、付款方式彈窗
 │   │   └── hooks/           # useCart, useCheckout, useBarcodeScanner
 │   ├── inventory/           # 商品及庫存管理
 │   │   ├── components/      # 商品表格、多地點庫存檢視、調撥彈窗、商品建檔表單
@@ -44,7 +44,7 @@ src/
 │   ├── checkout.ts
 │   └── customer.ts
 └── utils/                   # 工具函式
-    ├── currency.ts          # 貨幣與找零精確計算
+    ├── currency.ts          # 貨幣格式化與精確加總
     ├── skuNormalizer.ts     # 貨號去 Dash 模糊搜尋演算法
     └── date.ts              # 日期時間格式化
 ```

@@ -7,6 +7,7 @@ import type {
   OrderPageParams,
   OrderSearchParams,
   RecentOrdersOptions,
+  UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
 import { httpClient } from './httpClient';
@@ -131,5 +132,14 @@ export class HttpCheckoutService implements ICheckoutService {
     } catch {
       return null;
     }
+  }
+
+  async updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder> {
+    // 錯誤訊息由更改付款方式的對話框顯示，不另外跳 toast。
+    return httpClient.patch<CheckoutOrder>(
+      `/checkout/orders/${encodeURIComponent(orderId)}/payments`,
+      payload,
+      { silentToast: true },
+    );
   }
 }

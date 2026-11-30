@@ -40,7 +40,7 @@ features/checkout/
 │   ├── CartTable.tsx           # 純展示：接收 items, onUpdateQty, onRemove
 │   ├── CartItemRow.tsx         # 單列呈現：商品資訊、改價徽章、按鈕
 │   ├── PriceOverrideModal.tsx  # 改價專用輕量彈窗
-│   └── PaymentModal.tsx        # 組合支付與找零彈窗
+│   └── PaymentModal.tsx        # 付款方式彈窗（單一付款方式）
 ├── hooks/
 │   ├── useCartOperations.ts    # 封裝購物車計算與改價邏輯
 │   ├── useBarcodeListener.ts   # 全域監聽條碼槍輸入 (Enter 結尾)
@@ -72,22 +72,6 @@ export function formatCurrency(amount: number): string {
  */
 export function safeAdd(...numbers: number[]): number {
   return Math.round(numbers.reduce((acc, cur) => acc + (cur || 0), 0));
-}
-
-/**
- * 計算找零金額 (實收 - 應付)
- */
-export function calculateChange(tendered: number, totalDue: number): {
-  isSufficient: boolean;
-  changeAmount: number;
-  shortageAmount: number;
-} {
-  const diff = Math.round(tendered - totalDue);
-  return {
-    isSufficient: diff >= 0,
-    changeAmount: Math.max(0, diff),
-    shortageAmount: Math.max(0, -diff),
-  };
 }
 ```
 
@@ -135,8 +119,8 @@ USB / 藍芽條碼槍實質上為鍵盤模擬輸入設備（快速輸入一串�
 1. 結帳櫃檯（預設首頁）
 2. 搜尋「AA79121」或「79121」→ 選中 AutoArt GT-R R34
 3. 點擊 [✎ 手動改價] → 輸入 $7,000，原因「老闆特批」
-4. F9 開啟結帳 → 選現金 → 點 [$8,000] 快捷面額
-5. 確認結帳 → 檢視收據預覽（應找零 $1,000）
+4. F9 開啟結帳 → 選現金
+5. 確認結帳 → 檢視收據預覽（顯示付款方式：現金）
 ```
 
 ### 情境 C — 庫存調撥後結帳
@@ -153,7 +137,7 @@ USB / 藍芽條碼槍實質上為鍵盤模擬輸入設備（快速輸入一串�
 ```
 1. 切換至「客戶會員」
 2. 選擇「極速模型工作室」→「歷史結帳紀錄」
-3. 點擊 SO-20260818-0063 → [補印收據] → 檢視組合支付明細
+3. 點擊 SO-20260818-0063 → [補印收據] → 檢視付款方式（信用卡）與統編發票
 ```
 
 ### 固定 Demo 測試資料速查
@@ -171,7 +155,7 @@ USB / 藍芽條碼槍實質上為鍵盤模擬輸入設備（快速輸入一串�
 - Store action 使用動詞開頭：`addItem`、`attachCustomer`。
 - Modal / Drawer 元件以功能命名：`PaymentModal`、`PriceOverrideModal`（不用 `Modal1`、`Modal2`）。
 - Service 方法回傳 `Promise`，命名用 `get*` / `create*` / `search*` 前綴。
-- `PaymentMethodType` 的 `'cod'` 保留於型別但不實作 UI，避免與結帳櫃檯的 `createCheckoutOrder` 混淆。
+- `PaymentMethodType` 的 `'cod'`（貨到付款）與 `'credit_card_online'`（官網刷卡）列在結帳彈窗的「官網」那一排，與門市付款方式分開。
 
 ---
 

@@ -23,6 +23,12 @@ export function paymentMethodLabel(type: string, fallbackName?: string): string 
   return (PAYMENT_METHOD_LABELS as Record<string, string>)[type] ?? (fallbackName || type);
 }
 
+/** 付款明細的 name：跟結帳畫面與後端相同，退款（負數）加「退款」字尾。 */
+export function paymentTenderName(type: PaymentMethodType, amount: number): string {
+  const label = PAYMENT_METHOD_LABELS[type];
+  return amount < 0 ? `${label}退款` : label;
+}
+
 export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
   { type: 'all', label: '全部付款方式' },
   ...(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethodType[]).map((type) => ({

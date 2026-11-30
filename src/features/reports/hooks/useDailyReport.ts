@@ -52,9 +52,10 @@ export function useDailyReport() {
   const shownDayStore = useRef<string | undefined | null>(null);
   const shownRecentStore = useRef<string | undefined | null>(null);
 
-  const loadDayOrders = useCallback(async () => {
+  // quiet：不切成載入畫面（更改付款方式後重算，明細視窗要留著）。
+  const loadDayOrders = useCallback(async (options?: { quiet?: boolean }) => {
     const requestId = ++dayRequest.current;
-    setIsLoading(true);
+    if (!options?.quiet) setIsLoading(true);
     try {
       // 只向後端要選定日期（與所選門市）的訂單，不再抓全部歷史回來在瀏覽器篩選。
       const range = dayRangeForDate(selectedDate);
@@ -107,6 +108,11 @@ export function useDailyReport() {
   const reload = useCallback(async () => {
     await Promise.all([loadDayOrders(), loadRecentOrders()]);
   }, [loadDayOrders, loadRecentOrders]);
+
+  /** 更改付款方式後重新抓當日訂單重算統計，不切到載入畫面。 */
+  const refreshOrders = useCallback(async () => {
+    await loadDayOrders({ quiet: true });
+  }, [loadDayOrders]);
 
   // 計算當日報表統計資料
   const summary: DailyReportSummary = useMemo(() => {
@@ -255,6 +261,7 @@ export function useDailyReport() {
     summary,
     isLoading,
     reload,
+    refreshOrders,
     setQuickDate,
     availableDatesWithOrders,
   };
