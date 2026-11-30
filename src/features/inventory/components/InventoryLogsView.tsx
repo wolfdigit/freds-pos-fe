@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { InventoryItemAdjustment, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
+import type { Product } from '@/types/product';
+import { productService } from '@/services';
+import { useToastStore } from '@/components/feedback/toastStore';
 import { useLocations } from '../hooks/useLocations';
 import {
   locationsForLogStoreFilter,
@@ -14,6 +17,8 @@ import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
+import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
+import { ProductEditModal } from './ProductEditModal';
 import { formatReceiptDateTime } from '@/utils/date';
 import { orderLocationsForStore } from '../locationOrder';
 import { logTransferRouteLabel } from '../inventoryLogDisplay';
@@ -143,6 +148,36 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
   // 記錄手動折疊／展開：所有單據預設展開，可點單頭收合
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
   const [tallyTarget, setTallyTarget] = useState<InventoryLog | null>(null);
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [loadingProductId, setLoadingProductId] = useState<string | null>(null);
+  const detailLockRef = useRef(false);
+  const showToast = useToastStore((s) => s.showToast);
+
+  const handleOpenProductDetail = useCallback(
+    async (item: InventoryItemAdjustment) => {
+      if (detailLockRef.current) return;
+      detailLockRef.current = true;
+      setLoadingProductId(item.productId);
+      try {
+        const product = await productService.getProductById(item.productId);
+        if (product) {
+          setDetailProduct(product);
+        } else {
+          showToast('找不到此商品詳細資料（可能已刪除）', 'warning');
+        }
+      } finally {
+        detailLockRef.current = false;
+        setLoadingProductId(null);
+      }
+    },
+    [showToast]
+  );
+
+  const handleEditProductFromDetail = useCallback((product: Product) => {
+    setDetailProduct(null);
+    setEditingProduct(product);
+  }, []);
 
   const isExpanded = (log: InventoryLog) => {
     const key = `${log.sourceType}:${log.id}`;
@@ -158,7 +193,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
 
   const hasActiveSubFilters =
     category !== 'all' ||
-    !includeCheckout ||
+    includeCheckout ||
     Boolean(locationId) ||
     Boolean(keyword.trim()) ||
     Boolean(startDate) ||
@@ -223,11 +258,10 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={opt.value}
                   type="button"
                   onClick={() => setCategory(opt.value)}
-                  className={`min-h-10 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all border ${
-                    active
+                  className={`min-h-10 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all border ${active
                       ? 'bg-cyan-500 text-zinc-950 border-cyan-400 font-bold shadow-sm'
                       : 'bg-zinc-950/80 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
-                  }`}
+                    }`}
                 >
                   {opt.label}
                 </button>
@@ -296,11 +330,10 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={preset.value}
                   type="button"
                   onClick={() => applyDatePreset(preset.value)}
-                  className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors border ${
-                    datePreset === preset.value
+                  className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors border ${datePreset === preset.value
                       ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
                       : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/60 hover:text-zinc-200'
-                  }`}
+                    }`}
                 >
                   {preset.label}
                 </button>
@@ -474,6 +507,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                     log={log}
                     locations={locations}
                     orderedLocations={orderedLocations}
+                    onViewProductDetail={(item) => void handleOpenProductDetail(item)}
+                    loadingProductId={loadingProductId}
                   />
                 )}
               </div>
@@ -499,6 +534,20 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         operatorName={tallyTarget?.operatorName}
         locations={locations}
         onClose={() => setTallyTarget(null)}
+      />
+
+      <ProductDetailModal
+        open={Boolean(detailProduct)}
+        product={detailProduct}
+        onClose={() => setDetailProduct(null)}
+        showAddToCart={false}
+        onEdit={handleEditProductFromDetail}
+      />
+
+      <ProductEditModal
+        product={editingProduct}
+        onClose={() => setEditingProduct(null)}
+        onSuccess={() => void reload()}
       />
     </div>
   );

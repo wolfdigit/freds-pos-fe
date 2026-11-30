@@ -67,6 +67,9 @@ describe('StoreProductImportModal', () => {
   it('parses, maps categories, previews errors and blocks import', async () => {
     const user = userEvent.setup();
     render(<StoreProductImportModal open storeName={TAINAN} service={service} onClose={() => {}} onImported={() => {}} />);
+    expect(screen.getByText('商品建檔檔').querySelector('.text-rose-400')).toHaveTextContent('*');
+    expect(screen.getByText('類別對照檔').querySelector('.text-rose-400')).toBeNull();
+    expect(screen.queryByText(/（必填）|（選填）/)).toBeNull();
     await user.upload(screen.getByTestId('import-category-file'), fixtureFile('類別.xlsx'));
     await user.upload(screen.getByTestId('import-product-file'), fixtureFile('商品資料-台南-sample.xlsx'));
 
@@ -111,5 +114,44 @@ describe('StoreProductImportModal', () => {
     expect(useUiStore.getState().inventorySubTab).toBe('logs');
     expect(useUiStore.getState().inventoryLogSearch).toMatchObject({ category: 'import', storeName: TAINAN });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('allows empty brand mapping when all rows are existing products', async () => {
+    const user = userEvent.setup();
+    const onImported = vi.fn();
+    // 將檔案內全部 4 個貨號都預先建成既有商品，且不提供類別對照檔（全部類別品牌留空）
+    setProducts([
+      'MGT00858-R',
+      'MGT00800-L',
+      'KHMG001',
+      'MGT00901-L',
+    ].map((sku, idx) => ({
+      id: `prod-exist-${idx}`,
+      sku,
+      normalizedSku: sku.replace(/[^A-Z0-9]/gi, ''),
+      barcode: `BAR-${idx}`,
+      brand: 'Mini GT',
+      name: `既有 ${sku}`,
+      listPrice: 500,
+      inventories: [],
+      totalInventory: 0,
+      loginStoreQuantity: null,
+      loginStoreReturnedQuantity: null,
+    })));
+
+    render(<StoreProductImportModal open storeName={TAINAN} service={service} onClose={() => {}} onImported={onImported} />);
+    await user.upload(screen.getByTestId('import-product-file'), fixtureFile('商品資料-台南-fixed.xlsx'));
+
+    await waitFor(() => expect(screen.getByTestId('import-summary')).toHaveTextContent('既有 4'));
+    expect(screen.getByTestId('import-summary')).toHaveTextContent('新建 0');
+    expect(screen.getByTestId('import-summary')).toHaveTextContent('錯誤 0');
+    expect(screen.queryByText(/還沒有對應品牌/)).toBeNull();
+
+    const commitBtn = screen.getByRole('button', { name: '確認匯入' });
+    expect(commitBtn).toBeEnabled();
+
+    await user.click(commitBtn);
+    expect(await screen.findByTestId('import-result')).toHaveTextContent('已匯入到「台南門市」');
+    expect(onImported).toHaveBeenCalledTimes(1);
   });
 });

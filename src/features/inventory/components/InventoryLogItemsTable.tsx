@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { InventoryLocationDto, InventoryLog } from '@/types/inventory';
+import type { InventoryItemAdjustment, InventoryLocationDto, InventoryLog } from '@/types/inventory';
+import { Spinner } from '@/components/feedback/Spinner';
 import {
   buildLogLocationColumns,
   compactItemSummary,
@@ -11,9 +12,17 @@ interface InventoryLogItemsTableProps {
   log: InventoryLog;
   locations: InventoryLocationDto[];
   orderedLocations: InventoryLocationDto[];
+  onViewProductDetail?: (item: InventoryItemAdjustment) => void;
+  loadingProductId?: string | null;
 }
 
-export function InventoryLogItemsTable({ log, locations, orderedLocations }: InventoryLogItemsTableProps) {
+export function InventoryLogItemsTable({
+  log,
+  locations,
+  orderedLocations,
+  onViewProductDetail,
+  loadingProductId = null,
+}: InventoryLogItemsTableProps) {
   const [visibleCount, setVisibleCount] = useState(LOG_ITEM_PAGE_SIZE);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hScroll, setHScroll] = useState({ overflow: false, thumbPct: 0, leftPct: 0 });
@@ -123,31 +132,49 @@ export function InventoryLogItemsTable({ log, locations, orderedLocations }: Inv
               ) : (
                 visibleItems.map((item) => {
                   const changeByLoc = new Map(item.changes.map((change) => [change.location, change]));
+                  const isDetailLoading = loadingProductId === item.productId;
                   return (
                     <tr key={item.productId} className="group hover:bg-zinc-900/40 transition-colors">
                       <td className="min-w-[9.5rem] max-w-[11rem] sm:sticky sm:left-0 sm:z-10 sm:max-w-none sm:min-w-[16rem] bg-zinc-950 px-3 py-1.5 align-middle group-hover:bg-zinc-900 sm:shadow-[2px_0_0_0_rgba(39,39,42,0.8)]">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                          {item.brand ? (
-                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-300">
-                              {item.brand}
-                            </span>
-                          ) : null}
-                          <span className="font-mono text-sm font-bold text-cyan-400">{item.sku}</span>
-                          {item.barcode ? (
-                            <span className="font-mono text-[11px] text-zinc-500">({item.barcode})</span>
-                          ) : null}
-                          <span
-                            data-testid="inventory-log-item-summary"
-                            className={`rounded-md border px-2 py-0.5 text-xs font-bold tracking-wide ${itemSummaryBadgeClass(
-                              item
-                            )}`}
-                          >
-                            {compactItemSummary(item)}
-                          </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                              {item.brand ? (
+                                <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-300">
+                                  {item.brand}
+                                </span>
+                              ) : null}
+                              <span className="font-mono text-sm font-bold text-cyan-400">{item.sku}</span>
+                              {item.barcode ? (
+                                <span className="font-mono text-[11px] text-zinc-500">({item.barcode})</span>
+                              ) : null}
+                              <span
+                                data-testid="inventory-log-item-summary"
+                                className={`rounded-md border px-2 py-0.5 text-xs font-bold tracking-wide ${itemSummaryBadgeClass(
+                                  item
+                                )}`}
+                              >
+                                {compactItemSummary(item)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-sm font-medium text-zinc-100" title={item.name}>
+                              {item.name}
+                            </p>
+                          </div>
+                          {onViewProductDetail && (
+                            <button
+                              type="button"
+                              onClick={() => onViewProductDetail(item)}
+                              disabled={Boolean(loadingProductId)}
+                              aria-label={`查看 ${item.sku} 商品詳細資訊`}
+                              title="查看商品詳細資訊"
+                              data-testid="inventory-log-product-detail-btn"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-500/60 hover:bg-zinc-800 hover:text-cyan-300 disabled:cursor-wait disabled:opacity-60"
+                            >
+                              {isDetailLoading ? <Spinner size="sm" /> : <span>商品詳情</span>}
+                            </button>
+                          )}
                         </div>
-                        <p className="mt-0.5 truncate text-sm font-medium text-zinc-100" title={item.name}>
-                          {item.name}
-                        </p>
                       </td>
                       {columns.map((column) => {
                         const change = changeByLoc.get(column.id);

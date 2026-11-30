@@ -140,7 +140,7 @@ export function DailyReportTable({
                 <th className="min-w-[7rem] whitespace-nowrap py-2.5 px-3">付款方式與金額</th>
                 <th className="min-w-[5.5rem] py-2.5 px-3 text-center">退貨件數</th>
                 <th className="min-w-[5.75rem] whitespace-nowrap py-2.5 px-3 text-right">訂單總額</th>
-                <th className="min-w-[6.5rem] whitespace-nowrap py-2.5 px-3 text-center">操作</th>
+                <th className="min-w-[7.5rem] whitespace-nowrap py-2.5 px-3 text-center">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60 font-sans">
@@ -265,12 +265,12 @@ export function DailyReportTable({
                     </td>
 
                     {/* 操作按鈕 */}
-                    <td className="min-w-[6.5rem] whitespace-nowrap py-3 px-3 text-center">
+                    <td className="min-w-[7.5rem] whitespace-nowrap py-3 px-3 text-center">
                       <Button
-                        size="sm"
+                        size="md"
                         variant="secondary"
                         onClick={() => setSelectedOrder(order)}
-                        className="whitespace-nowrap text-xs px-2.5 py-1"
+                        className="whitespace-nowrap px-4 py-2 text-sm font-semibold"
                       >
                         查看明細
                       </Button>

@@ -121,8 +121,8 @@ export function useInventoryLogs(enabled: boolean) {
   }, [loginStoreName]);
 
   const [category, setCategory] = useState<InventoryLogCategoryFilter>('all');
-  // 「全部類型」是否包含結帳銷售／退貨。預設包含（跟原本一樣）。
-  const [includeCheckout, setIncludeCheckout] = useState<boolean>(true);
+  // 「全部類型」是否包含結帳銷售／退貨。預設不勾選（排除銷售／退貨）。
+  const [includeCheckout, setIncludeCheckout] = useState<boolean>(false);
   const [locationId, setLocationId] = useState<string>('');
   const [keyword, setKeyword] = useState<string>('');
   const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
@@ -256,7 +256,7 @@ export function useInventoryLogs(enabled: boolean) {
 
   const resetFilters = useCallback(() => {
     setCategory('all');
-    setIncludeCheckout(true);
+    setIncludeCheckout(false);
     setLocationId('');
     setKeyword('');
     setDebouncedKeyword('');

@@ -102,10 +102,13 @@ describe('ReportsPage 更改付款方式', () => {
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
-    render(<ReportsPage />);
+    const { container } = render(<ReportsPage />);
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
-    expect(await screen.findByRole('button', { name: '更改付款方式' })).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(container.contains(dialog)).toBe(false);
+    expect(document.body.contains(dialog)).toBe(true);
+    expect(within(dialog).getByRole('button', { name: '更改付款方式' })).toBeInTheDocument();
     expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/utils/cn';
 
 interface ModalProps {
@@ -25,7 +26,7 @@ export function Modal({ open, onClose, title, children, footer, widthClassName =
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div className={cn('fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4', zIndexClassName)}>
       <div
         role="dialog"
@@ -46,11 +47,12 @@ export function Modal({ open, onClose, title, children, footer, widthClassName =
             ✕
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {children}
         </div>
         {footer ? <div className="shrink-0 border-t border-zinc-800/80 px-5 py-3">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
