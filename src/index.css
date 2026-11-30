@@ -182,9 +182,8 @@ body {
   scrollbar-color: rgb(var(--color-zinc-600)) rgb(var(--color-zinc-900));
 }
 
-/* 庫存異動紀錄品項表：讓捲軸在表格視窗內固定可見（含行動 WebKit）。 */
+/* 庫存異動紀錄品項表只橫向捲動（垂直是整頁的單一捲軸）。橫向原生捲軸高度為 0，改由下方自訂捲軸顯示。 */
 .inventory-log-items-scroll {
-  scrollbar-gutter: stable;
   scrollbar-width: auto;
   scrollbar-color: #a1a1aa #27272a;
 }
