@@ -202,9 +202,9 @@ export interface InventoryReceipt {
   totalQuantity: number;
 }
 
-export type InventoryLogCategory = 'receipt' | 'adjustment' | 'checkout';
+export type InventoryLogCategory = 'receipt' | 'adjustment' | 'checkout' | 'import';
 export type InventoryLogCategoryFilter = 'all' | InventoryLogCategory;
-export type InventoryLogSourceType = 'receipt' | 'adjustment' | 'transfer' | 'checkout_order';
+export type InventoryLogSourceType = 'receipt' | 'adjustment' | 'transfer' | 'checkout_order' | 'import';
 
 /** GET /inventory/logs 依操作單據（sourceType + sourceId）聚合的一筆異動紀錄。 */
 export interface InventoryLog {
@@ -247,7 +247,8 @@ export type InventoryMovementType =
   | 'transfer_in'
   | 'adjust'
   | 'sale'
-  | 'return_restock';
+  | 'return_restock'
+  | 'import';
 
 export interface InventoryMovement {
   id: string;

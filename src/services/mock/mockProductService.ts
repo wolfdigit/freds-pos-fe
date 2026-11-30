@@ -562,7 +562,13 @@ export class MockProductService implements IProductService {
     const logs: InventoryLog[] = [];
     for (const { sourceType, sourceId, movs } of grouped.values()) {
       const category: InventoryLogCategory =
-        sourceType === 'receipt' ? 'receipt' : sourceType === 'checkout_order' ? 'checkout' : 'adjustment';
+        sourceType === 'receipt'
+          ? 'receipt'
+          : sourceType === 'checkout_order'
+            ? 'checkout'
+            : sourceType === 'import'
+              ? 'import'
+              : 'adjustment';
 
       if (query.category && query.category !== 'all' && category !== query.category) continue;
       if (storeLocIds && !movs.some((m) => storeLocIds!.has(resolveLocationId(m.locationId)))) continue;

@@ -31,6 +31,7 @@ function serviceWith(accounts: OAuthAccountDto[]): ISystemService {
     listStoreProducts: vi.fn(),
     saveStoreProducts: vi.fn(),
     copyStoreProducts: vi.fn(),
+    importStoreProducts: vi.fn(),
     listAccounts: vi.fn(async () => accounts),
     createAccount: vi.fn(async (request) => ({ id: 'acct-new', ...request })),
     updateAccount: vi.fn(async (email, request) => ({ ...adminAccount, email, ...request })),

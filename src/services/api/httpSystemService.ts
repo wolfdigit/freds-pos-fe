@@ -14,6 +14,7 @@ import type {
   StoreProductChangeResult,
   CopyStoreProductsRequest,
 } from '@/types/system';
+import type { StoreProductImportRequest, StoreProductImportResult } from '@/types/storeProductImport';
 import { loadLoginStores } from '@/auth/storePrefetch';
 import { httpClient } from './httpClient';
 import { invalidateStoreAndLocationCaches, storeRecords } from './sharedCaches';
@@ -88,6 +89,15 @@ export class HttpSystemService implements ISystemService {
     return httpClient.post<StoreProductChangeResult>(
       `/system/stores/${encodeURIComponent(storeName)}/products/copy`,
       request
+    );
+  }
+
+  async importStoreProducts(storeName: string, request: StoreProductImportRequest): Promise<StoreProductImportResult> {
+    return httpClient.post<StoreProductImportResult>(
+      `/system/stores/${encodeURIComponent(storeName)}/products/import`,
+      request,
+      // 大檔（上千列）驗證與寫入較久。
+      { timeoutMs: 60_000 }
     );
   }
 

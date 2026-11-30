@@ -128,6 +128,22 @@ export function useInventoryLogs(enabled: boolean) {
   const [endDate, setEndDate] = useState<string>('');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
 
+  // 從其他畫面帶入的篩選（例如匯入完成後看那張匯入單）：套用一次後清掉。
+  const searchTarget = useUiStore((s) => s.inventoryLogSearch);
+  const clearSearchTarget = useUiStore((s) => s.clearInventoryLogSearch);
+  useEffect(() => {
+    if (!searchTarget) return;
+    setKeyword(searchTarget.keyword);
+    setDebouncedKeyword(searchTarget.keyword);
+    setCategory(searchTarget.category ?? 'all');
+    setLocationId('');
+    setStartDate('');
+    setEndDate('');
+    setDatePreset('all');
+    if (searchTarget.storeName) setStoreFilter({ kind: 'store', storeName: searchTarget.storeName });
+    clearSearchTarget();
+  }, [searchTarget, clearSearchTarget]);
+
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);

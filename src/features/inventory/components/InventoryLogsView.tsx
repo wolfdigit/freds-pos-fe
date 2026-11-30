@@ -24,6 +24,7 @@ const CATEGORY_OPTIONS: { value: InventoryLogCategoryFilter; label: string }[] =
   { value: 'receipt', label: '進貨單' },
   { value: 'adjustment', label: '庫存調整 / 調撥' },
   { value: 'checkout', label: '銷售 / 退貨' },
+  { value: 'import', label: '匯入' },
 ];
 
 const DATE_PRESETS: { value: Exclude<DatePreset, 'custom'>; label: string }[] = [
@@ -38,6 +39,12 @@ function sourceBadge(log: InventoryLog): { label: string; className: string } {
     return {
       label: '進貨入庫',
       className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+    };
+  }
+  if (log.sourceType === 'import') {
+    return {
+      label: '匯入',
+      className: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
     };
   }
   if (log.sourceType === 'transfer') {

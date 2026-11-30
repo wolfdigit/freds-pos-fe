@@ -34,6 +34,8 @@ import {
 import { defaultLocationRows, LOCATIONS_STORAGE_KEY, withSystemLocations } from './inventoryCatalog';
 import type { InventoryLocationDto } from '@/types/inventory';
 import { BusinessError } from '@/utils/errors';
+import type { StoreProductImportRequest, StoreProductImportResult } from '@/types/storeProductImport';
+import { runMockStoreProductImport } from './storeProductImport';
 
 const MOCK_ACCOUNTS_KEY = 'FREDS_POS_MOCK_OAUTH_ACCOUNTS';
 
@@ -250,6 +252,11 @@ export class MockSystemService implements ISystemService {
     }
     const added = addListedProducts(store.name, sourceIds, await readMockActorName());
     return changeResult(store, added, removed);
+  }
+
+  async importStoreProducts(storeName: string, request: StoreProductImportRequest): Promise<StoreProductImportResult> {
+    await simulateDelay(80, 200);
+    return runMockStoreProductImport(storeName, request, await readMockActorName(), mockLocations());
   }
 
   async listAccounts(): Promise<OAuthAccountDto[]> {
