@@ -121,6 +121,8 @@ export function useInventoryLogs(enabled: boolean) {
   }, [loginStoreName]);
 
   const [category, setCategory] = useState<InventoryLogCategoryFilter>('all');
+  // 「全部類型」是否包含結帳銷售／退貨。預設包含（跟原本一樣）。
+  const [includeCheckout, setIncludeCheckout] = useState<boolean>(true);
   const [locationId, setLocationId] = useState<string>('');
   const [keyword, setKeyword] = useState<string>('');
   const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
@@ -188,13 +190,14 @@ export function useInventoryLogs(enabled: boolean) {
     const bounds = localDateBounds(startDate, endDate);
     return {
       category,
+      includeCheckout: category === 'all' ? includeCheckout : undefined,
       storeName: storeFilter.kind === 'store' ? storeFilter.storeName : undefined,
       locationId: locationId || undefined,
       productId: targetProduct?.id || undefined,
       keyword: debouncedKeyword || undefined,
       ...bounds,
     };
-  }, [category, storeFilter, locationId, targetProduct?.id, debouncedKeyword, startDate, endDate]);
+  }, [category, includeCheckout, storeFilter, locationId, targetProduct?.id, debouncedKeyword, startDate, endDate]);
 
   const fetchFirstPage = useCallback(async () => {
     if (!enabled) return;
@@ -253,6 +256,7 @@ export function useInventoryLogs(enabled: boolean) {
 
   const resetFilters = useCallback(() => {
     setCategory('all');
+    setIncludeCheckout(true);
     setLocationId('');
     setKeyword('');
     setDebouncedKeyword('');
@@ -266,6 +270,8 @@ export function useInventoryLogs(enabled: boolean) {
     setStoreFilter,
     category,
     setCategory,
+    includeCheckout,
+    setIncludeCheckout,
     locationId,
     setLocationId,
     keyword,

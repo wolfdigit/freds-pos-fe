@@ -278,6 +278,12 @@ paths:
           schema:
             type: string
             enum: [all, receipt, adjustment, checkout]
+        - name: includeCheckout
+          in: query
+          description: 只在 category 省略或 all 時有效。false 時在分頁前排除結帳銷售／退貨（checkout_order）。指定其他類型時忽略。
+          schema:
+            type: boolean
+            default: true
         - name: storeName
           in: query
           schema:

@@ -571,6 +571,7 @@ export class MockProductService implements IProductService {
               : 'adjustment';
 
       if (query.category && query.category !== 'all' && category !== query.category) continue;
+      if ((!query.category || query.category === 'all') && query.includeCheckout === false && category === 'checkout') continue;
       if (storeLocIds && !movs.some((m) => storeLocIds!.has(resolveLocationId(m.locationId)))) continue;
       if (filterLocId && !movs.some((m) => resolveLocationId(m.locationId) === filterLocId)) continue;
       if (filterProdId && !movs.some((m) => m.productId === filterProdId)) continue;

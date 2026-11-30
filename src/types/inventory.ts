@@ -230,6 +230,8 @@ export interface InventoryLogPage {
 
 export interface InventoryLogQuery {
   category?: InventoryLogCategoryFilter;
+  /** 只在 category 為 all（或省略）時有效：false 時排除結帳銷售／退貨。預設 true。 */
+  includeCheckout?: boolean;
   storeName?: string;
   locationId?: string;
   productId?: string;

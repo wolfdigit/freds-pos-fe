@@ -110,6 +110,32 @@ describe('return restock locations', () => {
     expect(qty(NORMAL)).toBe(2);
   });
 
+  it('lets 全部類型 exclude checkout sales / returns from inventory logs (includeCheckout: false)', async () => {
+    const { MockProductService } = await import('./mockProductService');
+    const products = new MockProductService();
+    await products.batchAdjustStock({
+      adjustments: [
+        {
+          productId: 'prod-1', sku: 'SKU-1', name: '模型', brand: 'B', summaryText: '調整',
+          changes: [{ location: NORMAL, locationName: '門市現貨', oldQty: 3, newQty: 5, diff: 2 }],
+        },
+      ],
+    });
+    await new MockCheckoutService().createCheckoutOrder({
+      items: [{ productId: 'prod-1', quantity: 1, unitPrice: 100 }],
+      shippingFee: 0,
+      payments: [{ type: 'cash', name: '現金', amount: 100 }],
+    });
+    const all = await products.searchInventoryLogs({});
+    expect(all.items.map((log) => log.category).sort()).toEqual(['adjustment', 'checkout']);
+    const withoutCheckout = await products.searchInventoryLogs({ category: 'all', includeCheckout: false });
+    expect(withoutCheckout.items.map((log) => log.category)).toEqual(['adjustment']);
+    expect(withoutCheckout.total).toBe(1);
+    // 指定類型時忽略 includeCheckout
+    const checkoutOnly = await products.searchInventoryLogs({ category: 'checkout', includeCheckout: false });
+    expect(checkoutOnly.total).toBe(1);
+  });
+
   it('rejects preorder pickup on a return line', async () => {
     const service = new MockCheckoutService();
     await expect(

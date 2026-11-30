@@ -256,6 +256,33 @@ describe('inventory logs subtab and filters', () => {
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).not.toBe('import'));
   });
 
+  it('lets 全部類型 include or exclude 銷售 / 退貨 via includeCheckout (default: included)', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
+
+    const box = screen.getByRole('checkbox', { name: '含銷售 / 退貨' });
+    expect(box).toBeChecked();
+    expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull();
+
+    await user.click(box);
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBe('false'));
+    expect(logQueries[logQueries.length - 1].get('category')).toBeNull();
+
+    // 選其他類型時隱藏勾選框，也不送 includeCheckout
+    await user.click(screen.getByRole('button', { name: '進貨單' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).toBe('receipt'));
+    expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '含銷售 / 退貨' })).toBeNull();
+
+    // 回到全部類型時保留上次的選擇
+    await user.click(screen.getByRole('button', { name: '全部類型' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBe('false'));
+    expect(screen.getByRole('checkbox', { name: '含銷售 / 退貨' })).not.toBeChecked();
+  });
+
   it('jumps from ProductDetailModal to product-filtered inventory logs', async () => {
     const user = userEvent.setup();
     const { InventoryPage } = await import('./InventoryPage');
