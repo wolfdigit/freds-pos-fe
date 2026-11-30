@@ -73,24 +73,6 @@ export function OrderDetailModal({
     }
   };
 
-  const paymentBadgeColor = (type: string): 'emerald' | 'purple' | 'cyan' | 'amber' | 'zinc' => {
-    if (type === 'cash') return 'emerald';
-    if (type.startsWith('bank_transfer')) return 'purple';
-    if (type.startsWith('credit_card')) return 'cyan';
-    if (type === 'line_pay') return 'amber';
-    return 'zinc';
-  };
-
-  // 付款方式只在單號旁的標籤顯示：每筆付款一個標籤；多筆時附上金額。
-  const renderPaymentBadges = (payments: CheckoutOrder['payments']) => {
-    if (!payments || payments.length === 0) return <Badge color="zinc">未標示</Badge>;
-    return payments.map((p, i) => (
-      <Badge key={i} color={paymentBadgeColor(p.type)}>
-        {paymentMethodLabel(p.type, p.name)}
-        {payments.length > 1 && <span className="ml-1">{formatCurrency(p.amount)}</span>}
-      </Badge>
-    ));
-  };
 
 
   return (
@@ -110,9 +92,6 @@ export function OrderDetailModal({
                   {order.orderNumber}
                 </span>
                 {renderStatusBadge(order.status)}
-                <span className="contents" data-testid="order-payment-badges">
-                  {renderPaymentBadges(order.payments)}
-                </span>
               </div>
               <p className="mt-1 font-mono text-xs text-zinc-400">
                 銷售時間：{formatDateTime(order.createdAt)} · 收銀員：
@@ -318,6 +297,23 @@ export function OrderDetailModal({
               <div className="flex justify-between text-sm font-bold text-cyan-300 pt-2 border-t border-zinc-800">
                 <span>實收總金額</span>
                 <span>{formatCurrency(order.totalAmount)}</span>
+              </div>
+              {/* 付款方式寫在實收總金額下方。結帳只會有一筆付款；舊資料若有多筆，逐筆列出金額。 */}
+              <div className="flex justify-between text-zinc-300" data-testid="order-payment-methods">
+                <span className="text-zinc-400">付款方式</span>
+                {order.payments.length > 1 ? (
+                  <span className="text-right space-y-0.5">
+                    {order.payments.map((p, i) => (
+                      <span key={i} className="block">
+                        {paymentMethodLabel(p.type, p.name)} {formatCurrency(p.amount)}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="font-bold text-zinc-100">
+                    {order.payments[0] ? paymentMethodLabel(order.payments[0].type, order.payments[0].name) : '未標示'}
+                  </span>
+                )}
               </div>
             </div>
           </div>

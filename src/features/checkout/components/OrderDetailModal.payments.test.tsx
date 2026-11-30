@@ -71,15 +71,16 @@ describe('OrderDetailModal 更改付款方式', () => {
     expect(screen.queryByText(/找零/)).toBeNull();
   });
 
-  it('has no separate 付款明細 card; the method is a tag next to the order number', () => {
+  it('shows the payment method under 實收總金額, not as a tag beside the order number', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByText('付款明細')).toBeNull();
-    expect(screen.queryByText(/支付與發票明細/)).toBeNull();
-    expect(screen.getByTestId('order-payment-badges')).toHaveTextContent('信用卡');
-    expect(screen.getByText('金額結算彙整')).toBeInTheDocument();
+    expect(screen.queryByTestId('order-payment-badges')).toBeNull();
+    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('付款方式信用卡');
+    expect(screen.getByText('正常完成')).toBeInTheDocument();
+    expect(screen.getAllByText('信用卡')).toHaveLength(1);
   });
 
-  it('shows one tag per payment with amounts when there are several', () => {
+  it('lists each method with its amount if legacy data has several payments', () => {
     render(
       <OrderDetailModal
         open
@@ -92,10 +93,10 @@ describe('OrderDetailModal 更改付款方式', () => {
         })}
       />,
     );
-    const badges = screen.getByTestId('order-payment-badges');
-    expect(badges).toHaveTextContent('現金NT$ 60');
-    expect(badges).toHaveTextContent('LINE PayNT$ 40');
-    expect(badges).not.toHaveTextContent('組合支付');
+    const methods = screen.getByTestId('order-payment-methods');
+    expect(methods).toHaveTextContent('現金 NT$ 60');
+    expect(methods).toHaveTextContent('LINE Pay NT$ 40');
+    expect(methods).not.toHaveTextContent('組合支付');
   });
 
   it('shows the order note in its own row only when present', () => {
