@@ -71,8 +71,8 @@ const SAMPLE_PRODUCT = {
 
 const STORE_LOG = {
   id: 'trf-store-1',
-  category: 'adjustment',
-  sourceType: 'transfer',
+  category: 'adjustment' as const,
+  sourceType: 'transfer' as const,
   createdAt: '2026-11-29T02:00:00Z',
   operatorName: '王店長',
   totalQtyChange: 0,
@@ -98,8 +98,8 @@ const STORE_LOG = {
 
 const WAREHOUSE_LOG = {
   id: 'rcv-wh-1',
-  category: 'receipt',
-  sourceType: 'receipt',
+  category: 'receipt' as const,
+  sourceType: 'receipt' as const,
   createdAt: '2026-11-29T01:00:00Z',
   operatorName: '王店長',
   totalQtyChange: 10,
@@ -175,10 +175,16 @@ describe('inventory logs subtab and filters', () => {
 
     await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
     expect(logQueries[0].get('storeName')).toBe('奇可門市');
-    expect(await screen.findByText('後方倉庫 ➔ 奇可現貨 調撥 4 台')).toBeInTheDocument();
-    // 右側依涉及據點拆成獨立對齊欄位（奇可現貨、後方倉庫）
+    expect(await screen.findByTestId('inventory-log-item-summary')).toHaveTextContent('調撥 4 台');
+    expect(screen.getByTestId('inventory-log-route')).toHaveTextContent('後方倉庫 → 奇可現貨');
+    expect(screen.queryByText('後方倉庫 ➔ 奇可現貨 調撥 4 台')).not.toBeInTheDocument();
+    // 右側依涉及據點拆成獨立對齊欄位（奇可現貨、後方倉庫），儲存格不再重複據點名稱
     const colHeaders = screen.getAllByTestId('inventory-log-location-col').map((th) => th.textContent);
     expect(colHeaders).toEqual(['奇可現貨', '後方倉庫']);
+    const locCells = screen.getAllByTestId('inventory-log-location-cell');
+    expect(locCells.map((cell) => (cell.textContent ?? '').replace(/\s/g, ''))).toEqual(['+40➔4', '-46➔2']);
+    expect(locCells[0]).not.toHaveTextContent('奇可現貨');
+    expect(locCells[1]).not.toHaveTextContent('後方倉庫');
     expect(screen.queryByText('廠商：甲商模型')).not.toBeInTheDocument();
     expect(screen.getByText('淨變動 0')).toBeInTheDocument();
     expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
@@ -291,5 +297,116 @@ describe('locationsForLogStoreFilter', () => {
     };
     const names = locationsForLogStoreFilter(LOCATIONS, storeFilter, [shared]).map((loc) => loc.name);
     expect(names).toEqual(['奇可現貨', '退貨品']);
+  });
+});
+
+
+describe('inventoryLogDisplay helpers', () => {
+  const transferItem = STORE_LOG.items[0];
+  const receiptItem = WAREHOUSE_LOG.items[0];
+
+  it('compacts transfer and single-location summaries without repeating location names', async () => {
+    const { compactItemSummary, logTransferRouteLabel } = await import('./inventoryLogDisplay');
+    expect(compactItemSummary(transferItem)).toBe('調撥 4 台');
+    expect(compactItemSummary(receiptItem)).toBe('+10 台');
+    expect(
+      logTransferRouteLabel(STORE_LOG, LOCATIONS)
+    ).toBe('後方倉庫 → 奇可現貨');
+    expect(logTransferRouteLabel(WAREHOUSE_LOG, LOCATIONS)).toBeNull();
+  });
+
+  it('matches sku, barcode, name and hyphen-insensitive queries', async () => {
+    const { matchesLogItemQuery } = await import('./inventoryLogDisplay');
+    expect(matchesLogItemQuery(transferItem, 'MGT-001')).toBe(true);
+    expect(matchesLogItemQuery(transferItem, 'mgt001')).toBe(true);
+    expect(matchesLogItemQuery(transferItem, '4710000000111')).toBe(true);
+    expect(matchesLogItemQuery(transferItem, 'R34')).toBe(true);
+    expect(matchesLogItemQuery(transferItem, '不存在')).toBe(false);
+  });
+});
+
+describe('inventory logs large document item list', () => {
+  const LARGE_LOG = {
+    ...STORE_LOG,
+    id: 'trf-bulk-40',
+    note: '大批調撥',
+    items: Array.from({ length: 40 }, (_, index) => {
+      const sku = `MGT-${String(index + 1).padStart(3, '0')}`;
+      return {
+        productId: `prod-bulk-${index + 1}`,
+        sku,
+        barcode: `47100000${10000 + index}`,
+        name: `展示車 ${sku}`,
+        brand: 'MINI GT',
+        summaryText: '後方倉庫 ➔ 奇可現貨 調撥 2 台',
+        changes: [
+          { location: 'loc-wh', locationName: '後方倉庫', oldQty: 5, newQty: 3, diff: -2 },
+          { location: 'loc-main', locationName: '奇可現貨', oldQty: 0, newQty: 2, diff: 2 },
+        ],
+      };
+    }),
+  };
+
+  beforeEach(async () => {
+    localStorage.clear();
+    localStorage.setItem('AUTH_TOKEN', 'pos-session');
+    window.location.hash = '#/inventory/logs';
+    window.__APP_CONFIG__ = liveConfig;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith('/inventory/locations')) return json(LOCATIONS);
+        if (url.pathname.endsWith('/auth/stores')) return json(STORES);
+        if (url.pathname.endsWith('/products')) {
+          return json({ items: [SAMPLE_PRODUCT], page: 1, pageSize: 50, total: 1 });
+        }
+        if (url.pathname.endsWith('/inventory/logs')) {
+          return json({ items: [LARGE_LOG], page: 1, pageSize: 20, total: 1 });
+        }
+        return json({ ok: true });
+      })
+    );
+
+    const { invalidateStoreAndLocationCaches } = await import('@/services/api/sharedCaches');
+    invalidateStoreAndLocationCaches();
+    const { useSessionStore } = await import('@/store/sessionStore');
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    const { useUiStore } = await import('@/store/uiStore');
+    useUiStore.setState({ activeTab: 'inventory', inventorySubTab: 'logs', inventoryLogProduct: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to expanded, pages 20 items, and can filter within the document', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    const card = await screen.findByTestId('inventory-log-card');
+    expect(card).toHaveTextContent('共 40 品項');
+    expect(within(card).getByText('收合 ▲')).toBeInTheDocument();
+    expect(await screen.findByTestId('inventory-log-items-scroll')).toBeInTheDocument();
+    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(20);
+    expect(screen.getByText('顯示 20 / 40 品項')).toBeInTheDocument();
+    expect(screen.queryByText('展示車 MGT-021')).not.toBeInTheDocument();
+    expect(screen.queryByText('據點欄在右側，可左右滑動查看 →')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('inventory-log-show-more-items'));
+    expect(await screen.findByText('展示車 MGT-021')).toBeInTheDocument();
+    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(40);
+    expect(screen.queryByTestId('inventory-log-show-more-items')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('在此單據搜尋品項'), 'MGT-007');
+    expect(await screen.findByText('展示車 MGT-007')).toBeInTheDocument();
+    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(1);
+    expect(screen.queryByText('展示車 MGT-001')).not.toBeInTheDocument();
+
+    await user.click(within(card).getByText('收合 ▲'));
+    expect(screen.queryByTestId('inventory-log-items-scroll')).not.toBeInTheDocument();
+    expect(within(card).getByText('展開 ▼')).toBeInTheDocument();
   });
 });
