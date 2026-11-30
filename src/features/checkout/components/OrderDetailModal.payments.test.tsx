@@ -71,6 +71,12 @@ describe('OrderDetailModal 更改付款方式', () => {
     expect(screen.queryByText(/找零/)).toBeNull();
   });
 
+  it('titles the payment section 付款明細 (no 發票)', () => {
+    render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
+    expect(screen.getByText('付款明細')).toBeInTheDocument();
+    expect(screen.queryByText(/支付與發票明細/)).toBeNull();
+  });
+
   it('has no history section when nothing changed', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByTestId('payment-change-history')).toBeNull();

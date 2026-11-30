@@ -277,11 +277,11 @@ export function OrderDetailModal({
           </div>
         </div>
 
-        {/* 金流、折讓與發票明細 */}
+        {/* 付款明細與金額結算 */}
         <div className="grid grid-cols-2 gap-3 pt-1">
-          {/* 左欄：發票與支付方式明細 */}
+          {/* 左欄：付款明細 */}
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5 space-y-2 text-xs font-mono">
-            <p className="text-zinc-400 font-bold border-b border-zinc-800/80 pb-1">支付與發票明細</p>
+            <p className="text-zinc-400 font-bold border-b border-zinc-800/80 pb-1">付款明細</p>
             <div className="space-y-1 text-zinc-300">
               {order.payments.map((p, i) => (
                 <div key={i} className="flex justify-between items-center">
