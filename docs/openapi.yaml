@@ -74,6 +74,7 @@ paths:
           schema:
             type: boolean
             default: false
+          description: Keep products whose totalInventory is greater than 0.
         - name: allProducts
           in: query
           schema:
@@ -87,7 +88,6 @@ paths:
           description: |
             Use this store instead of the login store (list filter, `loginStore*` fields, `soldInLoginStore`,
             `loginStoreQuantityMin/Max`). Blank = login store. Any business user. Unknown store → `404` `STORE_NOT_FOUND`.
-          description: Keep products whose totalInventory is greater than 0.
       responses:
         '200':
           description: Matching products
