@@ -516,4 +516,28 @@ describe('inventory logs large document item list', () => {
     expect(screen.queryByTestId('inventory-log-items-scroll')).not.toBeInTheDocument();
     expect(within(card).getByText('展開 ▼')).toBeInTheDocument();
   });
+
+  it('scrolls the page over the product rows instead of a nested vertical scroller', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    render(
+      <main data-autoload-root data-testid="main-scroll">
+        <InventoryPage />
+      </main>,
+    );
+
+    const scroller = await screen.findByTestId('inventory-log-items-scroll');
+    const classes = scroller.className.split(/\s+/);
+    // 品項表只能橫向捲。垂直 overflow / max-height / overscroll-contain 會把滾輪留在表格裡，滑鼠在品項上時整頁捲軸失效。
+    expect(classes).toEqual(expect.arrayContaining(['overflow-x-auto', 'overscroll-x-contain', 'overscroll-y-auto']));
+    expect(scroller.className).not.toMatch(
+      /(?:^|\s)(?:overflow-auto|overflow-y-auto|overflow-y-scroll|overflow-hidden|overscroll-contain|overscroll-y-contain)(?:\s|$)/,
+    );
+    expect(scroller.className).not.toMatch(/\bmax-h-/);
+    expect(scroller).not.toHaveAttribute('data-autoload-root');
+
+    const page = screen.getByTestId('inventory-logs-view').parentElement;
+    expect(page).toHaveClass('space-y-4');
+    expect(page?.className ?? '').not.toMatch(/\b(?:h-full|min-h-0|overflow-hidden|overflow-y-auto|overflow-y-hidden)\b/);
+    expect(screen.getByTestId('main-scroll')).toHaveAttribute('data-autoload-root');
+  });
 });

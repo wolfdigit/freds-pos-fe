@@ -99,6 +99,10 @@ describe('inventory logs auto-load', () => {
     expect(firstShown).toBeLessThan(TOTAL);
     expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
     expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('main-scroll'));
+    // 品項表在畫面上時，自動載入仍觀察整頁捲動容器，不觀察品項表。
+    const itemScrollers = screen.getAllByTestId('inventory-log-items-scroll');
+    expect(itemScrollers.length).toBeGreaterThan(0);
+    expect(itemScrollers.every((node) => node !== activeAutoLoadObserver().options?.root)).toBe(true);
 
     failPage = 2;
     act(() => activeAutoLoadObserver().fire());
