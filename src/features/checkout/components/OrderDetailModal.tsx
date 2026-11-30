@@ -81,8 +81,53 @@ export function OrderDetailModal({
       onClose={onClose}
       title="原始銷售單據完整明細"
       widthClassName="max-w-3xl"
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {onSelectAnotherOrder && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={onSelectAnotherOrder}
+                className="text-xs font-semibold border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900"
+              >
+                重新挑選其他原單
+              </Button>
+            )}
+            {onEditPayments && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={onEditPayments}
+                className="text-xs font-semibold"
+              >
+                更改付款方式
+              </Button>
+            )}
+            {!onEditPayments && paymentEditLocked && (
+              <span data-testid="payment-edit-locked">
+                <Badge color="zinc">僅可修改登入門市付款紀錄</Badge>
+              </span>
+            )}
+            {onViewReceipt && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => onViewReceipt(order)}
+                className="text-xs font-semibold"
+              >
+                預覽結帳明細
+              </Button>
+            )}
+          </div>
+
+          <Button variant="primary" size="md" onClick={onClose}>
+            關閉明細
+          </Button>
+        </div>
+      }
     >
-      <div className="space-y-4 text-sm max-h-[75vh] overflow-y-auto pr-1">
+      <div className="space-y-4 text-sm">
         {/* 單據頂部總覽區塊 */}
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3">
@@ -348,50 +393,6 @@ export function OrderDetailModal({
           </div>
         )}
 
-        {/* 底部操作按鈕 */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
-          <div className="flex items-center gap-2">
-            {onSelectAnotherOrder && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={onSelectAnotherOrder}
-                className="text-xs font-semibold border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900"
-              >
-                重新挑選其他原單
-              </Button>
-            )}
-            {onEditPayments && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={onEditPayments}
-                className="text-xs font-semibold"
-              >
-                更改付款方式
-              </Button>
-            )}
-            {!onEditPayments && paymentEditLocked && (
-              <span data-testid="payment-edit-locked">
-                <Badge color="zinc">僅可修改登入門市付款紀錄</Badge>
-              </span>
-            )}
-            {onViewReceipt && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => onViewReceipt(order)}
-                className="text-xs font-semibold"
-              >
-                預覽結帳明細
-              </Button>
-            )}
-          </div>
-
-          <Button variant="primary" size="md" onClick={onClose}>
-            關閉明細
-          </Button>
-        </div>
       </div>
     </Modal>
   );

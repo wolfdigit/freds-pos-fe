@@ -163,6 +163,12 @@ describe('inventory logs subtab and filters', () => {
         if (url.pathname.endsWith('/products')) {
           return json({ items: [SAMPLE_PRODUCT], page: 1, pageSize: 50, total: 1 });
         }
+        if (url.pathname.endsWith('/products/prod-gtr')) {
+          return json(SAMPLE_PRODUCT);
+        }
+        if (url.pathname.includes('/products/')) {
+          return json({ code: 'PRODUCT_NOT_FOUND', message: '找不到商品' }, 404);
+        }
         if (url.pathname.endsWith('/inventory/logs')) {
           logQueries.push(new URLSearchParams(url.search));
           const storeName = url.searchParams.get('storeName');
@@ -256,7 +262,7 @@ describe('inventory logs subtab and filters', () => {
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).not.toBe('import'));
   });
 
-  it('lets 全部類型 include or exclude 銷售 / 退貨 via includeCheckout (default: included)', async () => {
+  it('lets 全部類型 include or exclude 銷售 / 退貨 via includeCheckout (default: excluded)', async () => {
     const user = userEvent.setup();
     const { InventoryPage } = await import('./InventoryPage');
     render(<InventoryPage />);
@@ -264,11 +270,13 @@ describe('inventory logs subtab and filters', () => {
     await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
 
     const box = screen.getByRole('checkbox', { name: '含銷售 / 退貨' });
-    expect(box).toBeChecked();
-    expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull();
+    expect(box).not.toBeChecked();
+    expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBe('false');
+    expect(screen.queryByRole('button', { name: '清除篩選條件' })).toBeNull();
 
+    // 勾選後包含銷售／退貨（不送 includeCheckout=false）
     await user.click(box);
-    await waitFor(() => expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBe('false'));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull());
     expect(logQueries[logQueries.length - 1].get('category')).toBeNull();
 
     // 選其他類型時隱藏勾選框，也不送 includeCheckout
@@ -277,8 +285,14 @@ describe('inventory logs subtab and filters', () => {
     expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull();
     expect(screen.queryByRole('checkbox', { name: '含銷售 / 退貨' })).toBeNull();
 
-    // 回到全部類型時保留上次的選擇
+    // 回到全部類型時保留上次的選擇（已勾選）
     await user.click(screen.getByRole('button', { name: '全部類型' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).toBeNull());
+    expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '含銷售 / 退貨' })).toBeChecked();
+
+    // 清除篩選條件後恢復預設不勾選
+    await user.click(screen.getByRole('button', { name: '清除篩選條件' }));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('includeCheckout')).toBe('false'));
     expect(screen.getByRole('checkbox', { name: '含銷售 / 退貨' })).not.toBeChecked();
   });
@@ -301,6 +315,27 @@ describe('inventory logs subtab and filters', () => {
     // 點擊移除指定商品篩選
     await user.click(within(screen.getByTestId('active-product-log-filter')).getByTitle('移除指定商品篩選'));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('productId')).toBeNull());
+  });
+
+  it('opens ProductDetailModal when clicking the product detail button on an inventory log item', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    const detailBtn = await screen.findByRole('button', { name: '查看 MGT-001 商品詳細資訊' });
+    await user.click(detailBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('商品詳細資訊')).toBeInTheDocument();
+    expect(within(dialog).getByText('GT-R R34')).toBeInTheDocument();
+    expect(within(dialog).getByText('4710000000111')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '編輯商品資訊' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /加入待結清單/ })).not.toBeInTheDocument();
+
+    // 可從商品詳細資訊進入編輯商品視窗
+    await user.click(within(dialog).getByRole('button', { name: '編輯商品資訊' }));
+    expect(await screen.findByText('編輯商品資訊：MGT-001')).toBeInTheDocument();
   });
 
   it('narrows the location dropdown to the selected store and resets when the location is out of range', async () => {
@@ -431,6 +466,12 @@ describe('inventory logs large document item list', () => {
         if (url.pathname.endsWith('/auth/stores')) return json(STORES);
         if (url.pathname.endsWith('/products')) {
           return json({ items: [SAMPLE_PRODUCT], page: 1, pageSize: 50, total: 1 });
+        }
+        if (url.pathname.endsWith('/products/prod-gtr')) {
+          return json(SAMPLE_PRODUCT);
+        }
+        if (url.pathname.includes('/products/')) {
+          return json({ code: 'PRODUCT_NOT_FOUND', message: '找不到商品' }, 404);
         }
         if (url.pathname.endsWith('/inventory/logs')) {
           return json({ items: [LARGE_LOG], page: 1, pageSize: 20, total: 1 });

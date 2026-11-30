@@ -230,13 +230,34 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
     return () => clearTimeout(timer);
   }, [open, parsed, importRows, overwrite, productFileName, service, storeName, result]);
 
-  const unmapped = unmappedCategories(mapping);
+  // 只有需要建立新商品（預覽結果不是既有商品、也不是空白略過列）的類別才強制要求填品牌；
+  // 全部都是既有商品時允許品牌留空，沿用既有商品原本的品牌。
+  const requiredBrandCategoryIds = useMemo(() => {
+    if (!parsed || !preview) return new Set<string>();
+    const existingRowNums = new Set(
+      preview.rows
+        .filter((r) => Boolean(r.existing) || r.action === 'skip')
+        .map((r) => r.rowNumber)
+    );
+    const ids = new Set<string>();
+    for (const row of parsed.rows) {
+      if (row.categoryId && !existingRowNums.has(row.rowNumber)) {
+        ids.add(row.categoryId);
+      }
+    }
+    return ids;
+  }, [parsed, preview]);
+
+  const unmapped = useMemo(
+    () => unmappedCategories(mapping, requiredBrandCategoryIds),
+    [mapping, requiredBrandCategoryIds]
+  );
   const brandInfo = useMemo(() => new Map((preview?.brands ?? []).map((b) => [b.brand, b])), [preview]);
   const rows = preview?.rows ?? [];
   const filtered = rows.filter((row) => matchesFilter(row, filter));
   const summary = preview?.summary;
   const canCommit =
-    Boolean(preview) && !previewing && !committing && !reading && summary?.errorRows === 0 && unmapped.length === 0;
+    Boolean(preview) && !previewing && !committing && !reading && summary?.errorRows === 0;
 
   const commit = async () => {
     if (!canCommit) return;
@@ -310,7 +331,8 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
         <div className="space-y-4 text-sm">
           <div className="grid gap-3 md:grid-cols-2">
             <FilePicker
-              label="商品建檔檔（必填）"
+              label="商品建檔檔"
+              required
               hint="讀取「建檔」工作表的 類別編號、商品編號、商品名稱、售價1、條碼、是否庫存、庫存量；其他欄位忽略。"
               fileName={productFileName}
               disabled={reading || committing}
@@ -318,7 +340,7 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
               testId="import-product-file"
             />
             <FilePicker
-              label="類別對照檔（選填）"
+              label="類別對照檔"
               hint="「類別編號 / 類別名稱」，用來預填品牌；沒有也可以直接在下方填。"
               fileName={categoryFileName}
               disabled={reading || committing}
@@ -368,6 +390,7 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
                     <tbody>
                       {mapping.map((row) => {
                         const info = brandInfo.get(row.brand.trim());
+                        const needsBrand = !row.brand.trim() && requiredBrandCategoryIds.has(row.categoryId);
                         return (
                           <tr key={row.categoryId} className="border-t border-zinc-800/70">
                             <td className="py-1.5 font-mono text-zinc-300">{row.categoryId}</td>
@@ -379,10 +402,10 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
                                   aria-label={`類別 ${row.categoryId} 的品牌`}
                                   value={row.brand}
                                   onChange={(event) => updateBrand(row.categoryId, event.target.value)}
-                                  placeholder="輸入品牌"
+                                  placeholder={requiredBrandCategoryIds.has(row.categoryId) ? '輸入品牌（新商品必填）' : '留空則沿用既有品牌'}
                                   className={cn(
-                                    'w-48 rounded-md border bg-zinc-900 px-2 py-1 text-zinc-100',
-                                    row.brand.trim() ? 'border-zinc-700' : 'border-amber-600'
+                                    'w-48 rounded-md border bg-zinc-900 px-2 py-1 text-zinc-100 placeholder:text-zinc-500',
+                                    needsBrand ? 'border-amber-600' : 'border-zinc-700'
                                   )}
                                 />
                                 {info?.exists && <span className="text-xs text-emerald-400">既有品牌</span>}
@@ -509,6 +532,7 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
 
 function FilePicker({
   label,
+  required = false,
   hint,
   fileName,
   disabled,
@@ -516,6 +540,7 @@ function FilePicker({
   testId,
 }: {
   label: string;
+  required?: boolean;
   hint: string;
   fileName: string;
   disabled: boolean;
@@ -524,12 +549,21 @@ function FilePicker({
 }) {
   return (
     <label className="block rounded-xl border border-dashed border-zinc-700 bg-zinc-950 p-3 text-zinc-300">
-      <span className="font-bold">{label}</span>
+      <span className="font-bold">
+        {label}
+        {required && (
+          <>
+            {' '}
+            <span className="text-rose-400">*</span>
+          </>
+        )}
+      </span>
       <input
         type="file"
         accept=".xlsx,.xls"
         data-testid={testId}
         aria-label={label}
+        required={required}
         disabled={disabled}
         onChange={(event) => {
           const file = event.target.files?.[0];

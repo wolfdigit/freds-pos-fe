@@ -39,9 +39,18 @@ export function buildCategoryMapping(
   });
 }
 
-/** 還沒填品牌的類別（正式匯入前必須補上）。 */
-export function unmappedCategories(mapping: CategoryMappingRow[]): string[] {
-  return mapping.filter((row) => !row.brand.trim()).map((row) => row.categoryId);
+/**
+ * 還沒填品牌的類別。
+ * 若傳入 `requiredCategoryIds`（例如有新建商品用到的類別集合），則只列出其中尚未填品牌的類別；
+ * 僅既有商品用到的類別允許留空（後端會沿用既有商品原本的品牌）。
+ */
+export function unmappedCategories(
+  mapping: CategoryMappingRow[],
+  requiredCategoryIds?: ReadonlySet<string>
+): string[] {
+  return mapping
+    .filter((row) => !row.brand.trim() && (!requiredCategoryIds || requiredCategoryIds.has(row.categoryId)))
+    .map((row) => row.categoryId);
 }
 
 export function toImportRows(rows: ParsedProductRow[], mapping: CategoryMappingRow[]): StoreProductImportRow[] {

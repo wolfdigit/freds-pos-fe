@@ -47,19 +47,33 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
   }, [apiLocations, product]);
 
   useEffect(() => {
-    if (!product || locations.length === 0) return;
-    setFromLocation(locations[0]?.value ?? '');
-    setToLocation(locations[1]?.value ?? locations[0]?.value ?? '');
     setQuantity('1');
-  }, [product, locations]);
+    setReason('');
+    setFromLocation('');
+    setToLocation('');
+  }, [product?.id]);
 
   useEffect(() => {
-    setReason('');
-  }, [product?.id]);
+    if (!product || locations.length === 0) return;
+    const validFrom = locations.some((loc) => loc.value === fromLocation)
+      ? fromLocation
+      : (locations[0]?.value ?? '');
+    const validTo =
+      toLocation && toLocation !== validFrom && locations.some((loc) => loc.value === toLocation)
+        ? toLocation
+        : (locations.find((loc) => loc.value !== validFrom)?.value ?? validFrom);
+    if (validFrom !== fromLocation) setFromLocation(validFrom);
+    if (validTo !== toLocation) setToLocation(validTo);
+  }, [product, locations, fromLocation, toLocation]);
 
   if (!product) return null;
 
   const getQty = (locationId: string) => inventoryQuantity(product, locationId);
+  const fillSourceQty = Math.max(0, getQty(fromLocation));
+
+  const handleFillSourceQty = () => {
+    setQuantity(String(fillSourceQty));
+  };
 
   const handleConfirm = async () => {
     const qty = Number(quantity);
@@ -82,28 +96,6 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
       onTransferred();
     } catch (err) {
       showToast(errorMessage(err, '調撥失敗，兩邊數量都沒有改變'), 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleMoveAll = async () => {
-    if (fromLocation === toLocation) {
-      showToast('調出與調入地點不可相同', 'error');
-      return;
-    }
-    const trimmedReason = reason.trim();
-    setSubmitting(true);
-    try {
-      await productService.moveAllStock({
-        fromLocation,
-        toLocation,
-        ...(trimmedReason ? { reason: trimmedReason } : {}),
-      });
-      showToast('已移動來源地點全部非零數量（含負數）。門市綁定沒有改變。', 'success');
-      onTransferred();
-    } catch (err) {
-      showToast(errorMessage(err, '整批移動失敗'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -182,17 +174,30 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-zinc-300">
+          <label htmlFor="stock-transfer-quantity" className="mb-1 block text-sm font-medium text-zinc-300">
             3. 這個商品的調撥數量 <span className="text-rose-400">*</span>
           </label>
-          <Input
-            monospace
-            type="number"
-            min={1}
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            className="text-lg font-bold"
-          />
+          <div className="flex items-stretch gap-2">
+            <Input
+              id="stock-transfer-quantity"
+              monospace
+              type="number"
+              min={1}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              disabled={submitting}
+              className="flex-1 text-lg font-bold"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleFillSourceQty}
+              disabled={submitting || !fromLocation}
+              className="shrink-0 whitespace-nowrap"
+            >
+              填入來源總量 ({fillSourceQty})
+            </Button>
+          </div>
           <p className="mt-1 text-xs text-zinc-500">來源不夠時不會調撥，兩個地點都維持原數量。</p>
         </div>
 
@@ -212,9 +217,6 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <Button variant="ghost" onClick={onClose} disabled={submitting}>
             取消
-          </Button>
-          <Button variant="secondary" onClick={() => void handleMoveAll()} disabled={submitting || fromLocation === toLocation}>
-            移動來源地點全部非零數量
           </Button>
           <Button
             variant="primary"
