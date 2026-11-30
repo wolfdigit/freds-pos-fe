@@ -140,6 +140,8 @@ export interface OrderSearchParams {
   productKeyword?: string;
   startDate?: string;
   endDate?: string;
+  /** 台北營業日 YYYY-MM-DD：後端篩 createdAt 落在台北當日 00:00 到隔日 00:00。 */
+  businessDate?: string;
   minAmount?: number;
   maxAmount?: number;
   status?: OrderStatus | 'all';
@@ -169,6 +171,7 @@ export function hasOrderHistoryFilter(params: OrderSearchParams | undefined): bo
     params.productKeyword,
     params.startDate,
     params.endDate,
+    params.businessDate,
   ].some((value) => typeof value === 'string' && value.trim() !== '');
   const amount = [params.minAmount, params.maxAmount].some(
     (value) => typeof value === 'number' && Number.isFinite(value)

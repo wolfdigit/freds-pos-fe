@@ -26,7 +26,7 @@ import {
 } from './inventoryCatalog';
 import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
-import { nowIso, formatDate } from '@/utils/date';
+import { nowIso, taipeiDate, taipeiToday } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
 import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
@@ -36,7 +36,8 @@ import { soldInStore } from './storeProductCatalog';
 const customerService = new MockCustomerService();
 
 function buildOrderNumber(existingCount: number): string {
-  const datePart = formatDate(nowIso()).replace(/-/g, '');
+  // 跟後端一樣用台北日期。
+  const datePart = taipeiToday().replace(/-/g, '');
   const seq = String(existingCount + 1).padStart(4, '0');
   return `SO-${datePart}-${seq}`;
 }
@@ -382,6 +383,7 @@ export class MockCheckoutService implements ICheckoutService {
       if (params.status && params.status !== 'all' && o.status !== params.status) return false;
       const storeName = params.storeName?.trim();
       if (storeName && o.branchId !== storeName) return false;
+      if (params.businessDate && taipeiDate(o.createdAt) !== params.businessDate) return false;
       if (params.startDate && o.createdAt < params.startDate) return false;
       if (params.endDate) {
         // If endDate has time (e.g. YYYY-MM-DDTHH:mm), compare directly, otherwise append end of day

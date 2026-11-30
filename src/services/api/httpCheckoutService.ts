@@ -43,6 +43,7 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   setText(query, 'productKeyword', params.productKeyword);
   setText(query, 'startDate', params.startDate);
   setText(query, 'endDate', params.endDate);
+  setText(query, 'businessDate', params.businessDate);
   setAmount(query, 'minAmount', params.minAmount);
   setAmount(query, 'maxAmount', params.maxAmount);
   if (params.status && params.status !== 'all') query.set('status', params.status);

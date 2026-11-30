@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { productService } from '@/services';
 import type { InventoryLocationDto, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { StoreDto } from '@/types/system';
-import { formatDate, nowIso } from '@/utils/date';
+import { isYmd, shiftYmd, taipeiToday } from '@/utils/date';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -78,33 +78,25 @@ export function locationsForLogStoreFilter(
   return ordered;
 }
 
-/** 把 YYYY-MM-DD（本地日曆日）轉成後端 startDate / endDate（endDate 為隔天零點）。 */
-export function localDateBounds(startDate: string, endDate: string): { startDate?: string; endDate?: string } {
-  const parseStart = (ymd: string): Date | null => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
-    if (!m) return null;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return Number.isNaN(d.getTime()) ? null : d;
-  };
-  const parseEndExclusive = (ymd: string): Date | null => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
-    if (!m) return null;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1);
-    return Number.isNaN(d.getTime()) ? null : d;
-  };
-
-  const s = startDate ? parseStart(startDate) : null;
-  const e = endDate ? parseEndExclusive(endDate) : null;
+/**
+ * 把日期篩選的 YYYY-MM-DD 當成台北營業日送給後端（startBusinessDate / endBusinessDate，皆含當日）。
+ * 格式不對的那一端不送。
+ */
+export function businessDateBounds(
+  startDate: string,
+  endDate: string
+): { startBusinessDate?: string; endBusinessDate?: string } {
+  const start = startDate.trim();
+  const end = endDate.trim();
   return {
-    ...(s ? { startDate: s.toISOString() } : {}),
-    ...(e ? { endDate: e.toISOString() } : {}),
+    ...(isYmd(start) ? { startBusinessDate: start } : {}),
+    ...(isYmd(end) ? { endBusinessDate: end } : {}),
   };
 }
 
-export function shiftLocalDays(daysOffset: number): string {
-  const now = new Date();
-  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysOffset);
-  return formatDate(target.toISOString());
+/** 今天（台北營業日）往前／往後幾天。 */
+export function shiftTaipeiDays(daysOffset: number): string {
+  return shiftYmd(taipeiToday(), daysOffset);
 }
 
 export type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
@@ -162,7 +154,7 @@ export function useInventoryLogs(enabled: boolean) {
 
   const applyDatePreset = useCallback((preset: DatePreset) => {
     setDatePreset(preset);
-    const today = formatDate(nowIso());
+    const today = taipeiToday();
     if (preset === 'all') {
       setStartDate('');
       setEndDate('');
@@ -170,10 +162,10 @@ export function useInventoryLogs(enabled: boolean) {
       setStartDate(today);
       setEndDate(today);
     } else if (preset === '7d') {
-      setStartDate(shiftLocalDays(-6));
+      setStartDate(shiftTaipeiDays(-6));
       setEndDate(today);
     } else if (preset === '30d') {
-      setStartDate(shiftLocalDays(-29));
+      setStartDate(shiftTaipeiDays(-29));
       setEndDate(today);
     }
   }, []);
@@ -189,7 +181,7 @@ export function useInventoryLogs(enabled: boolean) {
   }, []);
 
   const queryParams = useMemo(() => {
-    const bounds = localDateBounds(startDate, endDate);
+    const bounds = businessDateBounds(startDate, endDate);
     return {
       category,
       includeCheckout: category === 'all' ? includeCheckout : undefined,

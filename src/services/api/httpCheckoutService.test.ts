@@ -132,6 +132,17 @@ describe('HttpCheckoutService.getOrderHistory', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('sends a Taipei businessDate and treats it as a narrowing filter', async () => {
+    stubPages((url) => {
+      expect(url.searchParams.get('businessDate')).toBe('2026-12-01');
+      expect(url.searchParams.get('startDate')).toBeNull();
+      expect(url.searchParams.get('storeName')).toBe('奇可門市');
+      return page([order('a', '2026-11-30T16:30:00Z')], 1, Number(url.searchParams.get('page')));
+    });
+    const results = await new HttpCheckoutService().getOrderHistory({ businessDate: '2026-12-01', storeName: '奇可門市' });
+    expect(results.map((row) => row.id)).toEqual(['a']);
+  });
+
   it('omits amount filters that were not provided and still pages a customer id string', async () => {
     stubPages((url) => {
       expect(url.searchParams.get('customerId')).toBe('member/1');

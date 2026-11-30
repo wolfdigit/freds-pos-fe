@@ -238,6 +238,10 @@ export interface InventoryLogQuery {
   keyword?: string;
   startDate?: string;
   endDate?: string;
+  /** 台北營業日 YYYY-MM-DD（含）：createdAt >= 當日台北 00:00。 */
+  startBusinessDate?: string;
+  /** 台北營業日 YYYY-MM-DD（含）：createdAt < 隔日台北 00:00。 */
+  endBusinessDate?: string;
   page?: number;
   pageSize?: number;
 }

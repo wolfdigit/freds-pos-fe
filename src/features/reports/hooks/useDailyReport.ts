@@ -3,7 +3,7 @@ import { checkoutService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
 import type { DailyReportSummary, PaymentMethodStat } from '@/types/report';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
-import { formatDate, nowIso } from '@/utils/date';
+import { isYmd, shiftYmd, taipeiDate, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
 import { useSessionStore } from '@/store/sessionStore';
 import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } from '../reportStoreFilter';
@@ -12,19 +12,11 @@ import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } fro
 const RECENT_ORDERS_FOR_DATE_CHIPS = 100;
 
 /**
- * 把 YYYY-MM-DD（瀏覽器本地日期，與 formatDate 相同）轉成後端 startDate/endDate。
- * 後端條件是 createdAt >= startDate 且 createdAt < endDate，所以 endDate 是隔天本地零點。
+ * 日報表以台北營業日為準：YYYY-MM-DD 直接當 businessDate 送給後端
+ * （後端條件是 createdAt 落在台北當日 00:00 到隔日 00:00）。日期無效時回 null。
  */
-export function dayRangeForDate(date: string): { startDate: string; endDate: string } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const start = new Date(year, month, day);
-  const end = new Date(year, month, day + 1);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
-  return { startDate: start.toISOString(), endDate: end.toISOString() };
+export function businessDateQuery(date: string): { businessDate: string } | null {
+  return isYmd(date) ? { businessDate: date } : null;
 }
 
 function storeParam(storeName: string | undefined): { storeName?: string } {
@@ -33,7 +25,7 @@ function storeParam(storeName: string | undefined): { storeName?: string } {
 
 export function useDailyReport() {
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
-  const [selectedDate, setSelectedDate] = useState<string>(() => formatDate(nowIso()));
+  const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType | 'all'>('all');
   // 門市篩選：預設登入門市（沒有登入門市時是所有門市總計）。換日期、付款方式時保留；
   // 重新載入頁面或換登入門市時回到登入門市。
@@ -58,7 +50,7 @@ export function useDailyReport() {
     if (!options?.quiet) setIsLoading(true);
     try {
       // 只向後端要選定日期（與所選門市）的訂單，不再抓全部歷史回來在瀏覽器篩選。
-      const range = dayRangeForDate(selectedDate);
+      const range = businessDateQuery(selectedDate);
       // 日期無法解析時直接當作沒有訂單，不能退回成「不帶條件」去抓全部歷史。
       const orders = range ? await checkoutService.getOrderHistory({ ...range, ...storeParam(storeName) }) : [];
       if (requestId !== dayRequest.current) return;
@@ -117,7 +109,7 @@ export function useDailyReport() {
   // 計算當日報表統計資料
   const summary: DailyReportSummary = useMemo(() => {
     // 1. 篩選當天所有訂單
-    const dayOrders = allOrders.filter((order) => formatDate(order.createdAt) === selectedDate);
+    const dayOrders = allOrders.filter((order) => taipeiDate(order.createdAt) === selectedDate);
 
     // 2. 當日現金指標（無論下方付款方式篩選為何，頂部總覽始終提供精確的全天現金流水）
     let cashInflow = 0;
@@ -227,27 +219,22 @@ export function useDailyReport() {
     };
   }, [allOrders, selectedDate, selectedPaymentMethod]);
 
-  // 快捷切換日期
+  // 快捷切換日期（台北營業日）
   const setQuickDate = (preset: 'today' | 'yesterday' | 'beforeYesterday') => {
-    const d = new Date();
-    if (preset === 'yesterday') {
-      d.setDate(d.getDate() - 1);
-    } else if (preset === 'beforeYesterday') {
-      d.setDate(d.getDate() - 2);
-    }
-    setSelectedDate(formatDate(d.toISOString()));
+    const offset = preset === 'yesterday' ? -1 : preset === 'beforeYesterday' ? -2 : 0;
+    setSelectedDate(shiftYmd(taipeiToday(), offset));
   };
 
   // 取得目前有訂單記錄的日期清單（方便使用者快速探索示範資料）
   const availableDatesWithOrders = useMemo(() => {
     const dates = new Set<string>();
     for (const order of recentOrders) {
-      dates.add(formatDate(order.createdAt));
+      dates.add(taipeiDate(order.createdAt));
     }
     for (const order of allOrders) {
-      dates.add(formatDate(order.createdAt));
+      dates.add(taipeiDate(order.createdAt));
     }
-    return Array.from(dates).sort((a, b) => (a < b ? 1 : -1));
+    return Array.from(dates).filter(Boolean).sort((a, b) => (a < b ? 1 : -1));
   }, [allOrders, recentOrders]);
 
   return {

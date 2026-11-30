@@ -209,6 +209,7 @@ export interface OrderSearchParams {
   keyword?: string;
   startDate?: string;
   endDate?: string;
+  businessDate?: string; // 台北營業日 YYYY-MM-DD
   status?: OrderStatus | 'all';
 }
 

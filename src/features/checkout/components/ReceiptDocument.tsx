@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import type { CheckoutOrder } from '@/types/checkout';
 import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
-import { formatReceiptDateTime } from '@/utils/date';
+import { formatReceiptDateTimeWithZone } from '@/utils/date';
 import { RECEIPT_PRINT_SHEET_ID } from '../printReceipt';
 import '../receipt-print.css';
 
@@ -115,7 +115,7 @@ function buildReceiptModel(order: CheckoutOrder): ReceiptModel {
 
   return {
     orderNumber: order.orderNumber,
-    createdAtLabel: formatReceiptDateTime(order.createdAt),
+    createdAtLabel: formatReceiptDateTimeWithZone(order.createdAt),
     lines: items.map((item, index) => ({
       key: `${item.productId}-${index}`,
       rows: moneyRows(item),
