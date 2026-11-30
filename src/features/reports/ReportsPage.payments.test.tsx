@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { checkoutService, systemService } from '@/services';
+import { useSessionStore } from '@/store/sessionStore';
+import type { CheckoutOrder } from '@/types/checkout';
+import type { StoreDto } from '@/types/system';
+import { ReportsPage } from './ReportsPage';
+
+const store = (name: string) => ({ name }) as StoreDto;
+
+function order(id: string, branchId: string, payment = { type: 'cash', name: '現金', amount: 100 }): CheckoutOrder {
+  const createdAt = new Date().toISOString();
+  return {
+    id,
+    orderNumber: `SO-${id}`,
+    cashierId: 'acct-1',
+    cashierName: '店員甲',
+    status: 'completed',
+    items: [{ productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
+    itemsSubtotal: 100,
+    discountAmount: 0,
+    shippingFee: 0,
+    totalAmount: 100,
+    payments: [payment],
+    branchId,
+    branchName: branchId,
+    createdAt,
+    updatedAt: createdAt,
+  } as CheckoutOrder;
+}
+
+describe('ReportsPage 更改付款方式', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '', userRole: 'admin' });
+  });
+
+  it('saves a new method, keeps the detail popup open with history, and refreshes the report', async () => {
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    const original = order('a', '奇可門市');
+    const edited: CheckoutOrder = {
+      ...original,
+      payments: [{ type: 'credit_card_physical', name: '信用卡', amount: 100 }],
+      paymentChanges: [
+        {
+          id: 'pch-1',
+          changedAt: new Date().toISOString(),
+          changedBy: '店員乙',
+          changedByAccountId: 'acct-2',
+          storeName: '奇可門市',
+          reason: null,
+          before: [{ lineNo: 1, type: 'cash', name: '現金', amount: 100 }],
+          after: [{ lineNo: 1, type: 'credit_card_physical', name: '信用卡', amount: 100 }],
+        },
+      ],
+    };
+    let current = original;
+    const history = vi.spyOn(checkoutService, 'getOrderHistory').mockImplementation(async () => [current]);
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    const update = vi.spyOn(checkoutService, 'updateOrderPayments').mockImplementation(async () => {
+      current = edited;
+      return edited;
+    });
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-a');
+    const calls = history.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
+    fireEvent.click(await screen.findByRole('button', { name: '更改付款方式' }));
+    const dialog = await screen.findByTestId('edit-payments-modal');
+    fireEvent.change(within(dialog).getByLabelText('第 1 筆付款方式'), { target: { value: 'credit_card_physical' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '儲存' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('a', { payments: [{ type: 'credit_card_physical' }] }));
+    expect(await screen.findByTestId('payment-change-history')).toHaveTextContent('現金 → 信用卡');
+    await waitFor(() => expect(history.mock.calls.length).toBeGreaterThan(calls));
+    expect(screen.queryByTestId('edit-payments-modal')).toBeNull();
+  });
+
+  it('hides the button when staff opens another store’s order', async () => {
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南門市')]);
+    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-t');
+    fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
+    expect(await screen.findByText(/銷售時間：/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '更改付款方式' })).toBeNull();
+  });
+});

@@ -21,6 +21,7 @@ export function ReportsPage() {
     summary,
     isLoading,
     reload,
+    refreshOrders,
     setQuickDate,
     availableDatesWithOrders,
   } = useDailyReport();
@@ -185,6 +186,7 @@ export function ReportsPage() {
             onSelectDate={setSelectedDate}
             showStoreColumn={allStores}
             storeNames={storeNames}
+            onOrderUpdated={refreshOrders}
           />
         </div>
       )}

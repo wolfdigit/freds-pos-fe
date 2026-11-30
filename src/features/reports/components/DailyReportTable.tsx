@@ -8,6 +8,9 @@ import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { OrderDetailModal } from '@/features/checkout/components/OrderDetailModal';
 import { orderStoreName } from '../orderStore';
+import { EditOrderPaymentsModal } from './EditOrderPaymentsModal';
+import { canEditOrderPayments } from '@/auth/permissions';
+import { useSessionStore } from '@/store/sessionStore';
 
 interface DailyReportTableProps {
   orders: CheckoutOrder[];
@@ -20,6 +23,8 @@ interface DailyReportTableProps {
   showStoreColumn?: boolean;
   /** 現有門市名稱；訂單 branchId 對不到時門市留空。 */
   storeNames?: ReadonlySet<string>;
+  /** 更改付款方式後重新載入報表。 */
+  onOrderUpdated?: () => void | Promise<void>;
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
@@ -33,10 +38,16 @@ export function DailyReportTable({
   onSelectDate,
   showStoreColumn = false,
   storeNames = NO_STORES,
+  onOrderUpdated,
 }: DailyReportTableProps) {
   // 底部加總列的說明欄跨到「品項摘要」為止；多一欄門市時多跨一欄。
   const labelSpan = showStoreColumn ? 5 : 4;
   const [selectedOrder, setSelectedOrder] = useState<CheckoutOrder | null>(null);
+  const [editingPayments, setEditingPayments] = useState(false);
+  const userRole = useSessionStore((state) => state.userRole);
+  const loginStoreName = useSessionStore((state) => state.storeName);
+  const canEditSelected =
+    selectedOrder !== null && canEditOrderPayments(userRole, loginStoreName, selectedOrder.branchId);
 
   const renderStatusBadge = (status: CheckoutOrder['status']) => {
     switch (status) {
@@ -402,6 +413,17 @@ export function DailyReportTable({
         order={selectedOrder}
         storeName={selectedOrder ? orderStoreName(selectedOrder, storeNames) : undefined}
         onClose={() => setSelectedOrder(null)}
+        onEditPayments={canEditSelected ? () => setEditingPayments(true) : undefined}
+      />
+      <EditOrderPaymentsModal
+        open={editingPayments && selectedOrder !== null}
+        order={selectedOrder}
+        onClose={() => setEditingPayments(false)}
+        onSaved={(updated) => {
+          setEditingPayments(false);
+          setSelectedOrder(updated);
+          void onOrderUpdated?.();
+        }}
       />
     </div>
   );

@@ -8,7 +8,10 @@ import type {
   OrderPageParams,
   OrderSearchParams,
   OrderStatus,
+  PaymentChangeLine,
+  PaymentTender,
   RecentOrdersOptions,
+  UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
 import { getProducts, setProducts, getOrders, setOrders, getStoredStores, simulateDelay } from './storageHelper';
@@ -25,6 +28,8 @@ import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
 import { nowIso, formatDate } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
+import { canEditOrderPayments } from '@/auth/permissions';
+import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { MockCustomerService } from './mockCustomerService';
 import { soldInStore } from './storeProductCatalog';
 
@@ -422,5 +427,68 @@ export class MockCheckoutService implements ICheckoutService {
   async getOrderById(orderId: string): Promise<CheckoutOrder | null> {
     await simulateDelay();
     return getOrders().find((o) => o.id === orderId) ?? null;
+  }
+
+  async updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder> {
+    await simulateDelay();
+    const { useSessionStore } = await import('@/store/sessionStore');
+    const session = useSessionStore.getState();
+    const orders = getOrders();
+    const index = orders.findIndex((o) => o.id === orderId);
+    if (index < 0) throw new BusinessError('ORDER_NOT_FOUND', '找不到銷售單據');
+    const order = orders[index];
+    // 跟後端相同：管理員可改任何門市；店員只能改目前登入門市的單。
+    if (!canEditOrderPayments(session.userRole, session.storeName, order.branchId)) {
+      throw new BusinessError('PAYMENT_EDIT_FORBIDDEN', '只能更改目前登入門市的單據付款方式');
+    }
+    const current = order.payments ?? [];
+    if (current.length === 0) throw new BusinessError('INVALID_PAYMENT', '這張單據沒有付款明細，無法更改');
+    if (payload.payments.length !== current.length) {
+      throw new BusinessError('INVALID_PAYMENT', `付款筆數必須與原單相同（${current.length} 筆）`);
+    }
+    if (payload.payments.some((p) => !(p.type in PAYMENT_METHOD_LABELS))) {
+      throw new BusinessError('VALIDATION_ERROR', '付款方式不正確');
+    }
+    if (current.every((p, i) => p.type === payload.payments[i].type)) return order;
+
+    const snapshot = (payments: PaymentTender[]): PaymentChangeLine[] =>
+      payments.map((p, i) => ({ lineNo: i + 1, type: p.type, name: p.name, amount: p.amount }));
+    const nextPayments: PaymentTender[] = current.map((p, i) => {
+      const type = payload.payments[i].type;
+      if (p.type === type) return p;
+      const next: PaymentTender = { ...p, type, name: paymentTenderName(type, p.amount) };
+      if (p.type === 'cash') {
+        // 現金改成其他方式：收現與找零已不適用。
+        delete next.tenderedCash;
+        delete next.changeAmount;
+      }
+      return next;
+    });
+    const now = nowIso();
+    const operator = session.cashierName || '店長 Fred';
+    const reason = payload.reason?.trim() || null;
+    const updated: CheckoutOrder = {
+      ...order,
+      payments: nextPayments,
+      updatedAt: now,
+      updatedBy: operator,
+      paymentChanges: [
+        ...(order.paymentChanges ?? []),
+        {
+          id: `pch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          changedAt: now,
+          changedBy: operator,
+          changedByAccountId: session.cashierId || 'staff-001',
+          storeName: session.storeName.trim() || null,
+          reason,
+          before: snapshot(current),
+          after: snapshot(nextPayments),
+        },
+      ],
+    };
+    const nextOrders = orders.slice();
+    nextOrders[index] = updated;
+    setOrders(nextOrders);
+    return updated;
   }
 }

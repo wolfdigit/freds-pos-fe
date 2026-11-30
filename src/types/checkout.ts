@@ -78,6 +78,34 @@ export interface CheckoutOrder {
   createdBy?: string;
   updatedAt: string;
   updatedBy?: string;
+  /** 事後更改付款方式的紀錄，由舊到新。舊後端沒有這個欄位。 */
+  paymentChanges?: PaymentChange[];
+}
+
+/** 付款變更紀錄裡的一筆付款（依 lineNo 對應原單付款順序）。 */
+export interface PaymentChangeLine {
+  lineNo: number;
+  type: string;
+  name: string;
+  amount: number;
+}
+
+export interface PaymentChange {
+  id: string;
+  changedAt: string;
+  changedBy: string;
+  changedByAccountId: string;
+  /** 修改當下的登入門市；管理員沒選門市時是 null。 */
+  storeName?: string | null;
+  reason?: string | null;
+  before: PaymentChangeLine[];
+  after: PaymentChangeLine[];
+}
+
+/** PATCH /checkout/orders/{orderId}/payments：依原單付款順序，每筆只給新的付款方式。 */
+export interface UpdateOrderPaymentsPayload {
+  payments: { type: PaymentMethodType }[];
+  reason?: string;
 }
 
 export interface CreateOrderItemPayload {

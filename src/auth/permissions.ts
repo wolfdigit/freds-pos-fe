@@ -25,6 +25,22 @@ export function hasPermission(role: string | null | undefined, permission: Permi
   return normalized === 'admin';
 }
 
+/**
+ * 事後更改付款方式：管理員可改任何門市的單；店員只能改在目前登入門市結帳的單（branchId）。
+ * 跟後端 PATCH /checkout/orders/{orderId}/payments 的 403 PAYMENT_EDIT_FORBIDDEN 一致。
+ */
+export function canEditOrderPayments(
+  role: string | null | undefined,
+  loginStoreName: string | null | undefined,
+  orderBranchId: string | null | undefined,
+): boolean {
+  const normalized = normalizeRole(role);
+  if (normalized === 'admin') return true;
+  if (normalized !== 'staff') return false;
+  const login = (loginStoreName ?? '').trim();
+  return login !== '' && (orderBranchId ?? '') === login;
+}
+
 export type AccountGuard = 'self' | 'last-admin';
 
 function sameEmail(left: string, right: string): boolean {

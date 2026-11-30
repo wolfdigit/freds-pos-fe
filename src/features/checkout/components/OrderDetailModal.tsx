@@ -7,7 +7,8 @@ import type { CartItem } from '@/store/cartStore';
 import { useUiStore } from '@/store/uiStore';
 import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
-import { formatDateTime } from '@/utils/date';
+import { formatDateTime, formatReceiptDateTime } from '@/utils/date';
+import type { PaymentChange } from '@/types/checkout';
 
 interface OrderDetailModalProps {
   open: boolean;
@@ -18,6 +19,25 @@ interface OrderDetailModalProps {
   onViewReceipt?: (order: CheckoutOrder) => void;
   /** 要顯示的門市名稱（呼叫端對過現有門市）；空白或不帶就不顯示門市。 */
   storeName?: string;
+  /** 日報表才傳：顯示「更改付款方式」按鈕。沒有權限時呼叫端不要傳。 */
+  onEditPayments?: () => void;
+}
+
+/** 一次變更裡有換方式的那幾筆：「現金 → 信用卡」。多筆付款時前面加金額區分。 */
+function changedLines(change: PaymentChange): { key: number; amount: number; from: string; to: string }[] {
+  return change.after
+    .map((after) => {
+      const before = change.before.find((line) => line.lineNo === after.lineNo);
+      return {
+        key: after.lineNo,
+        amount: after.amount,
+        from: before ? paymentMethodLabel(before.type, before.name) : '—',
+        to: paymentMethodLabel(after.type, after.name),
+        same: before?.type === after.type,
+      };
+    })
+    .filter((line) => !line.same)
+    .map(({ key, amount, from, to }) => ({ key, amount, from, to }));
 }
 
 export function OrderDetailModal({
@@ -28,6 +48,7 @@ export function OrderDetailModal({
   onSelectAnotherOrder,
   onViewReceipt,
   storeName,
+  onEditPayments,
 }: OrderDetailModalProps) {
   const navigateToCustomer = useUiStore((s) => s.navigateToCustomer);
 
@@ -316,6 +337,35 @@ export function OrderDetailModal({
           </div>
         </div>
 
+        {/* 付款方式變更紀錄 */}
+        {(order.paymentChanges?.length ?? 0) > 0 && (
+          <div
+            className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5 space-y-2 text-xs"
+            data-testid="payment-change-history"
+          >
+            <p className="text-zinc-400 font-bold border-b border-zinc-800/80 pb-1">付款方式變更紀錄</p>
+            <ul className="space-y-2">
+              {order.paymentChanges!.map((change) => (
+                <li key={change.id} className="space-y-0.5">
+                  <div className="font-mono text-zinc-400">
+                    {formatReceiptDateTime(change.changedAt)} · {change.changedBy}
+                  </div>
+                  {changedLines(change).map((line) => (
+                    <div key={line.key} className="text-zinc-200">
+                      {change.after.length > 1 && (
+                        <span className="font-mono text-zinc-400 mr-2">{formatCurrency(line.amount)}</span>
+                      )}
+                      {line.from} <span className="text-zinc-500">→</span>{' '}
+                      <span className="font-bold text-cyan-300">{line.to}</span>
+                    </div>
+                  ))}
+                  {change.reason && <div className="text-amber-300">原因：{change.reason}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* 底部操作按鈕 */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
           <div className="flex items-center gap-2">
@@ -327,6 +377,16 @@ export function OrderDetailModal({
                 className="text-xs font-semibold border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900"
               >
                 重新挑選其他原單
+              </Button>
+            )}
+            {onEditPayments && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={onEditPayments}
+                className="text-xs font-semibold"
+              >
+                更改付款方式
               </Button>
             )}
             {onViewReceipt && (
