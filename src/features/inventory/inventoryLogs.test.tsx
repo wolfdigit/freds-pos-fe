@@ -120,6 +120,30 @@ const WAREHOUSE_LOG = {
   ],
 };
 
+const IMPORT_LOG = {
+  id: 'imp-abc123',
+  category: 'import' as const,
+  sourceType: 'import' as const,
+  createdAt: '2026-11-30T04:00:00Z',
+  operatorName: '店員乙',
+  totalQtyChange: 2,
+  note: '匯入商品清單：商品資料-台南.xlsx',
+  orderNumber: null,
+  branchName: null,
+  supplier: null,
+  items: [
+    {
+      productId: 'prod-imp',
+      sku: 'MGT00800-L',
+      barcode: '810152149300',
+      name: 'Porsche 911 GT3 RS',
+      brand: 'MINI GT BL',
+      summaryText: '台南現貨 0 → 2 (+2)',
+      changes: [{ location: 'loc-tainan', locationName: '台南現貨', oldQty: 0, newQty: 2, diff: 2 }],
+    },
+  ],
+};
+
 describe('inventory logs subtab and filters', () => {
   const logQueries: URLSearchParams[] = [];
 
@@ -144,7 +168,14 @@ describe('inventory logs subtab and filters', () => {
           const storeName = url.searchParams.get('storeName');
           const category = url.searchParams.get('category');
           const productId = url.searchParams.get('productId');
-          let items = storeName === '奇可門市' ? [STORE_LOG] : [STORE_LOG, WAREHOUSE_LOG];
+          const keyword = url.searchParams.get('keyword');
+          let items =
+            storeName === '奇可門市'
+              ? [STORE_LOG]
+              : storeName === '台南快閃店'
+                ? [IMPORT_LOG]
+                : [STORE_LOG, WAREHOUSE_LOG, IMPORT_LOG];
+          if (keyword) items = items.filter((r) => r.id.includes(keyword));
           if (category) items = items.filter((r) => r.category === category);
           if (productId) items = items.filter((r) => r.items.some((it) => it.productId === productId));
           return json({ items, page: 1, pageSize: 20, total: items.length });
@@ -202,6 +233,27 @@ describe('inventory logs subtab and filters', () => {
     // 點擊「理貨核對單」打開倉庫理貨清單彈窗
     await user.click(screen.getByRole('button', { name: '理貨核對單' }));
     expect(await screen.findByText('倉庫理貨清單')).toBeInTheDocument();
+  });
+
+  it('shows import documents with the 匯入 badge and opens them from navigateToInventoryLog', async () => {
+    const user = userEvent.setup();
+    const { useUiStore } = await import('@/store/uiStore');
+    const { InventoryPage } = await import('./InventoryPage');
+    useUiStore.getState().navigateToInventoryLog({ keyword: 'imp-abc123', category: 'import', storeName: '台南快閃店' });
+    render(<InventoryPage />);
+
+    await waitFor(() => {
+      const last = logQueries[logQueries.length - 1];
+      expect(last?.get('category')).toBe('import');
+      expect(last?.get('keyword')).toBe('imp-abc123');
+      expect(last?.get('storeName')).toBe('台南快閃店');
+    });
+    expect(await screen.findByText('匯入商品清單：商品資料-台南.xlsx', { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByText('匯入').length).toBeGreaterThanOrEqual(2);
+    expect(useUiStore.getState().inventoryLogSearch).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '全部類型' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).not.toBe('import'));
   });
 
   it('jumps from ProductDetailModal to product-filtered inventory logs', async () => {

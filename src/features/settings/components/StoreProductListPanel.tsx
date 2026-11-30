@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@/auth/businessError';
+import { StoreProductImportModal } from './StoreProductImportModal';
 import { systemService } from '@/services';
 import type { ISystemService } from '@/services/interfaces/ISystemService';
 import { Button } from '@/components/common/Button';
@@ -70,6 +71,7 @@ export function StoreProductListPanel({
   const [copySource, setCopySource] = useState('');
   const [copyReplace, setCopyReplace] = useState(false);
   const [confirm, setConfirm] = useState<'copy' | 'scope' | 'switchStore' | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
 
@@ -322,6 +324,24 @@ export function StoreProductListPanel({
         {dirty && <span className="pb-2 text-xs text-amber-300">有未存檔的勾選，請先存檔或放棄後再複製</span>}
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-zinc-200">從 Excel 匯入（開新門市）</p>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            用 POS 商品建檔 Excel 一次建立商品、加入這間門市的清單，並把庫存量加到門市可售庫存點。匯入前會先預覽。
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!storeName || busy || dirty}
+          title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
+          onClick={() => setImportOpen(true)}
+        >
+          從 Excel 匯入
+        </Button>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <input
           type="search"
@@ -530,6 +550,23 @@ export function StoreProductListPanel({
           「{storeName}」有 {staged.size} 項勾選尚未存檔。切換到「{pendingStore}」會放棄這些變更。
         </p>
       </Modal>
+      <StoreProductImportModal
+        open={importOpen}
+        storeName={storeName}
+        service={service}
+        onClose={() => setImportOpen(false)}
+        onImported={(result) => {
+          setScope(result.productScopeAfter);
+          setStores((rows) =>
+            rows.map((row) => (row.name === result.storeName ? { ...row, productScope: result.productScopeAfter } : row))
+          );
+          showToast(
+            `已匯入「${result.storeName}」：新建 ${result.summary.created} 項、加入清單 ${result.summary.listAdded} 項`,
+            'success'
+          );
+          void load();
+        }}
+      />
     </div>
   );
 }

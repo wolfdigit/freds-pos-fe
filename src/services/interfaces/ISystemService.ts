@@ -13,6 +13,7 @@ import type {
   StoreProductChangeResult,
   CopyStoreProductsRequest,
 } from '@/types/system';
+import type { StoreProductImportRequest, StoreProductImportResult } from '@/types/storeProductImport';
 
 export interface ISystemService {
   /**
@@ -45,6 +46,11 @@ export interface ISystemService {
   saveStoreProducts(storeName: string, request: StoreProductBatchRequest): Promise<StoreProductChangeResult>;
   /** 從另一間門市複製清單。replace: true 會移除來源沒有的商品。 */
   copyStoreProducts(storeName: string, request: CopyStoreProductsRequest): Promise<StoreProductChangeResult>;
+  /**
+   * 匯入門市商品清單（開新門市）。dryRun: true 只回預覽；false 時所有列都沒錯才整批寫入，
+   * 有錯回 committed: false。一般店員也可以用。
+   */
+  importStoreProducts(storeName: string, request: StoreProductImportRequest): Promise<StoreProductImportResult>;
 
   /** 使用者管理 (對應 /system/oauth/accounts，僅管理員) */
   listAccounts(): Promise<OAuthAccountDto[]>;

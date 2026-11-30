@@ -22,6 +22,8 @@ export interface LegacySeedProduct {
   imageUrl?: string;
   listPrice?: number;
   note?: string;
+  status?: string;
+  deleted?: boolean;
   stocks?: Array<{ location: string; locationName?: string; quantity?: number }>;
   inventories?: Array<{ location: string; locationName?: string; quantity?: number }>;
   totalStock?: number;
@@ -118,6 +120,9 @@ export function normalizeSeedProduct(raw: LegacySeedProduct, locations = default
     loginStoreQuantity: null,
     loginStoreReturnedQuantity: null,
     note: raw.note,
+    // 刪除狀態要保留，否則已刪除的 mock 商品讀回來會變成未刪除。
+    ...(raw.status !== undefined ? { status: raw.status } : {}),
+    ...(raw.deleted !== undefined ? { deleted: raw.deleted } : {}),
     createdAt: raw.createdAt,
     createdBy: raw.createdBy,
     updatedAt: raw.updatedAt,

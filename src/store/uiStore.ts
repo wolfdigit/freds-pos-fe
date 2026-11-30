@@ -12,10 +12,18 @@ export interface InventoryLogProductTarget {
   name: string;
 }
 
+/** 從別的畫面跳到庫存異動紀錄並帶入篩選（例如匯入完成後看那張匯入單）。 */
+export interface InventoryLogSearchTarget {
+  keyword: string;
+  category?: 'import';
+  storeName?: string;
+}
+
 interface UiStore {
   activeTab: ActiveTab | null;
   inventorySubTab: InventorySubTab;
   inventoryLogProduct: InventoryLogProductTarget | null;
+  inventoryLogSearch: InventoryLogSearchTarget | null;
   isSidebarCollapsed: boolean;
   isManualPriceModalOpen: boolean;
   isPaymentModalOpen: boolean;
@@ -30,6 +38,8 @@ interface UiStore {
   setInventorySubTab: (subTab: InventorySubTab) => void;
   navigateToProductLogs: (product: InventoryLogProductTarget) => void;
   clearInventoryLogProduct: () => void;
+  navigateToInventoryLog: (target: InventoryLogSearchTarget) => void;
+  clearInventoryLogSearch: () => void;
   navigateToCustomer: (customerId: string) => void;
   setSelectedCustomerId: (id: string | null) => void;
   syncStateFromHash: (
@@ -64,6 +74,7 @@ export const useUiStore = create<UiStore>((set) => ({
   activeTab: null,
   inventorySubTab: 'products',
   inventoryLogProduct: null,
+  inventoryLogSearch: null,
   isSidebarCollapsed: false,
   isManualPriceModalOpen: false,
   isPaymentModalOpen: false,
@@ -109,6 +120,21 @@ export const useUiStore = create<UiStore>((set) => ({
       };
     }),
   clearInventoryLogProduct: () => set({ inventoryLogProduct: null }),
+  navigateToInventoryLog: (target) =>
+    set((state) => {
+      if (state.activeTab !== 'inventory' && !confirmDiscardUnsavedChanges()) {
+        return state;
+      }
+      syncHashWithState('inventory', null, 'logs');
+      return {
+        activeTab: 'inventory',
+        inventorySubTab: 'logs',
+        inventoryLogProduct: null,
+        inventoryLogSearch: { ...target },
+        isSidebarCollapsed: true,
+      };
+    }),
+  clearInventoryLogSearch: () => set({ inventoryLogSearch: null }),
   navigateToCustomer: (customerId) =>
     set((state) => {
       if (state.activeTab !== 'customers' && !confirmDiscardUnsavedChanges()) {
