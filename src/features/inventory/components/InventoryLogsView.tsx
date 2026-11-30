@@ -8,6 +8,7 @@ import {
   locationsForLogStoreFilter,
   logStoreButtons,
   logStoreKey,
+  logExportParams,
   useInventoryLogs,
   type DatePreset,
 } from '../hooks/useInventoryLogs';
@@ -15,6 +16,7 @@ import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
 import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
@@ -113,6 +115,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     updateEndDate,
     targetProduct,
     clearTargetProduct,
+    queryParams,
     resetFilters,
     logs,
     total,
@@ -214,15 +217,24 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
             if (btn) setStoreFilter(btn.filter);
           }}
         />
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => void reload()}
-          loading={isLoading}
-          className="px-3 py-2 text-sm"
-        >
-          {isLoading ? '重新整理中...' : '重新整理'}
-        </Button>
+        <div className="flex items-center gap-2">
+          <ExportCsvButton
+            path="/inventory/logs/export"
+            params={logExportParams(queryParams)}
+            fallbackFilename="inventory-logs.csv"
+            testId="export-inventory-logs"
+            className="px-3 py-2 text-sm"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void reload()}
+            loading={isLoading}
+            className="px-3 py-2 text-sm"
+          >
+            {isLoading ? '重新整理中...' : '重新整理'}
+          </Button>
+        </div>
       </div>
 
       {/* 門市範圍說明列 */}

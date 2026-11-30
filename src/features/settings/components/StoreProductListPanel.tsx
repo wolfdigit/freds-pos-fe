@@ -4,6 +4,7 @@ import { StoreProductImportModal } from './StoreProductImportModal';
 import { systemService } from '@/services';
 import type { ISystemService } from '@/services/interfaces/ISystemService';
 import { Button } from '@/components/common/Button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Modal } from '@/components/common/Modal';
 import { Spinner } from '@/components/feedback/Spinner';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -331,15 +332,27 @@ export function StoreProductListPanel({
             用 POS 商品建檔 Excel 一次建立商品、加入這間門市的清單，並把庫存量加到門市可售庫存點。匯入前會先預覽。
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!storeName || busy || dirty}
-          title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
-          onClick={() => setImportOpen(true)}
-        >
-          從 Excel 匯入
-        </Button>
+        <div className="flex items-center gap-2">
+          <ExportCsvButton
+            path={`/system/stores/${encodeURIComponent(storeName)}/products/export`}
+            params={{
+              keyword: searchKeyword.trim() || undefined,
+              inList: inListParam(filter),
+            }}
+            fallbackFilename="store-products.csv"
+            testId="export-store-products"
+            disabled={!storeName || busy}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!storeName || busy || dirty}
+            title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
+            onClick={() => setImportOpen(true)}
+          >
+            從 Excel 匯入
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

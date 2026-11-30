@@ -9,6 +9,7 @@ export function CustomersPage() {
   const {
     keyword,
     setKeyword,
+    appliedKeyword,
     page,
     setPage,
     total,
@@ -44,6 +45,7 @@ export function CustomersPage() {
     <div className="flex h-full overflow-hidden">
       <CustomerListPanel
         keyword={keyword}
+        appliedKeyword={appliedKeyword}
         onKeywordChange={setKeyword}
         customers={customers}
         isLoading={isLoading}

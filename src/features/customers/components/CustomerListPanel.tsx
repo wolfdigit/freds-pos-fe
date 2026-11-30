@@ -1,4 +1,5 @@
 import { Input } from '@/components/common/Input';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -7,6 +8,8 @@ import { cn } from '@/utils/cn';
 
 interface CustomerListPanelProps {
   keyword: string;
+  /** 清單已套用的搜尋字。沒給時用輸入框的值。 */
+  appliedKeyword?: string;
   onKeywordChange: (value: string) => void;
   customers: Customer[];
   isLoading?: boolean;
@@ -21,6 +24,7 @@ interface CustomerListPanelProps {
 
 export function CustomerListPanel({
   keyword,
+  appliedKeyword,
   onKeywordChange,
   customers,
   isLoading = false,
@@ -42,9 +46,18 @@ export function CustomerListPanel({
             {total}
           </span>
         </h3>
-        <Button size="md" variant="primary" onClick={onAddClick} className="px-3.5 py-1.5 text-sm font-bold shadow-sm">
-          新增會員
-        </Button>
+        <div className="flex items-center gap-2">
+          <ExportCsvButton
+            path="/customers/export"
+            params={{ keyword: (appliedKeyword ?? keyword).trim() || undefined }}
+            fallbackFilename="customers.csv"
+            testId="export-customers"
+            className="px-3 py-1.5 text-sm"
+          />
+          <Button size="md" variant="primary" onClick={onAddClick} className="px-3.5 py-1.5 text-sm font-bold shadow-sm">
+            新增會員
+          </Button>
+        </div>
       </div>
 
       <div className="relative">

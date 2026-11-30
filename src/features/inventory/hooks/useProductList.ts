@@ -122,9 +122,20 @@ export function useProductList(options: ProductListOptions = {}) {
     return [...extra, ...paged.items];
   }, [pinned, keepVisible, paged.items]);
 
+  const appliedFilters = useMemo(() => {
+    const filters: ProductSearchParams = {
+      ...(JSON.parse(stockKey) as ProductSearchParams),
+      ...(JSON.parse(scopeKey) as ProductStoreScope),
+    };
+    if (searchKeyword) filters.keyword = searchKeyword;
+    return filters;
+  }, [searchKeyword, stockKey, scopeKey]);
+
   return {
     keyword,
     setKeyword,
+    /** 目前清單實際送出的篩選（不含分頁）。匯出跟這一份相同。 */
+    appliedFilters,
     products,
     total: paged.total,
     hasMore: paged.hasMore,

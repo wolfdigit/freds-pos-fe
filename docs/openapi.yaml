@@ -14,6 +14,7 @@ info:
     - **ACID Atomicity**: Checkout/return operations execute inside a single database transaction (locking store stock, updating customer spending, and creating orders).
     - **Idempotency**: `POST /checkout/orders` supports `X-Idempotency-Key` to prevent double-charging or double stock deduction.
     - **Authentication**: Cashier and branch identity are resolved from JWT Bearer tokens, bound at cashier login.
+    - **CSV export**: `GET <list-path>/export` returns every matching row as `text/csv; charset=utf-8` with a UTF-8 BOM. Query filters match that list endpoint; `page` and `pageSize` are ignored. `Content-Disposition: attachment; filename*=UTF-8''<name>_<YYYYMMDD-HHmm>.csv`. Same Bearer auth as the list. The client downloads the body as a Blob (the token is a header, not a cookie).
 
     **Conventions**
     - Amounts are TWD integers (no cents).
@@ -130,6 +131,74 @@ paths:
               example:
                 code: PRODUCT_SKU_DUPLICATE
                 message: 貨號已存在
+
+  /products/export:
+    get:
+      tags: [products]
+      operationId: exportProductsCsv
+      summary: Export the product stock list as CSV
+      description: |
+        Same filters as `GET /products`: `keyword`, `scale`, `brand`, `inInventoryOnly`, `allProducts`, `storeName`,
+        `loginStoreQuantityMin`, `loginStoreQuantityMax`, `locationId`, `locationQuantityMin`, `locationQuantityMax`,
+        `totalInventoryMin`, `totalInventoryMax`. `page` and `pageSize` are ignored.
+        `text/csv; charset=utf-8` with a UTF-8 BOM.
+        `Content-Disposition: attachment; filename*=UTF-8''products_<YYYYMMDD-HHmm>.csv`.
+        Same auth as `GET /products`.
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: allProducts
+          in: query
+          schema:
+            type: boolean
+        - name: storeName
+          in: query
+          schema:
+            type: string
+        - name: inInventoryOnly
+          in: query
+          schema:
+            type: boolean
+        - name: loginStoreQuantityMin
+          in: query
+          schema:
+            type: integer
+        - name: loginStoreQuantityMax
+          in: query
+          schema:
+            type: integer
+        - name: locationId
+          in: query
+          schema:
+            type: string
+        - name: locationQuantityMin
+          in: query
+          schema:
+            type: integer
+        - name: locationQuantityMax
+          in: query
+          schema:
+            type: integer
+        - name: totalInventoryMin
+          in: query
+          schema:
+            type: integer
+        - name: totalInventoryMax
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /products/{productId}:
     get:
@@ -344,6 +413,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InventoryLogPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /inventory/logs/export:
+    get:
+      tags: [products]
+      operationId: exportInventoryLogsCsv
+      summary: Export inventory logs as CSV
+      description: |
+        Same filters as `GET /inventory/logs`. The screen sends `startBusinessDate` / `endBusinessDate`
+        (inclusive Taipei days), `category`, and `includeCheckout=false` only when category is omitted or `all`
+        and 含銷售 / 退貨 is unchecked. `startDate` / `endDate` remain accepted. `page` and `pageSize` are ignored.
+        `page` and `pageSize` are ignored.
+        `Content-Disposition: attachment; filename*=UTF-8''inventory-logs_<YYYYMMDD-HHmm>.csv`.
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [all, receipt, adjustment, checkout, import]
+        - name: includeCheckout
+          in: query
+          schema:
+            type: boolean
+            default: true
+        - name: storeName
+          in: query
+          schema:
+            type: string
+        - name: locationId
+          in: query
+          schema:
+            type: string
+        - name: productId
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: startBusinessDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endBusinessDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -623,6 +761,134 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /checkout/orders/export:
+    get:
+      tags: [checkout]
+      operationId: exportOrdersCsv
+      summary: Export checkout orders as CSV
+      description: |
+        Same filters as `GET /checkout/orders`, including `businessDate` (the daily report's date).
+        `page` and `pageSize` are ignored.
+        `detail=true` exports one row per order line (訂單明細). Without it, one row per order (銷售訂單).
+        `Content-Disposition: attachment; filename*=UTF-8''orders_<YYYYMMDD-HHmm>.csv`
+        (detail files use `order-details_<YYYYMMDD-HHmm>.csv`).
+      parameters:
+        - name: customerId
+          in: query
+          schema:
+            type: string
+        - name: orderNumber
+          in: query
+          schema:
+            type: string
+        - name: productId
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: productKeyword
+          in: query
+          schema:
+            type: string
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: businessDate
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Taipei business day (YYYY-MM-DD), same as the reports page list query.
+        - name: minAmount
+          in: query
+          schema:
+            type: integer
+        - name: maxAmount
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, completed, partially_refunded, refunded]
+        - name: storeName
+          in: query
+          schema:
+            type: string
+        - name: detail
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: true = one row per order line
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /checkout/reports/daily/export:
+    get:
+      tags: [checkout]
+      operationId: exportDailyReportCsv
+      summary: Export the daily report summary as CSV
+      description: |
+        Same date and store filters the reports page sends to `GET /checkout/orders` (`businessDate`, `storeName`),
+        plus `paymentMethod` (`all` or a tender type). `startDate` / `endDate` are still accepted.
+        `page` and `pageSize` are ignored.
+        `Content-Disposition: attachment; filename*=UTF-8''每日報表_<YYYYMMDD-HHmm>.csv`.
+      parameters:
+        - name: businessDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: storeName
+          in: query
+          schema:
+            type: string
+        - name: paymentMethod
+          in: query
+          schema:
+            type: string
+            enum: [all, cash, bank_transfer_ctbc, bank_transfer_ubot, credit_card_physical, credit_card_online, line_pay, cod]
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /checkout/orders/{orderId}:
     get:
       tags: [checkout]
@@ -763,6 +1029,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Customer'
+
+  /customers/export:
+    get:
+      tags: [customers]
+      operationId: exportCustomersCsv
+      summary: Export customers as CSV
+      description: |
+        Same filters as `GET /customers` (`keyword`, `vipTier`). `page` and `pageSize` are ignored.
+        `Content-Disposition: attachment; filename*=UTF-8''customers_<YYYYMMDD-HHmm>.csv`.
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: vipTier
+          in: query
+          schema:
+            type: string
+            enum: [ALL, normal, watch, blocked]
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
 
   /customers/{customerId}:
     get:
@@ -1020,6 +1313,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StoreProductPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /system/stores/{storeName}/products/export:
+    get:
+      tags: [system]
+      operationId: exportStoreProductsCsv
+      summary: Export one store's product list as CSV
+      description: |
+        Same filters as `GET /system/stores/{storeName}/products` (`keyword`, `inList`). `page` and `pageSize` are ignored.
+        `Content-Disposition: attachment; filename*=UTF-8''store-products_<YYYYMMDD-HHmm>.csv`.
+        Same auth as the list (any business user).
+      parameters:
+        - name: storeName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: inList
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
         '404':
           $ref: '#/components/responses/NotFound'
 

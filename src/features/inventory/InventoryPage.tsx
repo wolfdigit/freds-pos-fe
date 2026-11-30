@@ -16,6 +16,7 @@ import type { InventoryItemAdjustment, InventoryLocationChange } from '@/types/i
 import { useLocations } from './hooks/useLocations';
 import { resolveLocationDisplayName } from '@/utils/locationName';
 import { Button } from '@/components/common/Button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
@@ -112,6 +113,7 @@ export function InventoryPage() {
   const {
     keyword,
     setKeyword,
+    appliedFilters,
     products,
     total,
     hasMore,
@@ -363,6 +365,14 @@ export function InventoryPage() {
 
         {/* 右側功能按鈕：快速條碼進貨、建立新商品 & 儲存庫存變更 */}
         <div className="flex items-center gap-3">
+          <ExportCsvButton
+            path="/products/export"
+            params={appliedFilters}
+            fallbackFilename="products.csv"
+            testId="export-products"
+            size="md"
+            className="px-4 py-2.5 text-base"
+          />
           {modifiedCount > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 animate-fade-in">
               <span className="text-sm font-medium text-amber-300">
