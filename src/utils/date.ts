@@ -25,6 +25,33 @@ export function formatReceiptDateTime(value: string | null | undefined): string 
   return formatNaiveWallClock(raw);
 }
 
+/** 台北固定 UTC+8（無日光節約）。 */
+const TAIPEI_OFFSET_MINUTES = 8 * 60;
+
+/**
+ * 收據時間：跟 formatReceiptDateTime 一樣依瀏覽器時區顯示；只有當瀏覽器在「這張收據那個時刻」的
+ * 時區差不是 +08:00 時，才在後面加上 (GMT±H[:MM])。沒有時區的字串不加。
+ */
+export function formatReceiptDateTimeWithZone(value: string | null | undefined): string {
+  const label = formatReceiptDateTime(value);
+  const raw = value?.trim() ?? '';
+  if (!raw || !hasExplicitTimeZone(raw)) return label;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return label;
+  const offset = -parsed.getTimezoneOffset();
+  if (offset === TAIPEI_OFFSET_MINUTES) return label;
+  return `${label} (${gmtOffsetLabel(offset)})`;
+}
+
+/** 分鐘時差轉成 GMT-8、GMT+5:30、GMT+0。 */
+export function gmtOffsetLabel(offsetMinutes: number): string {
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+  return `GMT${sign}${hours}${minutes ? `:${pad(minutes)}` : ''}`;
+}
+
 function hasExplicitTimeZone(value: string): boolean {
   return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
 }
