@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import { useProductSearch } from './hooks/useProductSearch';
 import { useSearchEnter } from './hooks/useSearchEnter';
 import { useCheckoutWorkflow } from './hooks/useCheckoutWorkflow';
@@ -17,6 +17,7 @@ import { ReturnOrderModal } from './components/ReturnOrderModal';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
+import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import { useCartStore } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
@@ -29,8 +30,21 @@ import type { CheckoutOrder } from '@/types/checkout';
 
 export function CheckoutPage() {
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { keyword, setKeyword, brand, setBrand, results, total, hasMore, isLoading, isLoadingMore, loadMore, resultsMatch } =
-    useProductSearch();
+  const {
+    keyword,
+    setKeyword,
+    brand,
+    setBrand,
+    results,
+    total,
+    hasMore,
+    isLoading,
+    isLoadingMore,
+    loadMoreFailed,
+    loadMore,
+    resultsMatch,
+  } = useProductSearch();
+  const handleLoadMore = useCallback(() => void loadMore(), [loadMore]);
   const resolveSearchEnter = useSearchEnter({ keyword, brand, results, hasMore, resultsMatch });
   const cart = useCartStore();
   const ui = useUiStore();
@@ -287,6 +301,16 @@ export function CheckoutPage() {
               ui.openProductCreateModal(keyword.trim());
               ui.setActiveTab('inventory');
             }}
+            endSlot={
+              supportsAutoLoad() && (
+                // 捲到搜尋結果底部自動載入下一頁；只看捲動位置，焦點留在條碼輸入框。
+                <AutoLoadSentinel
+                  enabled={hasMore && !isLoadingMore && !loadMoreFailed}
+                  onReach={handleLoadMore}
+                  watchKey={results.length}
+                />
+              )
+            }
           />
           {!isLoading && (
             <LoadMoreFooter
@@ -294,7 +318,9 @@ export function CheckoutPage() {
               total={total}
               hasMore={hasMore}
               isLoadingMore={isLoadingMore}
-              onLoadMore={() => void loadMore()}
+              onLoadMore={handleLoadMore}
+              sentinel={false}
+              loadMoreFailed={loadMoreFailed}
             />
           )}
         </div>

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
 import { formatLoginStoreQuantity, type Product, type StockLocation } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
@@ -18,6 +19,11 @@ interface ProductTableProps {
   focusStoreName?: string | null;
   /** 「可售／退貨／未販售」欄位指的門市；登入門市時是「本門市」。 */
   storeLabel?: string;
+  /**
+   * 捲到表格底部附近時呼叫（自動載入下一頁，觀察範圍是表格自己的捲動區）。不傳就不偵測。
+   * 呼叫端自己判斷還有沒有下一頁、是否正在載入。
+   */
+  onReachEnd?: () => void;
 }
 
 function getOrigStock(product: Product, location: StockLocation): number {
@@ -33,6 +39,7 @@ export function ProductTable({
   onSelectProduct,
   focusStoreName = null,
   storeLabel = '本門市',
+  onReachEnd,
 }: ProductTableProps) {
   const { locations: apiLocations } = useLocations();
 
@@ -77,12 +84,14 @@ export function ProductTable({
 
   return (
     <div
+      data-autoload-root
       data-testid="product-table-scroll"
-      className="min-h-[280px] max-h-[calc(100vh-310px)] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
+      className="max-h-full min-h-[280px] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
     >
       <table className="w-full text-left text-base border-collapse">
         <thead className="sticky top-0 z-20 bg-zinc-900 text-sm font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 shadow-md">
           <tr>
+            <th className="w-12 bg-zinc-900 py-3.5 pl-4 pr-1 text-right" scope="col">#</th>
             <th className="px-4 py-3.5 min-w-[160px] bg-zinc-900">商品貨號 (SKU) / 條碼</th>
             <th className="px-4 py-3.5 min-w-[280px] bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
             <th className="px-4 py-3.5 text-right bg-zinc-900">門市定價 (MSRP)</th>
@@ -98,7 +107,7 @@ export function ProductTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
-          {products.map((p) => {
+          {products.map((p, index) => {
             const pDraft = draftStocks[p.id] || {};
 
             // 動態計算預估總計
@@ -114,6 +123,11 @@ export function ProductTable({
                 className="hover:bg-zinc-900/70 transition-colors cursor-pointer group"
                 title="點擊查看商品詳細資訊與編輯"
               >
+                {/* 行號：目前已載入清單中的位置（從 1 開始） */}
+                <td className="w-12 py-3.5 pl-4 pr-1 text-right font-mono text-sm tabular-nums text-zinc-500" data-testid="product-row-number">
+                  {index + 1}
+                </td>
+
                 {/* 第一重點欄位：商品貨號 (SKU) 與 國際條碼 */}
                 <td className="px-4 py-3.5">
                   <p className="font-mono text-lg font-bold text-cyan-400 tracking-wide group-hover:text-cyan-300 transition-colors">
@@ -218,6 +232,7 @@ export function ProductTable({
           })}
         </tbody>
       </table>
+      {onReachEnd && <AutoLoadSentinel enabled onReach={onReachEnd} watchKey={products.length} />}
     </div>
   );
 }

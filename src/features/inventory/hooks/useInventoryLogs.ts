@@ -151,6 +151,8 @@ export function useInventoryLogs(enabled: boolean) {
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  // 上一次載入下一頁失敗：停止捲到底自動載入，等使用者按「重試」。
+  const [loadMoreFailed, setLoadMoreFailed] = useState<boolean>(false);
   const requestSeq = useRef(0);
 
   useEffect(() => {
@@ -203,6 +205,8 @@ export function useInventoryLogs(enabled: boolean) {
     if (!enabled) return;
     const seq = ++requestSeq.current;
     setIsLoading(true);
+    setIsLoadingMore(false);
+    setLoadMoreFailed(false);
     try {
       const res = await productService.searchInventoryLogs({
         ...queryParams,
@@ -232,6 +236,7 @@ export function useInventoryLogs(enabled: boolean) {
     const nextPage = page + 1;
     const seq = requestSeq.current;
     setIsLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const res = await productService.searchInventoryLogs({
         ...queryParams,
@@ -248,6 +253,7 @@ export function useInventoryLogs(enabled: boolean) {
       setPage(nextPage);
     } catch (err) {
       if (seq !== requestSeq.current) return;
+      setLoadMoreFailed(true);
       showToast(errorMessage(err, '載入更多異動紀錄失敗'), 'error');
     } finally {
       if (seq === requestSeq.current) setIsLoadingMore(false);
@@ -290,6 +296,7 @@ export function useInventoryLogs(enabled: boolean) {
     hasMore: logs.length < total,
     isLoading,
     isLoadingMore,
+    loadMoreFailed,
     loadMore,
     reload: fetchFirstPage,
   };

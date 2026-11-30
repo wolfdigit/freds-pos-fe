@@ -119,6 +119,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     hasMore,
     isLoading,
     isLoadingMore,
+    loadMoreFailed,
     loadMore,
     reload,
   } = useInventoryLogs(enabled);
@@ -524,6 +525,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
           hasMore={hasMore}
           isLoadingMore={isLoadingMore}
           onLoadMore={() => void loadMore()}
+          loadMoreFailed={loadMoreFailed}
           unit="筆"
         />
       )}

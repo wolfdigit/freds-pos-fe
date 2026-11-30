@@ -31,6 +31,8 @@ export function usePagedProducts(filters: ProductSearchParams, options: PagedPro
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // 最近一次 loadMore 失敗（自動載入用來停下來、顯示重試）；重抓或下一次 loadMore 會清掉。
+  const [loadMoreError, setLoadMoreError] = useState<unknown>(null);
   // 目前 items 是哪一組條件查出來的（JSON）。條件剛改、新結果還沒回來時跟 filterKey 不同。
   const [resultKey, setResultKey] = useState<string | null>(null);
   const latest = useRef(0);
@@ -46,6 +48,7 @@ export function usePagedProducts(filters: ProductSearchParams, options: PagedPro
       const requestId = latest.current;
       busyMore.current = false;
       setIsLoadingMore(false);
+      setLoadMoreError(null);
       setIsLoading(true);
       setError(null);
       try {
@@ -99,6 +102,7 @@ export function usePagedProducts(filters: ProductSearchParams, options: PagedPro
     const requestId = latest.current;
     const nextPage = loadedPagesRef.current + 1;
     setIsLoadingMore(true);
+    setLoadMoreError(null);
     try {
       const page = await productService.searchProductPage({ ...params(), page: nextPage, pageSize });
       if (requestId !== latest.current) return;
@@ -107,7 +111,10 @@ export function usePagedProducts(filters: ProductSearchParams, options: PagedPro
       loadedPagesRef.current = nextPage;
       setLoadedPages(nextPage);
     } catch (err) {
-      if (requestId === latest.current) console.error('Failed to load more products:', err);
+      if (requestId === latest.current) {
+        console.error('Failed to load more products:', err);
+        setLoadMoreError(err);
+      }
     } finally {
       if (requestId === latest.current) {
         busyMore.current = false;
@@ -125,5 +132,5 @@ export function usePagedProducts(filters: ProductSearchParams, options: PagedPro
     [isLoading, resultKey]
   );
 
-  return { items, total, hasMore, loadedPages, isLoading, isLoadingMore, error, loadMore, reload, resultFilters };
+  return { items, total, hasMore, loadedPages, isLoading, isLoadingMore, error, loadMoreError, loadMore, reload, resultFilters };
 }

@@ -19,6 +19,7 @@ import { resolveLocationDisplayName } from '@/utils/locationName';
 import { SEARCH_DEBOUNCE_MS } from '@/hooks/useDebouncedValue';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
+import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import { exactProductMatcher, findExactProduct } from '@/utils/productLookup';
 
 interface RestockModalProps {
@@ -82,10 +83,12 @@ export function RestockModal({
 
   const [barcodeInput, setBarcodeInput] = useState('');
   const [matchedProducts, setMatchedProducts] = useState<Product[]>([]);
-  // 搜尋結果分頁：伺服器端搜尋，一次一頁，「載入更多」接下一頁。
+  // 搜尋結果分頁：伺服器端搜尋，一次一頁，捲到清單底部自動接下一頁。
   const [matchedTotal, setMatchedTotal] = useState(0);
   const [matchedPage, setMatchedPage] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // 上一次載入下一頁失敗：停止捲到底自動載入，等使用者按「重試」。
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   // matchedProducts 是用哪個關鍵字查出來的；跟目前輸入不同時代表結果是舊的，Enter 不能用。
   const [matchedQuery, setMatchedQuery] = useState<string | null>(null);
   const barcodeInputRef = useRef('');
@@ -232,6 +235,7 @@ export function RestockModal({
     setMatchedPage(0);
     setMatchedQuery(null);
     setIsLoadingMore(false);
+    setLoadMoreFailed(false);
   }
 
   /** 搜尋結果出來時，若有條碼 / 貨號完全相符的商品，預先選它（掃條碼時不必再點）。 */
@@ -277,6 +281,8 @@ export function RestockModal({
         setMatchedTotal(page.total);
         setMatchedPage(1);
         setMatchedQuery(query);
+        setIsLoadingMore(false);
+        setLoadMoreFailed(false);
         selectExact(page.items, query);
       }
     } catch {
@@ -294,6 +300,7 @@ export function RestockModal({
     const query = matchedQuery;
     const nextPage = matchedPage + 1;
     setIsLoadingMore(true);
+    setLoadMoreFailed(false);
     try {
       const page = await productService.searchProductPage({
         keyword: query,
@@ -306,7 +313,10 @@ export function RestockModal({
       setMatchedTotal(page.total);
       setMatchedPage(nextPage);
     } catch {
-      if (reqId === searchReqIdRef.current) showToast('載入更多商品失敗，請重試', 'error');
+      if (reqId === searchReqIdRef.current) {
+        setLoadMoreFailed(true);
+        showToast('載入更多商品失敗，請重試', 'error');
+      }
     } finally {
       if (reqId === searchReqIdRef.current) setIsLoadingMore(false);
     }
@@ -608,7 +618,11 @@ export function RestockModal({
                 <div className="flex items-center justify-between text-xs text-zinc-400">
                   <span>找到 {productGroups.length} 組符合搜尋的品項（點擊選取）：</span>
                 </div>
-                <div className="max-h-48 overflow-y-auto space-y-2 pr-1 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:bg-zinc-700">
+                <div
+                  className="max-h-48 overflow-y-auto space-y-2 pr-1 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:bg-zinc-700"
+                  data-autoload-root
+                  data-testid="restock-match-list"
+                >
                   {productGroups.map((group) => {
                     const isSelectedGroup = group.groupKey === selectedGroupKey;
                     const groupSelectedId = selectedProductMap[group.groupKey] || group.items[0].id;
@@ -668,6 +682,14 @@ export function RestockModal({
                       </div>
                     );
                   })}
+                  {/* 捲到搜尋結果底部自動載入下一頁；只看捲動位置，焦點留在條碼輸入框。 */}
+                  {supportsAutoLoad() && (
+                    <AutoLoadSentinel
+                      enabled={hasMoreMatches && !isLoadingMore && !loadMoreFailed}
+                      onReach={() => void loadMoreMatches()}
+                      watchKey={matchedProducts.length}
+                    />
+                  )}
                 </div>
                 <LoadMoreFooter
                   shown={matchedProducts.length}
@@ -675,6 +697,8 @@ export function RestockModal({
                   hasMore={hasMoreMatches}
                   isLoadingMore={isLoadingMore}
                   onLoadMore={() => void loadMoreMatches()}
+                  sentinel={false}
+                  loadMoreFailed={loadMoreFailed}
                 />
               </div>
             )}

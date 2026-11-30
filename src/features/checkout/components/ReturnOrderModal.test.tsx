@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutOrder, CheckoutOrderPage, OrderPageParams } from '@/types/checkout';
 import { buildReturnOrderFilters, ReturnOrderModal, RETURN_ORDER_PAGE_SIZE } from './ReturnOrderModal';
+import { activeAutoLoadObserver, installFakeIntersectionObserver, noActiveAutoLoadObserver } from '@/test/fakeIntersectionObserver';
 
 const searchOrderPage = vi.fn<(params: OrderPageParams) => Promise<CheckoutOrderPage>>();
 const getOrderHistory = vi.fn();
@@ -137,5 +138,40 @@ describe('buildReturnOrderFilters', () => {
     expect(filters.maxAmount).toBe(7450);
     expect(filters.startDate).toBe(new Date('2026-11-18T18:00').toISOString());
     expect(filters.endDate).toBe(new Date('2026-11-18T18:48').toISOString());
+  });
+});
+
+describe('ReturnOrderModal auto-load', () => {
+  beforeEach(() => {
+    searchOrderPage.mockReset();
+    getOrderHistory.mockReset();
+    installFakeIntersectionObserver();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads the next page when the list is scrolled to the bottom, with 重試 after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    searchOrderPage
+      .mockResolvedValueOnce(pageOf([order(1)], 1, 3))
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce(pageOf([order(2)], 2, 3))
+      .mockResolvedValueOnce(pageOf([order(3)], 3, 3));
+
+    render(<ReturnOrderModal open onClose={vi.fn()} />);
+    await screen.findByText('SO-20261118-180001-0001');
+    expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
+    // 觀察範圍是 modal 裡的訂單清單捲動區。
+    expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('return-order-list'));
+
+    act(() => activeAutoLoadObserver().fire());
+    fireEvent.click(await screen.findByRole('button', { name: '重試' }));
+    expect(await screen.findByText('SO-20261118-180002-0001')).toBeInTheDocument();
+    expect(searchOrderPage.mock.calls[2][0]).toMatchObject({ page: 2 });
+
+    act(() => activeAutoLoadObserver().fire());
+    expect(await screen.findByText('SO-20261118-180003-0001')).toBeInTheDocument();
+    expect(screen.getByText(/已顯示 3 \/ 共 3 張單據/)).toBeInTheDocument();
+    expect(noActiveAutoLoadObserver()).toBe(true);
+    expect(searchOrderPage).toHaveBeenCalledTimes(4);
   });
 });

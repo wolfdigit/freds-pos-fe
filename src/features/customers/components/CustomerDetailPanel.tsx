@@ -112,7 +112,7 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
       </div>
 
       {/* 歷史紀錄內容區 */}
-      <div className="mt-4 flex-1 overflow-y-auto pr-2 pb-6">
+      <div className="mt-4 flex-1 overflow-y-auto pr-2 pb-6" data-autoload-root>
         <CustomerHistoryTab customerId={customer.id} />
       </div>
     </div>
