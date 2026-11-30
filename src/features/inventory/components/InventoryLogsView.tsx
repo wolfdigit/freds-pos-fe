@@ -94,6 +94,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     setStoreFilter,
     category,
     setCategory,
+    includeCheckout,
+    setIncludeCheckout,
     locationId,
     setLocationId,
     keyword,
@@ -156,6 +158,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
 
   const hasActiveSubFilters =
     category !== 'all' ||
+    !includeCheckout ||
     Boolean(locationId) ||
     Boolean(keyword.trim()) ||
     Boolean(startDate) ||
@@ -230,6 +233,17 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 </button>
               );
             })}
+            {category === 'all' && (
+              <label className="ml-1 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-zinc-300 hover:text-zinc-100">
+                <input
+                  type="checkbox"
+                  checked={includeCheckout}
+                  onChange={(e) => setIncludeCheckout(e.target.checked)}
+                  className="h-4 w-4 accent-cyan-500"
+                />
+                含銷售 / 退貨
+              </label>
+            )}
           </div>
 
           <div className="flex items-center gap-2 min-w-[210px]">

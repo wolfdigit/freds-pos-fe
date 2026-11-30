@@ -169,6 +169,10 @@ export class HttpProductService implements IProductService {
   async searchInventoryLogs(query: InventoryLogQuery = {}): Promise<InventoryLogPage> {
     const params = new URLSearchParams();
     if (query.category && query.category !== 'all') params.set('category', query.category);
+    // 全部類型時才有意義；後端在分頁前排除結帳異動。
+    if ((!query.category || query.category === 'all') && query.includeCheckout === false) {
+      params.set('includeCheckout', 'false');
+    }
     if (query.storeName?.trim()) params.set('storeName', query.storeName.trim());
     if (query.locationId?.trim()) params.set('locationId', query.locationId.trim());
     if (query.productId?.trim()) params.set('productId', query.productId.trim());
