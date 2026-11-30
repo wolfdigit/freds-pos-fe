@@ -16,17 +16,19 @@ import type {
   InventoryTransferRequest,
   InventoryAdjustRequest,
   BatchInventoryAdjustRequest,
-  InventoryAdjustmentLog,
+  InventoryItemAdjustment,
+  InventoryLocationChange,
   MoveAllInventoryRequest,
   CreateInventoryReceiptRequest,
   InventoryReceipt,
-  InventoryReceiptPage,
-  InventoryReceiptQuery,
   InventoryMovement,
-  InventoryMovementPage,
-  InventoryMovementQuery,
+  InventoryLog,
+  InventoryLogCategory,
+  InventoryLogPage,
+  InventoryLogQuery,
+  InventoryLogSourceType,
 } from '@/types/inventory';
-import { getProducts, setProducts, getStockLogs, addStockLog, getStoredStores, simulateDelay } from './storageHelper';
+import { getOrders, getProducts, setProducts, getStoredStores, simulateDelay } from './storageHelper';
 import {
   MOVEMENTS_STORAGE_KEY,
   RECEIPTS_STORAGE_KEY,
@@ -35,9 +37,12 @@ import {
   loginStoreFrom,
   quantityAt,
   withStoreQuantities,
+  withSystemLocations,
   resolveLocationId,
   setQuantity,
 } from './inventoryCatalog';
+import type { InventoryLocationDto } from '@/types/inventory';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { addListedProducts, listedProductIds, soldInStore } from './storeProductCatalog';
 import { isSkuMatch, normalizeSku } from '@/utils/skuNormalizer';
 import { BusinessError } from '@/utils/errors';
@@ -53,11 +58,11 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function readLocations(): Array<{ id: string; name: string }> {
-  const stored = readJson<Array<{ id: string; name: string }>>(
+  const stored = readJson<InventoryLocationDto[]>(
     'FREDS_POS_LOCATIONS',
     defaultLocationRows()
   );
-  return stored.length > 0 ? stored : defaultLocationRows();
+  return withSystemLocations(stored.length > 0 ? stored : defaultLocationRows());
 }
 
 function knownLocation(locationId: string): { id: string; name: string } {
@@ -257,15 +262,21 @@ export class MockProductService implements IProductService {
     const sourceId = `trf-${Date.now()}`;
     const operator = await operatorName();
     const createdAt = new Date().toISOString();
+    const cleanedReason = request.reason?.trim() || undefined;
     writeMovement({
       id: `${sourceId}-out`,
       type: 'transfer_out',
       productId: request.productId,
+      sku: next.sku,
+      name: next.name,
       locationId: from.id,
+      locationName: from.name,
       quantityDelta: -request.quantity,
       quantityAfter: quantityAt(next, from.id),
-      reason: request.reason,
+      reason: cleanedReason,
+      sourceType: 'transfer',
       sourceId,
+      seq: 0,
       operatorName: operator,
       createdAt,
     });
@@ -273,11 +284,16 @@ export class MockProductService implements IProductService {
       id: `${sourceId}-in`,
       type: 'transfer_in',
       productId: request.productId,
+      sku: next.sku,
+      name: next.name,
       locationId: to.id,
+      locationName: to.name,
       quantityDelta: request.quantity,
       quantityAfter: quantityAt(next, to.id),
-      reason: request.reason,
+      reason: cleanedReason,
+      sourceType: 'transfer',
       sourceId,
+      seq: 1,
       operatorName: operator,
       createdAt,
     });
@@ -295,6 +311,8 @@ export class MockProductService implements IProductService {
     const sourceId = `trf-${Date.now()}`;
     const operator = await operatorName();
     const createdAt = new Date().toISOString();
+    const cleanedReason = request.reason?.trim() || undefined;
+    let seq = 0;
     const next = products.map((product) => {
       const moved = quantityAt(product, from.id);
       if (moved === 0) return product;
@@ -304,11 +322,16 @@ export class MockProductService implements IProductService {
         id: `${sourceId}-${product.id}-out`,
         type: 'transfer_out',
         productId: product.id,
+        sku: product.sku,
+        name: product.name,
         locationId: from.id,
+        locationName: from.name,
         quantityDelta: -moved,
         quantityAfter: 0,
-        reason: request.reason,
+        reason: cleanedReason,
+        sourceType: 'transfer',
         sourceId,
+        seq: seq++,
         operatorName: operator,
         createdAt,
       });
@@ -316,11 +339,16 @@ export class MockProductService implements IProductService {
         id: `${sourceId}-${product.id}-in`,
         type: 'transfer_in',
         productId: product.id,
+        sku: product.sku,
+        name: product.name,
         locationId: to.id,
+        locationName: to.name,
         quantityDelta: moved,
         quantityAfter: quantityAt(updated, to.id),
-        reason: request.reason,
+        reason: cleanedReason,
+        sourceType: 'transfer',
         sourceId,
+        seq: seq++,
         operatorName: operator,
         createdAt,
       });
@@ -341,15 +369,21 @@ export class MockProductService implements IProductService {
     const copy = [...products];
     copy[idx] = updated;
     setProducts(copy);
+    const sourceId = `adj-${Date.now()}`;
     writeMovement({
-      id: `adj-${Date.now()}`,
+      id: `${sourceId}-0`,
       type: 'adjust',
       productId: request.productId,
+      sku: updated.sku,
+      name: updated.name,
       locationId: location.id,
+      locationName: location.name,
       quantityDelta: request.newQuantity - oldQty,
       quantityAfter: request.newQuantity,
       reason: request.reason.trim(),
-      sourceId: `adj-${Date.now()}`,
+      sourceType: 'adjustment',
+      sourceId,
+      seq: 0,
       operatorName: await operatorName(),
       createdAt: new Date().toISOString(),
     });
@@ -364,9 +398,10 @@ export class MockProductService implements IProductService {
     const locations = readLocations();
     const products = getProducts();
     const next = products.map((product) => ({ ...product, inventories: product.inventories.map((row) => ({ ...row })) }));
-    let totalQtyChange = 0;
     const operator = await operatorName();
     const timestamp = new Date().toISOString();
+    const sourceId = `adj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    let seq = 0;
 
     for (const item of request.adjustments) {
       const idx = next.findIndex((product) => product.id === item.productId);
@@ -376,16 +411,20 @@ export class MockProductService implements IProductService {
         const location = knownLocation(change.location);
         const oldQty = quantityAt(current, location.id);
         current = setQuantity(current, location.id, change.newQty, locations);
-        totalQtyChange += change.newQty - oldQty;
         writeMovement({
-          id: `adj-${timestamp}-${item.productId}-${location.id}`,
+          id: `${sourceId}-${seq}`,
           type: 'adjust',
           productId: item.productId,
+          sku: current.sku,
+          name: current.name,
           locationId: location.id,
+          locationName: location.name,
           quantityDelta: change.newQty - oldQty,
           quantityAfter: change.newQty,
           reason: note,
-          sourceId: `adj-${timestamp}`,
+          sourceType: 'adjustment',
+          sourceId,
+          seq: seq++,
           operatorName: operator,
           createdAt: timestamp,
         });
@@ -394,21 +433,7 @@ export class MockProductService implements IProductService {
     }
 
     setProducts(next);
-    const log: InventoryAdjustmentLog = {
-      id: `log-${Date.now()}`,
-      timestamp,
-      operatorName: operator,
-      items: request.adjustments,
-      totalQtyChange,
-      note,
-    };
-    addStockLog(log);
     return true;
-  }
-
-  async getStockAdjustmentLogs(): Promise<InventoryAdjustmentLog[]> {
-    await simulateDelay();
-    return getStockLogs();
   }
 
   async createReceipt(request: CreateInventoryReceiptRequest): Promise<InventoryReceipt> {
@@ -428,9 +453,12 @@ export class MockProductService implements IProductService {
     const locations = readLocations();
     const operator = await operatorName();
     const createdAt = new Date().toISOString();
-    const receiptId = `rcp-${Date.now()}`;
+    const receiptId = `rcv-${Date.now()}`;
+    const cleanedNote = request.note?.trim() || undefined;
+    const cleanedSupplier = request.supplier?.trim() || undefined;
     const items: InventoryReceipt['items'] = [];
     const next = products.map((product) => ({ ...product, inventories: product.inventories.map((row) => ({ ...row })) }));
+    let seq = 0;
 
     for (const [productId, quantity] of merged) {
       const idx = requireProduct(next, productId);
@@ -449,10 +477,13 @@ export class MockProductService implements IProductService {
         sku: updated.sku,
         name: updated.name,
         locationId: location.id,
+        locationName: location.name,
         quantityDelta: quantity,
         quantityAfter: quantityAt(updated, location.id),
-        reason: request.note,
+        reason: cleanedNote,
+        sourceType: 'receipt',
         sourceId: receiptId,
+        seq: seq++,
         operatorName: operator,
         createdAt,
       });
@@ -463,8 +494,8 @@ export class MockProductService implements IProductService {
       id: receiptId,
       locationId: location.id,
       locationName: location.name,
-      supplier: request.supplier,
-      note: request.note,
+      supplier: cleanedSupplier,
+      note: cleanedNote,
       operatorName: operator,
       createdAt,
       items,
@@ -475,34 +506,186 @@ export class MockProductService implements IProductService {
     return receipt;
   }
 
-  async searchReceipts(query: InventoryReceiptQuery = {}): Promise<InventoryReceiptPage> {
+  async searchInventoryLogs(query: InventoryLogQuery = {}): Promise<InventoryLogPage> {
     await simulateDelay();
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
-    let items = readJson<InventoryReceipt[]>(RECEIPTS_STORAGE_KEY, []);
-    if (query.locationId) {
-      const locationId = resolveLocationId(query.locationId);
-      items = items.filter((receipt) => receipt.locationId === locationId);
-    }
-    if (query.productId) {
-      items = items.filter((receipt) => receipt.items.some((item) => item.productId === query.productId));
-    }
-    const start = (page - 1) * pageSize;
-    return { items: items.slice(start, start + pageSize), page, pageSize, total: items.length };
-  }
 
-  async searchMovements(query: InventoryMovementQuery = {}): Promise<InventoryMovementPage> {
-    await simulateDelay();
-    const page = query.page ?? 1;
-    const pageSize = query.pageSize ?? 20;
-    let items = readJson<InventoryMovement[]>(MOVEMENTS_STORAGE_KEY, []);
-    if (query.productId) items = items.filter((row) => row.productId === query.productId);
-    if (query.locationId) {
-      const locationId = resolveLocationId(query.locationId);
-      items = items.filter((row) => row.locationId === locationId);
+    let storeLocIds: Set<string> | null = null;
+    const storeName = query.storeName?.trim() ?? '';
+    if (storeName) {
+      const store = getStoredStores().find((row) => row.name === storeName);
+      if (!store) throw new BusinessError('STORE_NOT_FOUND', '找不到門市');
+      storeLocIds = new Set(
+        [
+          store.inventoryLocationId,
+          store.returnedInventoryLocationId,
+          store.preorderInventoryLocationId,
+        ].filter((id): id is string => Boolean(id))
+      );
     }
-    if (query.type) items = items.filter((row) => row.type === query.type);
+
+    const filterLocId = query.locationId?.trim() ? resolveLocationId(query.locationId.trim()) : '';
+    const filterProdId = query.productId?.trim() ?? '';
+    const kw = query.keyword?.trim().toLowerCase() ?? '';
+    const startMs = query.startDate ? Date.parse(query.startDate) : NaN;
+    const endMs = query.endDate ? Date.parse(query.endDate) : NaN;
+
+    const allMovements = readJson<InventoryMovement[]>(MOVEMENTS_STORAGE_KEY, []);
+    const locations = readLocations();
+    const productsMap = new Map(getProducts().map((p) => [p.id, p]));
+    const receiptsMap = new Map(readJson<InventoryReceipt[]>(RECEIPTS_STORAGE_KEY, []).map((r) => [r.id, r]));
+    const ordersMap = new Map(getOrders().map((o) => [o.id, o]));
+
+    const inferSourceType = (mov: InventoryMovement): InventoryLogSourceType => {
+      if (mov.sourceType) return mov.sourceType;
+      if (mov.type === 'receipt' || mov.sourceId.startsWith('rcp-') || mov.sourceId.startsWith('rcv-')) return 'receipt';
+      if (mov.type === 'transfer_out' || mov.type === 'transfer_in' || mov.sourceId.startsWith('trf-')) return 'transfer';
+      if (mov.type === 'sale' || mov.type === 'return_restock' || mov.sourceId.startsWith('so-') || mov.sourceId.startsWith('ord-')) {
+        return 'checkout_order';
+      }
+      return 'adjustment';
+    };
+
+    const grouped = new Map<string, { sourceType: InventoryLogSourceType; sourceId: string; movs: InventoryMovement[] }>();
+    for (const mov of allMovements) {
+      const sourceType = inferSourceType(mov);
+      const key = `${sourceType}:${mov.sourceId}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.movs.push(mov);
+      } else {
+        grouped.set(key, { sourceType, sourceId: mov.sourceId, movs: [mov] });
+      }
+    }
+
+    const logs: InventoryLog[] = [];
+    for (const { sourceType, sourceId, movs } of grouped.values()) {
+      const category: InventoryLogCategory =
+        sourceType === 'receipt' ? 'receipt' : sourceType === 'checkout_order' ? 'checkout' : 'adjustment';
+
+      if (query.category && query.category !== 'all' && category !== query.category) continue;
+      if (storeLocIds && !movs.some((m) => storeLocIds!.has(resolveLocationId(m.locationId)))) continue;
+      if (filterLocId && !movs.some((m) => resolveLocationId(m.locationId) === filterLocId)) continue;
+      if (filterProdId && !movs.some((m) => m.productId === filterProdId)) continue;
+
+      const sortedMovs = [...movs].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.createdAt.localeCompare(b.createdAt));
+      const receipt = sourceType === 'receipt' ? receiptsMap.get(sourceId) : undefined;
+      const order = sourceType === 'checkout_order' ? ordersMap.get(sourceId) : undefined;
+      const createdAt = receipt?.createdAt ?? order?.createdAt ?? sortedMovs[0].createdAt;
+      const createdMs = Date.parse(createdAt);
+
+      if (!Number.isNaN(startMs) && createdMs < startMs) continue;
+      if (!Number.isNaN(endMs) && createdMs >= endMs) continue;
+
+      const byProduct = new Map<string, Map<string, InventoryMovement[]>>();
+      for (const m of sortedMovs) {
+        const locId = resolveLocationId(m.locationId);
+        let prodLocs = byProduct.get(m.productId);
+        if (!prodLocs) {
+          prodLocs = new Map();
+          byProduct.set(m.productId, prodLocs);
+        }
+        const arr = prodLocs.get(locId) ?? [];
+        arr.push(m);
+        prodLocs.set(locId, arr);
+      }
+
+      const items: InventoryItemAdjustment[] = [];
+      for (const [productId, prodLocs] of byProduct) {
+        const product = productsMap.get(productId);
+        const firstMov = prodLocs.values().next().value![0];
+        const changes: InventoryLocationChange[] = [];
+        for (const [locId, locMovs] of prodLocs) {
+          const first = locMovs[0];
+          const last = locMovs[locMovs.length - 1];
+          const oldQty = first.quantityAfter - first.quantityDelta;
+          const newQty = last.quantityAfter;
+          const diff = locMovs.reduce((sum, x) => sum + x.quantityDelta, 0);
+          const locationName = resolveLocationDisplayName(locId, locations, last.locationName);
+          changes.push({ location: locId, locationName, oldQty, newQty, diff });
+        }
+
+        let summaryText = '';
+        if (changes.length === 2 && changes[0].diff + changes[1].diff === 0 && changes[0].diff !== 0) {
+          const fromLoc = changes.find((c) => c.diff < 0);
+          const toLoc = changes.find((c) => c.diff > 0);
+          summaryText =
+            fromLoc && toLoc
+              ? `${fromLoc.locationName} ➔ ${toLoc.locationName} 調撥 ${toLoc.diff} 台`
+              : changes.map((c) => `${c.locationName} ${c.oldQty} → ${c.newQty}`).join('、');
+        } else if (changes.length === 1) {
+          const c = changes[0];
+          summaryText = `${c.locationName} ${c.oldQty} → ${c.newQty} (${c.diff > 0 ? `+${c.diff}` : c.diff})`;
+        } else {
+          summaryText = changes.map((c) => `${c.locationName} ${c.oldQty} → ${c.newQty}`).join('、');
+        }
+
+        items.push({
+          productId,
+          sku: product?.sku ?? firstMov.sku ?? '',
+          barcode: product?.barcode,
+          name: product?.name ?? firstMov.name ?? '',
+          brand: product?.brand ?? '',
+          changes,
+          summaryText,
+        });
+      }
+
+      const movReasons = Array.from(new Set(sortedMovs.map((m) => m.reason?.trim()).filter(Boolean))) as string[];
+      const movNote = movReasons.length > 0 ? movReasons.join('、') : null;
+      const note = (receipt?.note?.trim() || order?.note?.trim() || movNote) ?? null;
+      const supplier = receipt?.supplier?.trim() || null;
+      const orderNumber = order?.orderNumber ?? null;
+      const branchName = order?.branchName ?? null;
+      const operator = sortedMovs[0].operatorName;
+
+      if (kw) {
+        const haystacks = [
+          sourceId,
+          operator,
+          note ?? '',
+          supplier ?? '',
+          orderNumber ?? '',
+          branchName ?? '',
+          ...items.flatMap((it) => [
+            it.sku,
+            normalizeSku(it.sku),
+            it.barcode ?? '',
+            it.name,
+            it.brand,
+            ...it.changes.map((c) => c.locationName),
+          ]),
+        ];
+        const normKw = normalizeSku(kw);
+        const hit = haystacks.some(
+          (text) => text.toLowerCase().includes(kw) || (normKw.length > 0 && text.toUpperCase().includes(normKw))
+        );
+        if (!hit) continue;
+      }
+
+      logs.push({
+        id: sourceId,
+        category,
+        sourceType,
+        createdAt,
+        operatorName: operator,
+        totalQtyChange: sortedMovs.reduce((sum, m) => sum + m.quantityDelta, 0),
+        note,
+        orderNumber,
+        branchName,
+        supplier,
+        items,
+      });
+    }
+
+    logs.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     const start = (page - 1) * pageSize;
-    return { items: items.slice(start, start + pageSize), page, pageSize, total: items.length };
+    return {
+      items: logs.slice(start, start + pageSize),
+      page,
+      pageSize,
+      total: logs.length,
+    };
   }
 }

@@ -76,12 +76,14 @@ export function withSystemLocations(rows: InventoryLocationDto[]): InventoryLoca
   return next;
 }
 
+import { resolveLocationDisplayName } from '@/utils/locationName';
+
 export function resolveLocationId(raw: string): string {
   return LEGACY_LOCATION_IDS[raw] ?? raw;
 }
 
 export function locationNameFor(locationId: string, locations: Array<{ id: string; name: string }>): string {
-  return locations.find((location) => location.id === locationId)?.name ?? locationId;
+  return resolveLocationDisplayName(locationId, locations);
 }
 
 function mapInventoryRow(
@@ -91,7 +93,7 @@ function mapInventoryRow(
   const location = resolveLocationId(row.location);
   return {
     location,
-    locationName: locationNameFor(location, locations) || row.locationName || location,
+    locationName: resolveLocationDisplayName(location, locations, row.locationName),
     quantity: row.quantity ?? 0,
   };
 }

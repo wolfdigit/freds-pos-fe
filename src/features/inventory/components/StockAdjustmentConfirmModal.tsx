@@ -6,10 +6,12 @@ import type { InventoryItemAdjustment } from '@/types/inventory';
 import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { formatDateTime, nowIso } from '@/utils/date';
+import { resolveLocationDisplayName, sanitizeSummaryText } from '@/utils/locationName';
 
 interface StockAdjustmentConfirmModalProps {
   open: boolean;
   adjustments: InventoryItemAdjustment[];
+  locations?: ReadonlyArray<{ id: string; name: string }>;
   onClose: () => void;
   onSuccess: (adjustments: InventoryItemAdjustment[]) => void;
 }
@@ -17,6 +19,7 @@ interface StockAdjustmentConfirmModalProps {
 export function StockAdjustmentConfirmModal({
   open,
   adjustments,
+  locations,
   onClose,
   onSuccess,
 }: StockAdjustmentConfirmModalProps) {
@@ -92,7 +95,7 @@ export function StockAdjustmentConfirmModal({
                   <span
                     className={`rounded-full border px-3 py-1 text-xs font-bold whitespace-nowrap shadow-sm ${badgeStyle}`}
                   >
-                    {item.summaryText}
+                    {sanitizeSummaryText(item.summaryText, locations)}
                   </span>
                 </div>
 
@@ -104,7 +107,9 @@ export function StockAdjustmentConfirmModal({
                       key={c.location}
                       className="flex items-center gap-1.5 bg-zinc-900/90 px-2.5 py-1 rounded-md border border-zinc-800"
                     >
-                      <span className="text-zinc-400 font-sans">{c.locationName}:</span>
+                      <span className="text-zinc-400 font-sans">
+                        {resolveLocationDisplayName(c.location, locations, c.locationName)}:
+                      </span>
                       <span className="text-zinc-400">{c.oldQty}</span>
                       <span className="text-zinc-600">➔</span>
                       <span className="font-bold text-zinc-100">{c.newQty}</span>

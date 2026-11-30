@@ -28,16 +28,24 @@ function AuthenticatedApp() {
 
     // 初始開啟頁面時解析 URL Hash 並同步 Zustand Store
     const initialRoute = getStateFromHash(window.location.hash);
-    syncStateFromHash(initialRoute.activeTab, initialRoute.selectedCustomerId);
+    syncStateFromHash(
+      initialRoute.activeTab,
+      initialRoute.selectedCustomerId,
+      initialRoute.inventorySubTab
+    );
 
     if (!window.location.hash) {
-      window.location.hash = getHashFromState(initialRoute.activeTab, initialRoute.selectedCustomerId);
+      window.location.hash = getHashFromState(
+        initialRoute.activeTab,
+        initialRoute.selectedCustomerId,
+        initialRoute.inventorySubTab
+      );
     }
 
     // 監聽瀏覽器上一頁 / 下一頁 (hashchange)
     const handleHashChange = () => {
       const route = getStateFromHash(window.location.hash);
-      syncStateFromHash(route.activeTab, route.selectedCustomerId);
+      syncStateFromHash(route.activeTab, route.selectedCustomerId, route.inventorySubTab);
     };
 
     window.addEventListener('hashchange', handleHashChange);

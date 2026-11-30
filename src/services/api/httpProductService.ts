@@ -14,14 +14,11 @@ import type {
   InventoryTransferRequest,
   InventoryAdjustRequest,
   BatchInventoryAdjustRequest,
-  InventoryAdjustmentLog,
   MoveAllInventoryRequest,
   CreateInventoryReceiptRequest,
   InventoryReceipt,
-  InventoryReceiptPage,
-  InventoryReceiptQuery,
-  InventoryMovementPage,
-  InventoryMovementQuery,
+  InventoryLogPage,
+  InventoryLogQuery,
 } from '@/types/inventory';
 import { ApiError, httpClient } from './httpClient';
 
@@ -165,32 +162,22 @@ export class HttpProductService implements IProductService {
     return res.ok ?? true;
   }
 
-  async getStockAdjustmentLogs(): Promise<InventoryAdjustmentLog[]> {
-    return httpClient.get<InventoryAdjustmentLog[]>('/inventory/adjustments/logs');
-  }
-
   async createReceipt(request: CreateInventoryReceiptRequest): Promise<InventoryReceipt> {
     return httpClient.post<InventoryReceipt>('/inventory/receipts', request);
   }
 
-  async searchReceipts(query: InventoryReceiptQuery = {}): Promise<InventoryReceiptPage> {
+  async searchInventoryLogs(query: InventoryLogQuery = {}): Promise<InventoryLogPage> {
     const params = new URLSearchParams();
-    if (query.locationId) params.set('locationId', query.locationId);
-    if (query.productId) params.set('productId', query.productId);
+    if (query.category && query.category !== 'all') params.set('category', query.category);
+    if (query.storeName?.trim()) params.set('storeName', query.storeName.trim());
+    if (query.locationId?.trim()) params.set('locationId', query.locationId.trim());
+    if (query.productId?.trim()) params.set('productId', query.productId.trim());
+    if (query.keyword?.trim()) params.set('keyword', query.keyword.trim());
+    if (query.startDate) params.set('startDate', query.startDate);
+    if (query.endDate) params.set('endDate', query.endDate);
     if (query.page) params.set('page', String(query.page));
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     const qs = params.toString();
-    return httpClient.get<InventoryReceiptPage>(`/inventory/receipts${qs ? `?${qs}` : ''}`);
-  }
-
-  async searchMovements(query: InventoryMovementQuery = {}): Promise<InventoryMovementPage> {
-    const params = new URLSearchParams();
-    if (query.productId) params.set('productId', query.productId);
-    if (query.locationId) params.set('locationId', query.locationId);
-    if (query.type) params.set('type', query.type);
-    if (query.page) params.set('page', String(query.page));
-    if (query.pageSize) params.set('pageSize', String(query.pageSize));
-    const qs = params.toString();
-    return httpClient.get<InventoryMovementPage>(`/inventory/movements${qs ? `?${qs}` : ''}`);
+    return httpClient.get<InventoryLogPage>(`/inventory/logs${qs ? `?${qs}` : ''}`);
   }
 }

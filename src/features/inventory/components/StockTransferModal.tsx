@@ -7,6 +7,7 @@ import { inventoryQuantity } from '@/types/product';
 import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { useLocations } from '../hooks/useLocations';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { errorMessage } from '@/auth/businessError';
 
 interface StockTransferModalProps {
@@ -35,7 +36,11 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
     });
     product?.inventories.forEach((row) => {
       if (row.location && !map.has(row.location)) {
-        map.set(row.location, { value: row.location, label: row.locationName || row.location, icon: '📍' });
+        map.set(row.location, {
+          value: row.location,
+          label: resolveLocationDisplayName(row.location, apiLocations, row.locationName),
+          icon: '📍',
+        });
       }
     });
     return Array.from(map.values());

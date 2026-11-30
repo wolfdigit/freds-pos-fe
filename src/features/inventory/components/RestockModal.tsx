@@ -15,6 +15,7 @@ import { errorMessage } from '@/auth/businessError';
 import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { useLocations } from '../hooks/useLocations';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { SEARCH_DEBOUNCE_MS } from '@/hooks/useDebouncedValue';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
@@ -169,7 +170,7 @@ export function RestockModal({
     if (selectedProduct?.inventories) {
       selectedProduct.inventories.forEach((row) => {
         if (row.location && !map.has(row.location)) {
-          map.set(row.location, row.locationName || row.location);
+          map.set(row.location, resolveLocationDisplayName(row.location, apiLocations, row.locationName));
         }
       });
     }

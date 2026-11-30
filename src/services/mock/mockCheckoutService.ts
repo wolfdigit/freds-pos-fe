@@ -12,7 +12,16 @@ import type {
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
 import { getProducts, setProducts, getOrders, setOrders, getStoredStores, simulateDelay } from './storageHelper';
-import { addQuantity, defaultLocationRows, LOCATIONS_STORAGE_KEY, loginStoreFrom, readPersistedStoreName } from './inventoryCatalog';
+import {
+  MOVEMENTS_STORAGE_KEY,
+  addQuantity,
+  defaultLocationRows,
+  LOCATIONS_STORAGE_KEY,
+  loginStoreFrom,
+  quantityAt,
+  readPersistedStoreName,
+} from './inventoryCatalog';
+import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
 import { nowIso, formatDate } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
@@ -193,6 +202,10 @@ export class MockCheckoutService implements ICheckoutService {
     const locationRaw = localStorage.getItem(LOCATIONS_STORAGE_KEY);
     const locations = locationRaw ? (JSON.parse(locationRaw) as Array<{ id: string; name: string }>) : defaultLocationRows();
     let nextProducts = products.map((product) => ({ ...product, inventories: product.inventories.map((row) => ({ ...row })) }));
+    const orderId = `so-${Date.now()}`;
+    const orderCreatedAt = nowIso();
+    const orderMovements: InventoryMovement[] = [];
+    let movSeq = 0;
     for (const item of calculatedItems) {
       const idx = nextProducts.findIndex((product) => product.id === item.productId);
       if (idx === -1) continue;
@@ -203,16 +216,55 @@ export class MockCheckoutService implements ICheckoutService {
         nextProducts[idx] = addQuantity(nextProducts[idx], locationId, -item.quantity, locations);
         item.inventoryLocationId = locationId;
         item.inventoryLocationName = locationName;
+        orderMovements.push({
+          id: `mov-${orderId}-${movSeq}`,
+          type: 'sale',
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          locationId,
+          locationName,
+          quantityDelta: -item.quantity,
+          quantityAfter: quantityAt(nextProducts[idx], locationId),
+          sourceType: 'checkout_order',
+          sourceId: orderId,
+          seq: movSeq++,
+          operatorName: '店長 Fred',
+          createdAt: orderCreatedAt,
+        });
       } else if (item.quantity < 0) {
         const toNormal = item.restock !== false;
         const locationId = toNormal ? loginStore.inventoryLocationId : loginStore.returnedInventoryLocationId;
         const locationName = toNormal ? loginStore.inventoryLocationName : loginStore.returnedInventoryLocationName;
-        nextProducts[idx] = addQuantity(nextProducts[idx], locationId, Math.abs(item.quantity), locations);
+        const returned = Math.abs(item.quantity);
+        nextProducts[idx] = addQuantity(nextProducts[idx], locationId, returned, locations);
         item.inventoryLocationId = locationId;
         item.inventoryLocationName = locationName;
+        orderMovements.push({
+          id: `mov-${orderId}-${movSeq}`,
+          type: 'return_restock',
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          locationId,
+          locationName,
+          quantityDelta: returned,
+          quantityAfter: quantityAt(nextProducts[idx], locationId),
+          reason: item.returnReason,
+          sourceType: 'checkout_order',
+          sourceId: orderId,
+          seq: movSeq++,
+          operatorName: '店長 Fred',
+          createdAt: orderCreatedAt,
+        });
       }
     }
     setProducts(nextProducts);
+    if (orderMovements.length > 0) {
+      const existingMovsRaw = localStorage.getItem(MOVEMENTS_STORAGE_KEY);
+      const existingMovs = existingMovsRaw ? (JSON.parse(existingMovsRaw) as InventoryMovement[]) : [];
+      localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify([...orderMovements, ...existingMovs]));
+    }
 
     // 3.2 若為退貨，更新原訂單之 returnedQuantity 與狀態
     let nextOrders = [...orders];
@@ -237,7 +289,7 @@ export class MockCheckoutService implements ICheckoutService {
 
     // 3.4 建立並儲存本次新訂單
     const newOrder: CheckoutOrder = {
-      id: `so-${Date.now()}`,
+      id: orderId,
       orderNumber: buildOrderNumber(orders.length),
       cashierId: 'staff-001',
       cashierName: '店長 Fred',
@@ -256,9 +308,9 @@ export class MockCheckoutService implements ICheckoutService {
       totalAmount,
       payments: payload.payments,
       note: payload.note,
-      createdAt: nowIso(),
+      createdAt: orderCreatedAt,
       createdBy: '店長 Fred',
-      updatedAt: nowIso(),
+      updatedAt: orderCreatedAt,
       updatedBy: '店長 Fred',
     };
 

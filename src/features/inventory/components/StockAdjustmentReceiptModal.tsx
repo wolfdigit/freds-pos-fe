@@ -3,11 +3,13 @@ import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import type { InventoryItemAdjustment } from '@/types/inventory';
 import { formatDateTime, nowIso } from '@/utils/date';
+import { resolveLocationDisplayName, sanitizeSummaryText } from '@/utils/locationName';
 
 interface StockAdjustmentReceiptModalProps {
   open: boolean;
   adjustments: InventoryItemAdjustment[];
   operatorName?: string;
+  locations?: ReadonlyArray<{ id: string; name: string }>;
   onClose: () => void;
 }
 
@@ -17,6 +19,7 @@ export function StockAdjustmentReceiptModal({
   open,
   adjustments,
   operatorName = 'Fred',
+  locations,
   onClose,
 }: StockAdjustmentReceiptModalProps) {
   // 記錄已理貨勾選的商品 productId
@@ -212,7 +215,7 @@ export function StockAdjustmentReceiptModal({
                       {item.barcode || '無條碼'}
                     </span>
                     <span className="rounded bg-cyan-950 border border-cyan-800/80 px-2 py-0.5 text-xs font-semibold text-cyan-300">
-                      {item.summaryText}
+                      {sanitizeSummaryText(item.summaryText, locations)}
                     </span>
                   </div>
 
@@ -233,7 +236,9 @@ export function StockAdjustmentReceiptModal({
                         key={c.location}
                         className="inline-flex items-center gap-1 rounded bg-zinc-950 px-2 py-0.5 text-zinc-300 border border-zinc-800/80"
                       >
-                        <span className="text-zinc-400">{c.locationName}:</span>
+                        <span className="text-zinc-400">
+                          {resolveLocationDisplayName(c.location, locations, c.locationName)}:
+                        </span>
                         <span>{c.oldQty}➔{c.newQty}</span>
                         <strong
                           className={

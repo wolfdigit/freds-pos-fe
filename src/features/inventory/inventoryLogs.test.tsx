@@ -1,0 +1,399 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { InventoryLocationDto } from '@/types/inventory';
+
+const liveConfig = {
+  USE_MOCK: false,
+  API_BASE_URL: 'http://pos.test/api/v1',
+  API_TIMEOUT_MS: 5000,
+  GOOGLE_CLIENT_ID: 'test-client',
+};
+
+window.__APP_CONFIG__ = liveConfig;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+const LOCATIONS: InventoryLocationDto[] = [
+  { id: 'loc-main', name: '奇可現貨', displayOrder: 1, storeNames: ['奇可門市'], returnedStoreNames: [], preorderStoreNames: [] },
+  { id: 'loc-wh', name: '後方倉庫', displayOrder: 2, storeNames: [], returnedStoreNames: [], preorderStoreNames: [] },
+  { id: 'loc-company', name: '公司總倉', displayOrder: 3, storeNames: [], returnedStoreNames: [], preorderStoreNames: [], systemRole: 'company' },
+  { id: 'loc-defective', name: '退貨品', displayOrder: 5, storeNames: [], returnedStoreNames: ['奇可門市'], preorderStoreNames: [], systemRole: 'defective' },
+  { id: 'loc-preorder', name: '預購保留', displayOrder: 6, storeNames: [], returnedStoreNames: [], preorderStoreNames: ['奇可門市'], systemRole: 'preorder' },
+  { id: 'loc-tainan', name: '台南現貨', displayOrder: 7, storeNames: ['台南快閃店'], returnedStoreNames: [], preorderStoreNames: [] },
+];
+
+const STORES = [
+  {
+    name: '奇可門市',
+    inventoryLocationId: 'loc-main',
+    inventoryLocationName: '奇可現貨',
+    returnedInventoryLocationId: 'loc-defective',
+    returnedInventoryLocationName: '退貨品',
+    preorderInventoryLocationId: 'loc-preorder',
+    preorderInventoryLocationName: '預購保留',
+    productScope: 'all' as const,
+  },
+  {
+    name: '台南快閃店',
+    inventoryLocationId: 'loc-tainan',
+    inventoryLocationName: '台南現貨',
+    returnedInventoryLocationId: 'loc-defective',
+    returnedInventoryLocationName: '退貨品',
+    preorderInventoryLocationId: 'loc-preorder',
+    preorderInventoryLocationName: '預購保留',
+    productScope: 'all' as const,
+  },
+];
+
+const SAMPLE_PRODUCT = {
+  id: 'prod-gtr',
+  sku: 'MGT-001',
+  normalizedSku: 'MGT001',
+  barcode: '4710000000111',
+  brand: 'MINI GT',
+  name: 'GT-R R34',
+  listPrice: 350,
+  inventories: [
+    { location: 'loc-main', locationName: '奇可現貨', quantity: 3 },
+    { location: 'loc-wh', locationName: '後方倉庫', quantity: 2 },
+  ],
+  totalInventory: 5,
+  loginStoreQuantity: 3,
+  loginStoreReturnedQuantity: 0,
+  soldInLoginStore: true,
+};
+
+const STORE_LOG = {
+  id: 'trf-store-1',
+  category: 'adjustment' as const,
+  sourceType: 'transfer' as const,
+  createdAt: '2026-11-29T02:00:00Z',
+  operatorName: '王店長',
+  totalQtyChange: 0,
+  note: '門市補貨',
+  orderNumber: null,
+  branchName: null,
+  supplier: null,
+  items: [
+    {
+      productId: 'prod-gtr',
+      sku: 'MGT-001',
+      barcode: '4710000000111',
+      name: 'GT-R R34',
+      brand: 'MINI GT',
+      summaryText: '後方倉庫 ➔ 奇可現貨 調撥 4 台',
+      changes: [
+        { location: 'loc-wh', locationName: '後方倉庫', oldQty: 6, newQty: 2, diff: -4 },
+        { location: 'loc-main', locationName: '奇可現貨', oldQty: 0, newQty: 4, diff: 4 },
+      ],
+    },
+  ],
+};
+
+const WAREHOUSE_LOG = {
+  id: 'rcv-wh-1',
+  category: 'receipt' as const,
+  sourceType: 'receipt' as const,
+  createdAt: '2026-11-29T01:00:00Z',
+  operatorName: '王店長',
+  totalQtyChange: 10,
+  note: '總倉進貨',
+  orderNumber: null,
+  branchName: null,
+  supplier: '甲商模型',
+  items: [
+    {
+      productId: 'prod-other',
+      sku: 'TLV-888',
+      barcode: '4710000000888',
+      name: '消防車',
+      brand: 'TOMICA',
+      summaryText: '公司總倉 0 → 10 (+10)',
+      changes: [{ location: 'loc-company', locationName: '公司總倉', oldQty: 0, newQty: 10, diff: 10 }],
+    },
+  ],
+};
+
+describe('inventory logs subtab and filters', () => {
+  const logQueries: URLSearchParams[] = [];
+
+  beforeEach(async () => {
+    logQueries.length = 0;
+    localStorage.clear();
+    localStorage.setItem('AUTH_TOKEN', 'pos-session');
+    window.location.hash = '#/inventory';
+    window.__APP_CONFIG__ = liveConfig;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith('/inventory/locations')) return json(LOCATIONS);
+        if (url.pathname.endsWith('/auth/stores')) return json(STORES);
+        if (url.pathname.endsWith('/products')) {
+          return json({ items: [SAMPLE_PRODUCT], page: 1, pageSize: 50, total: 1 });
+        }
+        if (url.pathname.endsWith('/inventory/logs')) {
+          logQueries.push(new URLSearchParams(url.search));
+          const storeName = url.searchParams.get('storeName');
+          const category = url.searchParams.get('category');
+          const productId = url.searchParams.get('productId');
+          let items = storeName === '奇可門市' ? [STORE_LOG] : [STORE_LOG, WAREHOUSE_LOG];
+          if (category) items = items.filter((r) => r.category === category);
+          if (productId) items = items.filter((r) => r.items.some((it) => it.productId === productId));
+          return json({ items, page: 1, pageSize: 20, total: items.length });
+        }
+        return json({ ok: true });
+      })
+    );
+
+    const { invalidateStoreAndLocationCaches } = await import('@/services/api/sharedCaches');
+    invalidateStoreAndLocationCaches();
+    const { useSessionStore } = await import('@/store/sessionStore');
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    const { useUiStore } = await import('@/store/uiStore');
+    useUiStore.setState({ activeTab: 'inventory', inventorySubTab: 'products', inventoryLogProduct: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to login store on logs tab, switches to all locations, and opens tally modal', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    expect(window.location.hash).toBe('#/inventory/logs');
+
+    await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
+    expect(logQueries[0].get('storeName')).toBe('奇可門市');
+    expect(await screen.findByTestId('inventory-log-item-summary')).toHaveTextContent('調撥 4 台');
+    expect(screen.getByTestId('inventory-log-route')).toHaveTextContent('後方倉庫 → 奇可現貨');
+    expect(screen.queryByText('後方倉庫 ➔ 奇可現貨 調撥 4 台')).not.toBeInTheDocument();
+    // 右側依涉及據點拆成獨立對齊欄位（奇可現貨、後方倉庫），儲存格不再重複據點名稱
+    const colHeaders = screen.getAllByTestId('inventory-log-location-col').map((th) => th.textContent);
+    expect(colHeaders).toEqual(['奇可現貨', '後方倉庫']);
+    const locCells = screen.getAllByTestId('inventory-log-location-cell');
+    expect(locCells.map((cell) => (cell.textContent ?? '').replace(/\s/g, ''))).toEqual(['+40➔4', '-46➔2']);
+    expect(locCells[0]).not.toHaveTextContent('奇可現貨');
+    expect(locCells[1]).not.toHaveTextContent('後方倉庫');
+    expect(screen.queryByText('廠商：甲商模型')).not.toBeInTheDocument();
+    expect(screen.getByText('淨變動 0')).toBeInTheDocument();
+    expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
+
+    // 切到「全部據點」後不帶 storeName，可看到公司總倉進貨單
+    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
+    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    await waitFor(() => expect(screen.getByText('廠商：甲商模型')).toBeInTheDocument());
+    expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull();
+
+    // 點擊分類篩選「進貨單」
+    await user.click(screen.getByRole('button', { name: '進貨單' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).toBe('receipt'));
+
+    // 點擊「理貨核對單」打開倉庫理貨清單彈窗
+    await user.click(screen.getByRole('button', { name: '理貨核對單' }));
+    expect(await screen.findByText('倉庫理貨清單')).toBeInTheDocument();
+  });
+
+  it('jumps from ProductDetailModal to product-filtered inventory logs', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    const skuCell = await screen.findByText('MGT-001');
+    await user.click(skuCell);
+
+    const viewLogsBtn = await screen.findByRole('button', { name: '查看此商品異動紀錄' });
+    await user.click(viewLogsBtn);
+
+    expect(window.location.hash).toBe('#/inventory/logs');
+    await waitFor(() => expect(screen.getByTestId('active-product-log-filter')).toBeInTheDocument());
+    expect(logQueries[logQueries.length - 1].get('productId')).toBe('prod-gtr');
+
+    // 點擊移除指定商品篩選
+    await user.click(within(screen.getByTestId('active-product-log-filter')).getByTitle('移除指定商品篩選'));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('productId')).toBeNull());
+  });
+
+  it('narrows the location dropdown to the selected store and resets when the location is out of range', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    const select = await screen.findByLabelText('據點：');
+    await waitFor(() => expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      '全部庫存據點',
+      '奇可現貨',
+      '預購保留',
+      '退貨品',
+    ]));
+
+    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
+    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    await waitFor(() =>
+      expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+        '全部庫存據點',
+        '奇可現貨',
+        '後方倉庫',
+        '公司總倉',
+        '退貨品',
+        '預購保留',
+        '台南現貨',
+      ])
+    );
+
+    await user.selectOptions(select, 'loc-wh');
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBe('loc-wh'));
+
+    await user.click(within(storeTabs).getByRole('button', { name: '奇可門市' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBeNull());
+    expect(select).toHaveValue('');
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      '全部庫存據點',
+      '奇可現貨',
+      '預購保留',
+      '退貨品',
+    ]);
+  });
+});
+
+describe('locationsForLogStoreFilter', () => {
+  const storeFilter = { kind: 'store' as const, storeName: '奇可門市' };
+
+  async function loadHelper() {
+    const mod = await import('./hooks/useInventoryLogs');
+    return mod;
+  }
+
+  it("lists only the selected store's 3 bound locations in 可售 / 預購 / 退貨 order", async () => {
+    const { locationsForLogStoreFilter } = await loadHelper();
+    const names = locationsForLogStoreFilter(LOCATIONS, storeFilter, STORES).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '預購保留', '退貨品']);
+  });
+
+  it('keeps all locations in the given order when 全部據點 is selected', async () => {
+    const { locationsForLogStoreFilter, ALL_LOCATIONS_LOG_FILTER } = await loadHelper();
+    const names = locationsForLogStoreFilter(LOCATIONS, ALL_LOCATIONS_LOG_FILTER, STORES).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '後方倉庫', '公司總倉', '退貨品', '預購保留', '台南現貨']);
+  });
+
+  it('does not add 公司總倉 just because it is a system location, and dedupes shared bindings', async () => {
+    const { locationsForLogStoreFilter } = await loadHelper();
+    const shared = {
+      ...STORES[0],
+      inventoryLocationId: 'loc-main',
+      preorderInventoryLocationId: 'loc-main',
+      returnedInventoryLocationId: 'loc-defective',
+    };
+    const names = locationsForLogStoreFilter(LOCATIONS, storeFilter, [shared]).map((loc) => loc.name);
+    expect(names).toEqual(['奇可現貨', '退貨品']);
+  });
+});
+
+
+describe('inventoryLogDisplay helpers', () => {
+  const transferItem = STORE_LOG.items[0];
+  const receiptItem = WAREHOUSE_LOG.items[0];
+
+  it('compacts transfer and single-location summaries without repeating location names', async () => {
+    const { compactItemSummary, logTransferRouteLabel } = await import('./inventoryLogDisplay');
+    expect(compactItemSummary(transferItem)).toBe('調撥 4 台');
+    expect(compactItemSummary(receiptItem)).toBe('+10 台');
+    expect(
+      logTransferRouteLabel(STORE_LOG, LOCATIONS)
+    ).toBe('後方倉庫 → 奇可現貨');
+    expect(logTransferRouteLabel(WAREHOUSE_LOG, LOCATIONS)).toBeNull();
+  });
+});
+
+describe('inventory logs large document item list', () => {
+  const LARGE_LOG = {
+    ...STORE_LOG,
+    id: 'trf-bulk-40',
+    note: '大批調撥',
+    items: Array.from({ length: 40 }, (_, index) => {
+      const sku = `MGT-${String(index + 1).padStart(3, '0')}`;
+      return {
+        productId: `prod-bulk-${index + 1}`,
+        sku,
+        barcode: `47100000${10000 + index}`,
+        name: `展示車 ${sku}`,
+        brand: 'MINI GT',
+        summaryText: '後方倉庫 ➔ 奇可現貨 調撥 2 台',
+        changes: [
+          { location: 'loc-wh', locationName: '後方倉庫', oldQty: 5, newQty: 3, diff: -2 },
+          { location: 'loc-main', locationName: '奇可現貨', oldQty: 0, newQty: 2, diff: 2 },
+        ],
+      };
+    }),
+  };
+
+  beforeEach(async () => {
+    localStorage.clear();
+    localStorage.setItem('AUTH_TOKEN', 'pos-session');
+    window.location.hash = '#/inventory/logs';
+    window.__APP_CONFIG__ = liveConfig;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith('/inventory/locations')) return json(LOCATIONS);
+        if (url.pathname.endsWith('/auth/stores')) return json(STORES);
+        if (url.pathname.endsWith('/products')) {
+          return json({ items: [SAMPLE_PRODUCT], page: 1, pageSize: 50, total: 1 });
+        }
+        if (url.pathname.endsWith('/inventory/logs')) {
+          return json({ items: [LARGE_LOG], page: 1, pageSize: 20, total: 1 });
+        }
+        return json({ ok: true });
+      })
+    );
+
+    const { invalidateStoreAndLocationCaches } = await import('@/services/api/sharedCaches');
+    invalidateStoreAndLocationCaches();
+    const { useSessionStore } = await import('@/store/sessionStore');
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    const { useUiStore } = await import('@/store/uiStore');
+    useUiStore.setState({ activeTab: 'inventory', inventorySubTab: 'logs', inventoryLogProduct: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to expanded and pages 20 items at a time', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    const card = await screen.findByTestId('inventory-log-card');
+    expect(card).toHaveTextContent('共 40 品項');
+    expect(within(card).getByText('收合 ▲')).toBeInTheDocument();
+    expect(await screen.findByTestId('inventory-log-items-scroll')).toBeInTheDocument();
+    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(20);
+    expect(screen.getByTestId('inventory-log-show-more-items')).toHaveTextContent('顯示更多（尚有 20 品項）');
+    expect(screen.queryByText('展示車 MGT-021')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('在此單據搜尋品項')).not.toBeInTheDocument();
+    expect(screen.queryByText('據點欄在右側，可左右滑動查看 →')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('inventory-log-show-more-items'));
+    expect(await screen.findByText('展示車 MGT-021')).toBeInTheDocument();
+    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(40);
+    expect(screen.queryByTestId('inventory-log-show-more-items')).not.toBeInTheDocument();
+
+    await user.click(within(card).getByText('收合 ▲'));
+    expect(screen.queryByTestId('inventory-log-items-scroll')).not.toBeInTheDocument();
+    expect(within(card).getByText('展開 ▼')).toBeInTheDocument();
+  });
+});

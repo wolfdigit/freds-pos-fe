@@ -5,6 +5,7 @@ import { formatCurrency } from '@/utils/currency';
 import { Spinner } from '@/components/feedback/Spinner';
 import { useLocations } from '../hooks/useLocations';
 import { orderLocationsForStore } from '../locationOrder';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 
 interface ProductTableProps {
   products: Product[];
@@ -47,7 +48,7 @@ export function ProductTable({
     products.forEach((product) => {
       product.inventories?.forEach((row) => {
         if (row.location && !seen.has(row.location) && !extra.has(row.location)) {
-          extra.set(row.location, row.locationName || row.location);
+          extra.set(row.location, resolveLocationDisplayName(row.location, apiLocations, row.locationName));
         }
       });
     });

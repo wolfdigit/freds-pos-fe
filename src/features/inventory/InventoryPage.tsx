@@ -9,9 +9,11 @@ import { StockAdjustmentReceiptModal } from './components/StockAdjustmentReceipt
 import { RestockModal } from './components/RestockModal';
 import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
 import { ProductEditModal } from './components/ProductEditModal';
+import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams, StockLocation } from '@/types/product';
 import type { InventoryItemAdjustment, InventoryLocationChange } from '@/types/inventory';
 import { useLocations } from './hooks/useLocations';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { Button } from '@/components/common/Button';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -103,6 +105,9 @@ export function InventoryPage() {
   const storeLabel = otherStoreSelected && focusStore ? `「${focusStore}」` : '本門市';
   // 進貨預設進到所選門市（全部商品時是登入門市）的可售地點。
   const restockStore = findStore(stores, focusStore);
+  const inventorySubTab = useUiStore((s) => s.inventorySubTab);
+  const setInventorySubTab = useUiStore((s) => s.setInventorySubTab);
+  const navigateToProductLogs = useUiStore((s) => s.navigateToProductLogs);
   const {
     keyword,
     setKeyword,
@@ -114,7 +119,12 @@ export function InventoryPage() {
     loadMore,
     reload,
     pinProduct,
-  } = useProductList({ stockFilters, enabled: filterReady, keepVisible: draftedProducts, scope: productScope });
+  } = useProductList({
+    stockFilters,
+    enabled: filterReady && inventorySubTab === 'products',
+    keepVisible: draftedProducts,
+    scope: productScope,
+  });
 
   const [transferTarget, setTransferTarget] = useState<Product | null>(null);
   const [selectedDetailProduct, setSelectedDetailProduct] = useState<Product | null>(null);
@@ -182,7 +192,7 @@ export function InventoryPage() {
         if (pDraft[loc] !== undefined) {
           const origStock = p.inventories.find((s) => s.location === loc);
           const origQty = origStock?.quantity ?? 0;
-          const locName = origStock?.locationName || loc;
+          const locName = resolveLocationDisplayName(loc, locations, origStock?.locationName);
           const newQty = pDraft[loc];
           const diff = newQty - origQty;
           if (diff !== 0) {
@@ -229,7 +239,7 @@ export function InventoryPage() {
     }
 
     return list;
-  }, [products, draftStocks, draftProducts]);
+  }, [products, draftStocks, draftProducts, locations]);
 
   const modifiedCount = pendingAdjustments.length;
 
@@ -266,6 +276,42 @@ export function InventoryPage() {
 
   return (
     <div className="space-y-4 text-base">
+      {/* 頂部子頁籤切換：[商品庫存管理] / [庫存異動紀錄] */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3"
+        data-testid="inventory-subtabs"
+      >
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('products')}
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm font-bold transition-all ${
+              inventorySubTab === 'products'
+                ? 'bg-cyan-500 text-zinc-950 shadow-sm'
+                : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            商品庫存管理
+            {modifiedCount > 0 ? `（未儲存 ${modifiedCount}）` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('logs')}
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm font-bold transition-all ${
+              inventorySubTab === 'logs'
+                ? 'bg-cyan-500 text-zinc-950 shadow-sm'
+                : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            庫存異動紀錄
+          </button>
+        </div>
+      </div>
+
+      {inventorySubTab === 'logs' ? (
+        <InventoryLogsView enabled={inventorySubTab === 'logs'} />
+      ) : (
+        <>
       {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 w-full max-w-2xl">
@@ -420,6 +466,7 @@ export function InventoryPage() {
       <StockAdjustmentConfirmModal
         open={isConfirmModalOpen}
         adjustments={pendingAdjustments}
+        locations={locations}
         onClose={() => setIsConfirmModalOpen(false)}
         onSuccess={handleBatchSaveSuccess}
       />
@@ -439,16 +486,18 @@ export function InventoryPage() {
       <StockAdjustmentReceiptModal
         open={isReceiptModalOpen}
         adjustments={receiptAdjustments}
+        locations={locations}
         onClose={() => setIsReceiptModalOpen(false)}
       />
 
-      {/* 商品詳情彈窗 (含編輯模式按鈕) */}
+      {/* 商品詳情彈窗 (含編輯模式按鈕與查看此商品異動紀錄捷徑) */}
       <ProductDetailModal
         open={!!selectedDetailProduct}
         product={selectedDetailProduct}
         onClose={() => setSelectedDetailProduct(null)}
         showAddToCart={false}
         onEdit={handleEditProductFromDetail}
+        onViewLogs={(p) => navigateToProductLogs({ id: p.id, sku: p.sku, name: p.name })}
       />
 
       {/* 商品編輯彈窗 */}
@@ -457,6 +506,8 @@ export function InventoryPage() {
         onClose={() => setEditingProduct(null)}
         onSuccess={reload}
       />
+        </>
+      )}
     </div>
   );
 }
