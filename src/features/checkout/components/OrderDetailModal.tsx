@@ -73,24 +73,23 @@ export function OrderDetailModal({
     }
   };
 
-  const renderPaymentBadge = (payments: CheckoutOrder['payments']) => {
+  const paymentBadgeColor = (type: string): 'emerald' | 'purple' | 'cyan' | 'amber' | 'zinc' => {
+    if (type === 'cash') return 'emerald';
+    if (type.startsWith('bank_transfer')) return 'purple';
+    if (type.startsWith('credit_card')) return 'cyan';
+    if (type === 'line_pay') return 'amber';
+    return 'zinc';
+  };
+
+  // 付款方式只在單號旁的標籤顯示：每筆付款一個標籤；多筆時附上金額。
+  const renderPaymentBadges = (payments: CheckoutOrder['payments']) => {
     if (!payments || payments.length === 0) return <Badge color="zinc">未標示</Badge>;
-    if (payments.length > 1) return <Badge color="purple">組合支付 ({payments.length})</Badge>;
-    const p = payments[0];
-    switch (p.type) {
-      case 'cash':
-        return <Badge color="emerald">{paymentMethodLabel(p.type)}</Badge>;
-      case 'bank_transfer_ctbc':
-      case 'bank_transfer_ubot':
-        return <Badge color="purple">{paymentMethodLabel(p.type)}</Badge>;
-      case 'credit_card_physical':
-      case 'credit_card_online':
-        return <Badge color="cyan">{paymentMethodLabel(p.type)}</Badge>;
-      case 'line_pay':
-        return <Badge color="amber">{paymentMethodLabel(p.type)}</Badge>;
-      default:
-        return <Badge color="zinc">{paymentMethodLabel(p.type, p.name)}</Badge>;
-    }
+    return payments.map((p, i) => (
+      <Badge key={i} color={paymentBadgeColor(p.type)}>
+        {paymentMethodLabel(p.type, p.name)}
+        {payments.length > 1 && <span className="ml-1">{formatCurrency(p.amount)}</span>}
+      </Badge>
+    ));
   };
 
 
@@ -106,12 +105,14 @@ export function OrderDetailModal({
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3">
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-mono text-xl font-bold text-cyan-300 select-text">
                   {order.orderNumber}
                 </span>
                 {renderStatusBadge(order.status)}
-                {renderPaymentBadge(order.payments)}
+                <span className="contents" data-testid="order-payment-badges">
+                  {renderPaymentBadges(order.payments)}
+                </span>
               </div>
               <p className="mt-1 font-mono text-xs text-zinc-400">
                 銷售時間：{formatDateTime(order.createdAt)} · 收銀員：
@@ -159,6 +160,16 @@ export function OrderDetailModal({
               )}
             </div>
           </div>
+
+          {order.note && (
+            <div
+              className="flex items-start gap-3 text-xs bg-zinc-900/60 rounded-lg p-2.5 border border-zinc-800/60"
+              data-testid="order-note"
+            >
+              <span className="text-zinc-400 shrink-0">訂單備註：</span>
+              <span className="text-amber-300 whitespace-pre-wrap break-words">{order.note}</span>
+            </div>
+          )}
         </div>
 
         {/* 當前退貨品項提示橫幅 (若從退貨列表點入) */}
@@ -277,30 +288,8 @@ export function OrderDetailModal({
           </div>
         </div>
 
-        {/* 付款明細與金額結算 */}
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          {/* 左欄：付款明細 */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5 space-y-2 text-xs font-mono">
-            <p className="text-zinc-400 font-bold border-b border-zinc-800/80 pb-1">付款明細</p>
-            <div className="space-y-1 text-zinc-300">
-              {order.payments.map((p, i) => (
-                <div key={i} className="flex justify-between items-center">
-                  <span>{paymentMethodLabel(p.type, p.name)}：</span>
-                  <span className="font-bold text-zinc-100">{formatCurrency(p.amount)}</span>
-                </div>
-              ))}
-            </div>
-
-            {order.note && (
-              <div className="border-t border-zinc-800/80 pt-2 text-zinc-400 space-y-1">
-                <p>
-                  訂單備註：<span className="text-amber-300">{order.note}</span>
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* 右欄：金額結算彙整 */}
+        {/* 金額結算彙整 */}
+        <div className="pt-1">
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5 space-y-2 text-xs font-mono">
             <p className="text-zinc-400 font-bold border-b border-zinc-800/80 pb-1">金額結算彙整</p>
             <div className="space-y-1.5 text-zinc-300">

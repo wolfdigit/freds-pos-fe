@@ -71,10 +71,38 @@ describe('OrderDetailModal 更改付款方式', () => {
     expect(screen.queryByText(/找零/)).toBeNull();
   });
 
-  it('titles the payment section 付款明細 (no 發票)', () => {
+  it('has no separate 付款明細 card; the method is a tag next to the order number', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
-    expect(screen.getByText('付款明細')).toBeInTheDocument();
+    expect(screen.queryByText('付款明細')).toBeNull();
     expect(screen.queryByText(/支付與發票明細/)).toBeNull();
+    expect(screen.getByTestId('order-payment-badges')).toHaveTextContent('信用卡');
+    expect(screen.getByText('金額結算彙整')).toBeInTheDocument();
+  });
+
+  it('shows one tag per payment with amounts when there are several', () => {
+    render(
+      <OrderDetailModal
+        open
+        onClose={vi.fn()}
+        order={order({
+          payments: [
+            { type: 'cash', name: '現金', amount: 60 },
+            { type: 'line_pay', name: 'LINE Pay', amount: 40 },
+          ],
+        })}
+      />,
+    );
+    const badges = screen.getByTestId('order-payment-badges');
+    expect(badges).toHaveTextContent('現金NT$ 60');
+    expect(badges).toHaveTextContent('LINE PayNT$ 40');
+    expect(badges).not.toHaveTextContent('組合支付');
+  });
+
+  it('shows the order note in its own row only when present', () => {
+    const { rerender } = render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
+    expect(screen.queryByTestId('order-note')).toBeNull();
+    rerender(<OrderDetailModal open order={order({ note: 'QA-下午取貨' })} onClose={vi.fn()} />);
+    expect(screen.getByTestId('order-note')).toHaveTextContent('訂單備註：QA-下午取貨');
   });
 
   it('has no history section when nothing changed', () => {
