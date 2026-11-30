@@ -140,7 +140,9 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
         {/* 1. 廠牌與比例 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="create-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">商品廠牌 (Brand) *</label>
+            <label htmlFor="create-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">
+              商品廠牌 (Brand) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="create-product-brand"
               value={brand}
@@ -170,7 +172,9 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
         {/* 2. 貨號與國際條碼 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="create-product-sku" className="mb-1 block text-sm font-medium text-zinc-300">商品貨號 (SKU) *</label>
+            <label htmlFor="create-product-sku" className="mb-1 block text-sm font-medium text-zinc-300">
+              商品貨號 (SKU) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="create-product-sku"
               monospace
@@ -181,7 +185,9 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
             {errors.sku && <p className="mt-1 text-xs font-medium text-rose-300">{errors.sku}</p>}
           </div>
           <div>
-            <label htmlFor="create-product-barcode" className="mb-1 block text-sm font-medium text-zinc-300">國際條碼 (Barcode) *</label>
+            <label htmlFor="create-product-barcode" className="mb-1 block text-sm font-medium text-zinc-300">
+              國際條碼 (Barcode) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="create-product-barcode"
               monospace
@@ -195,7 +201,9 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
 
         {/* 3. 商品品名 */}
         <div>
-          <label htmlFor="create-product-name" className="mb-1 block text-sm font-medium text-zinc-300">商品品名 *</label>
+          <label htmlFor="create-product-name" className="mb-1 block text-sm font-medium text-zinc-300">
+            商品品名 <span className="text-rose-400">*</span>
+          </label>
           <Input
             id="create-product-name"
             value={name}
@@ -208,7 +216,9 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
         {/* 4. 定價與規格 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="create-product-price" className="mb-1 block text-sm font-medium text-zinc-300">建議售價 (MSRP / 門市定價) *</label>
+            <label htmlFor="create-product-price" className="mb-1 block text-sm font-medium text-zinc-300">
+              建議售價 (MSRP / 門市定價) <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="create-product-price"
               monospace

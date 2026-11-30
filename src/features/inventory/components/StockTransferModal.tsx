@@ -117,7 +117,9 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="mb-2 block text-sm font-semibold text-amber-400">1. 來源地點</label>
+            <label className="mb-2 block text-sm font-semibold text-amber-400">
+              1. 來源地點 <span className="text-rose-400">*</span>
+            </label>
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {locations.map((location) => {
                 const qty = getQty(location.value);
@@ -143,7 +145,9 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
             </div>
           </div>
           <div>
-            <label className="mb-2 block text-sm font-semibold text-cyan-400">2. 目標地點</label>
+            <label className="mb-2 block text-sm font-semibold text-cyan-400">
+              2. 目標地點 <span className="text-rose-400">*</span>
+            </label>
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {locations.map((location) => {
                 const qty = getQty(location.value);
@@ -173,7 +177,9 @@ export function StockTransferModal({ product, onClose, onTransferred }: StockTra
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium text-zinc-300">3. 這個商品的調撥數量</label>
+          <label className="mb-1 block text-sm font-medium text-zinc-300">
+            3. 這個商品的調撥數量 <span className="text-rose-400">*</span>
+          </label>
           <Input
             monospace
             type="number"

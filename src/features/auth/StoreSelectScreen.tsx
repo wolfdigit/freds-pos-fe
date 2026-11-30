@@ -149,7 +149,7 @@ export function StoreSelectScreen() {
                 目前還沒有門市。可以先建立第一間，或先進入系統管理庫存點，之後再在設定裡建立門市。
               </p>
               <label htmlFor="first-store-name" className="block text-sm font-medium text-zinc-300">
-                門市名稱
+                門市名稱 <span className="text-rose-400">*</span>
               </label>
               <Input
                 id="first-store-name"
@@ -179,7 +179,7 @@ export function StoreSelectScreen() {
               ) : (
                 <>
                   <label className="block text-sm text-zinc-300" htmlFor="first-store-normal">
-                    正常貨庫存點
+                    正常貨庫存點 <span className="text-rose-400">*</span>
                     <select
                       id="first-store-normal"
                       value={normalLocationId}
@@ -192,7 +192,7 @@ export function StoreSelectScreen() {
                     </select>
                   </label>
                   <label className="block text-sm text-zinc-300" htmlFor="first-store-returned">
-                    退貨庫存點
+                    退貨庫存點 <span className="text-rose-400">*</span>
                     <select
                       id="first-store-returned"
                       value={returnedLocationId}

@@ -263,7 +263,9 @@ export function Header() {
       <Modal open={customStoreOpen} onClose={() => setCustomStoreOpen(false)} title="自訂登入門市">
         <form onSubmit={handleCustomStoreSubmit} className="space-y-4 text-sm text-zinc-200">
           <div>
-            <label htmlFor="custom-store-name" className="mb-1 block text-sm font-medium text-zinc-300">門市名稱</label>
+            <label htmlFor="custom-store-name" className="mb-1 block text-sm font-medium text-zinc-300">
+              門市名稱 <span className="text-rose-400">*</span>
+            </label>
             <Input
               id="custom-store-name"
               value={customStoreName}

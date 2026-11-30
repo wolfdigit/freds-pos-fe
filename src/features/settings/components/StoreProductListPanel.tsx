@@ -291,7 +291,7 @@ export function StoreProductListPanel({
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
         <label className="text-sm text-zinc-300">
-          從其他門市複製清單
+          從其他門市複製清單 <span className="text-rose-400">*</span>
           <select
             aria-label="複製來源門市"
             value={copySource}

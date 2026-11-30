@@ -479,7 +479,7 @@ export function RestockModal({
           <div className="flex items-start gap-3">
             <div className="flex-1 relative">
               <label className="mb-1 block text-xs font-semibold text-cyan-300">
-                1. 掃描或輸入國際條碼 / 貨號 *
+                1. 掃描或輸入國際條碼 / 貨號 <span className="text-rose-400">*</span>
               </label>
               <Input
                 ref={inputRef}
@@ -492,7 +492,9 @@ export function RestockModal({
               />
             </div>
             <div className="w-44">
-              <label className="mb-1 block text-xs font-semibold text-zinc-300">2. 進貨目標地點</label>
+              <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                2. 進貨目標地點 <span className="text-rose-400">*</span>
+              </label>
               <select
                 value={targetLocation}
                 onChange={(e) => setTargetLocation(e.target.value)}
@@ -506,7 +508,9 @@ export function RestockModal({
               </select>
             </div>
             <div className="w-28">
-              <label className="mb-1 block text-xs font-semibold text-zinc-300">3. 數量</label>
+              <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                3. 數量 <span className="text-rose-400">*</span>
+              </label>
               <Input
                 monospace
                 type="number"
