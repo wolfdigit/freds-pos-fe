@@ -1,6 +1,7 @@
 import { getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
+import { SpoilerText } from '@/components/common/SpoilerText';
 import { cn } from '@/utils/cn';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
@@ -97,9 +98,17 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
             <p className="text-xs font-medium text-zinc-400 flex items-center">
               <span>偏好與備註</span>
             </p>
-            <p className="mt-1 text-xs text-zinc-200 line-clamp-2 select-text">
-              {customer.note || '暫無備註資訊'}
-            </p>
+            <div className="mt-1 text-xs">
+              {customer.note ? (
+                <SpoilerText
+                  resetKey={customer.id}
+                  text={customer.note}
+                  className="text-zinc-200 [&>span]:line-clamp-2"
+                />
+              ) : (
+                <p className="text-zinc-500 select-text">暫無備註資訊</p>
+              )}
+            </div>
           </div>
         </div>
       </div>
