@@ -5,7 +5,6 @@ import {
   compactItemSummary,
   itemSummaryBadgeClass,
   LOG_ITEM_PAGE_SIZE,
-  matchesLogItemQuery,
 } from '../inventoryLogDisplay';
 
 interface InventoryLogItemsTableProps {
@@ -15,7 +14,6 @@ interface InventoryLogItemsTableProps {
 }
 
 export function InventoryLogItemsTable({ log, locations, orderedLocations }: InventoryLogItemsTableProps) {
-  const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(LOG_ITEM_PAGE_SIZE);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hScroll, setHScroll] = useState({ overflow: false, thumbPct: 0, leftPct: 0 });
@@ -25,16 +23,10 @@ export function InventoryLogItemsTable({ log, locations, orderedLocations }: Inv
     [log.items, locations, orderedLocations]
   );
 
-  const filteredItems = useMemo(
-    () => log.items.filter((item) => matchesLogItemQuery(item, query)),
-    [log.items, query]
-  );
-  const visibleItems = filteredItems.slice(0, visibleCount);
-  const hiddenCount = Math.max(0, filteredItems.length - visibleItems.length);
-  const showToolbar = log.items.length > LOG_ITEM_PAGE_SIZE;
+  const visibleItems = log.items.slice(0, visibleCount);
+  const hiddenCount = Math.max(0, log.items.length - visibleItems.length);
 
   useEffect(() => {
-    setQuery('');
     setVisibleCount(LOG_ITEM_PAGE_SIZE);
   }, [log.id, log.sourceType]);
 
@@ -66,7 +58,7 @@ export function InventoryLogItemsTable({ log, locations, orderedLocations }: Inv
       window.removeEventListener('resize', update);
       observer?.disconnect();
     };
-  }, [columns.length, visibleItems.length, query]);
+  }, [columns.length, visibleItems.length]);
 
   const onHScrollbarPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const scroller = scrollRef.current;
@@ -93,26 +85,6 @@ export function InventoryLogItemsTable({ log, locations, orderedLocations }: Inv
 
   return (
     <div className="border-t border-zinc-800/80 bg-zinc-950/50">
-      {showToolbar && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800/70 px-3 py-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setVisibleCount(LOG_ITEM_PAGE_SIZE);
-            }}
-            placeholder="在此單據搜尋貨號／品名／條碼／品牌..."
-            aria-label="在此單據搜尋品項"
-            className="min-h-9 min-w-[220px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
-          />
-          <span className="text-xs font-mono text-zinc-400 whitespace-nowrap">
-            顯示 {visibleItems.length} / {filteredItems.length} 品項
-            {query.trim() && filteredItems.length !== log.items.length ? `（共 ${log.items.length}）` : ''}
-          </span>
-        </div>
-      )}
-
       <div className="relative">
         <div
           ref={scrollRef}
@@ -261,7 +233,7 @@ export function InventoryLogItemsTable({ log, locations, orderedLocations }: Inv
           <button
             type="button"
             data-testid="inventory-log-show-all-items"
-            onClick={() => setVisibleCount(filteredItems.length)}
+            onClick={() => setVisibleCount(log.items.length)}
             className="text-xs font-semibold text-zinc-400 underline hover:text-zinc-200"
           >
             顯示全部

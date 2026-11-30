@@ -314,15 +314,6 @@ describe('inventoryLogDisplay helpers', () => {
     ).toBe('後方倉庫 → 奇可現貨');
     expect(logTransferRouteLabel(WAREHOUSE_LOG, LOCATIONS)).toBeNull();
   });
-
-  it('matches sku, barcode, name and hyphen-insensitive queries', async () => {
-    const { matchesLogItemQuery } = await import('./inventoryLogDisplay');
-    expect(matchesLogItemQuery(transferItem, 'MGT-001')).toBe(true);
-    expect(matchesLogItemQuery(transferItem, 'mgt001')).toBe(true);
-    expect(matchesLogItemQuery(transferItem, '4710000000111')).toBe(true);
-    expect(matchesLogItemQuery(transferItem, 'R34')).toBe(true);
-    expect(matchesLogItemQuery(transferItem, '不存在')).toBe(false);
-  });
 });
 
 describe('inventory logs large document item list', () => {
@@ -381,7 +372,7 @@ describe('inventory logs large document item list', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to expanded, pages 20 items, and can filter within the document', async () => {
+  it('defaults to expanded and pages 20 items at a time', async () => {
     const user = userEvent.setup();
     const { InventoryPage } = await import('./InventoryPage');
     render(<InventoryPage />);
@@ -391,19 +382,15 @@ describe('inventory logs large document item list', () => {
     expect(within(card).getByText('收合 ▲')).toBeInTheDocument();
     expect(await screen.findByTestId('inventory-log-items-scroll')).toBeInTheDocument();
     expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(20);
-    expect(screen.getByText('顯示 20 / 40 品項')).toBeInTheDocument();
+    expect(screen.getByTestId('inventory-log-show-more-items')).toHaveTextContent('顯示更多（尚有 20 品項）');
     expect(screen.queryByText('展示車 MGT-021')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('在此單據搜尋品項')).not.toBeInTheDocument();
     expect(screen.queryByText('據點欄在右側，可左右滑動查看 →')).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('inventory-log-show-more-items'));
     expect(await screen.findByText('展示車 MGT-021')).toBeInTheDocument();
     expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(40);
     expect(screen.queryByTestId('inventory-log-show-more-items')).not.toBeInTheDocument();
-
-    await user.type(screen.getByLabelText('在此單據搜尋品項'), 'MGT-007');
-    expect(await screen.findByText('展示車 MGT-007')).toBeInTheDocument();
-    expect(screen.getAllByTestId('inventory-log-item-summary')).toHaveLength(1);
-    expect(screen.queryByText('展示車 MGT-001')).not.toBeInTheDocument();
 
     await user.click(within(card).getByText('收合 ▲'));
     expect(screen.queryByTestId('inventory-log-items-scroll')).not.toBeInTheDocument();

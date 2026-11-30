@@ -69,17 +69,6 @@ export function logTransferRouteLabel(
   return label;
 }
 
-export function matchesLogItemQuery(item: InventoryItemAdjustment, rawQuery: string): boolean {
-  const query = rawQuery.trim().toLowerCase();
-  if (!query) return true;
-  const compact = query.replace(/[-\s]/g, '');
-  const fields = [item.sku, item.barcode ?? '', item.name, item.brand ?? ''];
-  return fields.some((text) => {
-    const lower = text.toLowerCase();
-    return lower.includes(query) || lower.replace(/[-\s]/g, '').includes(compact);
-  });
-}
-
 export function buildLogLocationColumns(
   items: InventoryItemAdjustment[],
   locations: InventoryLocationDto[],
