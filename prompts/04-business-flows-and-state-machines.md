@@ -9,8 +9,9 @@
 | 中文 UI 用語 | 程式碼識別符 | 說明 |
 | :--- | :--- | :--- |
 | 手動改價 (Inline 即時編輯) | `updateItemPrice()` / `isManualPrice` | 清單單價輸入框直接覆寫單價 |
-| 前往結帳付款 | `PaymentModal` / `createCheckoutOrder()` | 組合支付彈窗 |
+| 前往結帳付款 | `PaymentModal` / `createCheckoutOrder()` | 付款方式彈窗（單一付款方式） |
 | 貨到付款 | `PaymentMethodType: 'cod'` | 付款方式之一 |
+| 更改付款方式 | `EditOrderPaymentsModal` / `updateOrderPayments()` | 日報表訂單詳情事後更改付款方式 |
 
 ---
 
@@ -117,18 +118,15 @@ interface PriceCalculationResult {
 
 ---
 
-## 4. 組合支付與找零精算機制 (Multi-Tender Payments)
+## 4. 付款方式與事後更改 (Payment Method)
 
-門市常見顧客身上現金不足，要求「千元鈔付現 $1,620，剩下 $6,000 刷卡」：
-
-1. **支付清單維護**：
-   - 支援加入多筆 `PaymentTender`（例：Tender 1 刷卡 $6,000；Tender 2 現金 $1,620）。
-   - Mockup 階段 UI 僅顯示：`現金`、`信用卡`、`LINE Pay`、`銀行轉帳`。
-2. **現金找零公式**：
-   - 假設應付現金為 \( A_{\text{due}} \)，顧客給予鈔票金額為 \( A_{\text{cash\_in}} \)：
-   $$\text{Change} = A_{\text{cash\_in}} - A_{\text{due}}$$
-   - 只有在 \( A_{\text{cash\_in}} \ge A_{\text{due}} \) 時允許確認出單。
-3. **完成結帳的前置條件**：見 §1.3。
+1. **結帳只選一種付款方式**：`PaymentModal` 送出一筆 `PaymentTender`，金額等於應收總金額；退款單（負數）名稱加「退款」。不支援組合支付。
+2. **不記錄收現與找零**：不輸入實收現金、不計算找零；`PaymentTender` 與後端 `checkout_payment` 都沒有 `tenderedCash` / `changeAmount`（`tendered_cash` / `change_amount`）欄位。
+3. **事後更改付款方式**（`PATCH /checkout/orders/{orderId}/payments`，FE `updateOrderPayments()`）：
+   - 只改每筆付款的 `type`，筆數與金額不變；名稱由後端依類型重新產生。原因選填。內容沒變時不寫紀錄。
+   - 權限：管理員可改任何門市的單；店員只能改 `branchId` 等於登入門市的單，否則 403 `PAYMENT_EDIT_FORBIDDEN`。不限日期；退款單、有退貨的原單、零元換貨單都可改。
+   - 每次更改寫入 `checkout_payment_change`（更改時間、更改人、門市、整張單付款明細的 before/after、原因），訂單回應帶 `paymentChanges[]`。
+4. **完成結帳的前置條件**：見 §1.3。
 
 ---
 

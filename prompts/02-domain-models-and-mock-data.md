@@ -162,7 +162,7 @@ export interface CheckoutOrder {
   discountAmount: number;  // 優惠折抵
   shippingFee: number;     // 運費 (若寄送)
   totalAmount: number;     // 應收總額
-  payments: PaymentTender[]; // 支援多元/組合支付
+  payments: PaymentTender[]; // 結帳只選一種付款方式（陣列只有一筆）；可於日報表事後更改，見 paymentChanges
   invoice: InvoiceInfo;
   earnedPoints: number;    // 本次新增點數
   usedPoints: number;      // 本次折抵點數
@@ -728,7 +728,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
 
 ### 2.3 歷史結帳單種子 (`INITIAL_ORDERS`)
 
-供「客戶會員 → 歷史結帳紀錄」與「補印收據」展示使用，預置 3 筆涵蓋手動改價、組合支付等情境：
+供「客戶會員 → 歷史結帳紀錄」與「補印收據」展示使用，預置 3 筆涵蓋手動改價、信用卡付款＋統編發票等情境：
 
 ```typescript
 export const INITIAL_ORDERS: CheckoutOrder[] = [
@@ -792,13 +792,12 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     shippingFee: 0,
     totalAmount: 7500,
     payments: [
-      { type: 'credit_card', name: '信用卡', amount: 5000, transactionRef: '1234' },
-      { type: 'bank_transfer', name: '銀行轉帳', amount: 2500, transactionRef: '67890' }
+      { type: 'credit_card', name: '信用卡', amount: 7500, transactionRef: '1234' }
     ],
     invoice: { type: 'tax_id', taxId: '83521409', buyerTitle: '極速模型工作室' },
     earnedPoints: 75,
     usedPoints: 0,
-    note: '組合支付（信用卡＋轉帳）',
+    note: '統編發票',
     createdAt: '2026-08-18T14:15:00Z'
   },
   {

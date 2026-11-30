@@ -164,27 +164,22 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
     }
   };
 
-  const paymentBadgeColor = (type: string): 'emerald' | 'purple' | 'cyan' | 'amber' | 'zinc' => {
-    if (type === 'cash') return 'emerald';
-    if (type.startsWith('bank_transfer')) return 'purple';
-    if (type.startsWith('credit_card')) return 'cyan';
-    if (type === 'line_pay') return 'amber';
-    return 'zinc';
-  };
-
-  // 結帳只會有一筆付款；舊資料若有多筆，逐筆列出付款方式。
-  const renderPaymentBadge = (payments: CheckoutOrder['payments']) => {
-    if (!payments || payments.length === 0) return <Badge color="zinc">未標示</Badge>;
-    return (
-      <span className="inline-flex flex-wrap gap-1" data-testid="history-payment-methods">
-        {payments.map((p, i) => (
-          <Badge key={i} color={paymentBadgeColor(p.type)}>
-            {paymentMethodLabel(p.type, p.name)}
-          </Badge>
-        ))}
-      </span>
-    );
-  };
+  // 付款方式寫在實收總計下方，與訂單詳情一致。結帳只會有一筆付款；舊資料若有多筆，逐筆列出金額。
+  const renderPaymentMethods = (payments: CheckoutOrder['payments']) => (
+    <div className="mt-0.5 font-mono text-sm text-zinc-300" data-testid="history-payment-methods">
+      {!payments || payments.length === 0 ? (
+        <span className="text-zinc-400">未標示</span>
+      ) : payments.length === 1 ? (
+        <span>{paymentMethodLabel(payments[0].type, payments[0].name)}</span>
+      ) : (
+        payments.map((p, i) => (
+          <span key={i} className="block">
+            {paymentMethodLabel(p.type, p.name)} {formatCurrency(p.amount)}
+          </span>
+        ))
+      )}
+    </div>
+  );
 
 
   const renderStatusBadge = (status: CheckoutOrder['status']) => {
@@ -242,7 +237,6 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-lg font-bold text-zinc-100">{order.orderNumber}</span>
                   {renderStatusBadge(order.status)}
-                  {renderPaymentBadge(order.payments)}
                 </div>
                 <p className="mt-1 font-mono text-sm text-zinc-400">
                   結帳時間：{formatDateTime(order.createdAt)} · 收銀員：{order.cashierName || '店長 Fred'}
@@ -255,6 +249,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
                   <p className="font-mono text-lg font-bold text-cyan-300">
                     {formatCurrency(order.totalAmount)}
                   </p>
+                  {renderPaymentMethods(order.payments)}
                 </div>
 
                 {hasReturnableItems && (
