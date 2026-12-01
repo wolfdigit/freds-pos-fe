@@ -333,7 +333,7 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
             <FilePicker
               label="商品建檔檔"
               required
-              hint="讀取商品編號、商品名稱、售價1、條碼、品牌、是否庫存、庫存量，以及類別編號。匯出檔後面的比例、規格、庫存等欄位會略過。"
+              hint="讀取「建檔」工作表的 類別編號、商品編號、商品名稱、售價1、條碼、是否庫存、庫存量；其他欄位忽略。"
               fileName={productFileName}
               disabled={reading || committing}
               onFile={readProductFile}

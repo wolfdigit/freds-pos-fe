@@ -64,36 +64,6 @@ describe('vendor workbook parsing', () => {
     expect(categories.size).toBe(9);
   });
 
-  it('keeps the seven import columns and ignores the extra columns on an exported store list', () => {
-    const headers = [
-      '商品編號', '商品名稱', '售價1', '條碼', '品牌', '是否庫存', '庫存量',
-      '比例', '規格', '材質', '顏色', 'VIP價', '門市現有庫存', '總庫存', '狀態', '備註', '建檔時間', '更新時間',
-    ];
-    expect(findColumn(headers, 'sku')).toBe(0);
-    expect(findColumn(headers, 'quantity')).toBe(6);
-    expect(findColumn(headers, 'brand')).toBe(4);
-    const cell = (v: string | number) => ({ v });
-    const parsed = parseProductSheet({
-      name: '門市商品清單',
-      rows: [
-        headers.map((v) => cell(v)),
-        ['SKU-1', '模型車', 100, '471', 'Mini GT', 1, 0, '1:64', '跑車', '合金', '紅', 90, 4, 12, '上架', '熱銷', '2026-11-01', '2026-11-30'].map((v) => cell(v)),
-      ],
-    });
-    expect(parsed.missingHeaders).toEqual([]);
-    expect(parsed.rows[0]).toMatchObject({
-      sku: 'SKU-1',
-      name: '模型車',
-      listPrice: 100,
-      barcode: '471',
-      brand: 'Mini GT',
-      isInventory: 1,
-      quantity: 0,
-    });
-    const imported = toImportRows(parsed.rows, []);
-    expect(imported[0]).toMatchObject({ brand: 'Mini GT', quantity: 0, listPrice: 100 });
-  });
-
   it('picks a sheet with 商品編號 when there is no 建檔 sheet', () => {
     const grid: SheetGrid = { name: '工作表1', rows: [[{ v: '商品編號' }, { v: '商品名稱' }, { v: '售價' }, { v: '條碼' }]] };
     expect(pickProductSheet([{ name: 'data', rows: [[{ v: '類別編號' }, { v: '類別名稱' }]] }, grid])).toBe(grid);

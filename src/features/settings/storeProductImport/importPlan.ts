@@ -61,7 +61,7 @@ export function toImportRows(rows: ParsedProductRow[], mapping: CategoryMappingR
     name: row.name,
     listPrice: row.listPrice,
     barcode: row.barcode,
-    brand: row.brand?.trim() || (row.categoryId && brands.get(row.categoryId)) || null,
+    brand: (row.categoryId && brands.get(row.categoryId)) || null,
     isInventory: row.isInventory,
     quantity: row.quantity,
     parseErrors: row.parseErrors.length ? row.parseErrors : undefined,
