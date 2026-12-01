@@ -69,14 +69,6 @@ export function ReportsPage() {
             className="flex items-center gap-1 text-xs px-2.5 py-1.5"
           />
           <ExportCsvButton
-            label="匯出訂單明細"
-            path="/checkout/orders/export"
-            params={{ ...orderExportParams, detail: true }}
-            fallbackFilename="order-details.csv"
-            testId="export-order-details"
-            className="flex items-center gap-1 text-xs px-2.5 py-1.5"
-          />
-          <ExportCsvButton
             label="匯出日報"
             path="/checkout/reports/daily/export"
             params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}

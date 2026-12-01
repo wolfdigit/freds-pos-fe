@@ -1,31 +1,38 @@
 /**
  * 假資料模式的匯出內容。每一條 export 路徑都回一小段 CSV（含 BOM），欄位用單號不用內部 id。
+ * 表頭跟後端匯出相同。銷售訂單一列一個品項，訂單欄位在同一張單的每一列重複。
  */
 export function mockExportCsv(path: string): string {
   const bom = '\uFEFF';
   const pathname = path.split('?')[0];
-  const params = new URLSearchParams(path.split('?')[1] ?? '');
 
   if (pathname === '/checkout/orders/export') {
-    if (params.get('detail') === 'true') {
-      return `${bom}orderNumber,sku,name,quantity,unitPrice\nSO-1001,SKU-1,模型車,1,100\n`;
-    }
-    return `${bom}orderNumber,totalAmount,status\nSO-1001,100,completed\n`;
+    return (
+      `${bom}訂單編號,時間,門市,收銀員,會員,電話,金額,商品小計,折讓,點數折抵,運費,付款方式,退貨狀態,退貨件數,備註,SKU,條碼,品名,數量,單價,小計,品項點數折抵,預購取貨,退貨\n` +
+      `SO-1001,2026-11-30 14:05:00,奇可門市,店員甲,王小明,0912000000,300,300,0,0,0,現金 200、LINE Pay 100,正常完成,0,,SKU-1,4710001,模型車,1,100,100,0,否,否\n` +
+      `SO-1001,2026-11-30 14:05:00,奇可門市,店員甲,王小明,0912000000,300,300,0,0,0,現金 200、LINE Pay 100,正常完成,0,,SKU-2,4710002,展示盒,2,100,200,0,否,否\n`
+    );
   }
   if (pathname === '/checkout/reports/daily/export') {
-    return `${bom}businessDate,storeName\n2026-11-30,奇可門市\n`;
+    return (
+      `${bom}日期,門市,營業額,訂單數,銷售件數,折讓,點數折抵,退貨件數,退貨單數,退貨金額,現金淨額,現金流入,現金流出,現金,轉帳(中信),轉帳(聯邦),信用卡,官網刷卡,LINE Pay,貨到付款\n` +
+      `2026-11-30,奇可門市,300,1,3,0,0,0,0,0,200,200,0,200,0,0,0,0,100,0\n`
+    );
   }
   if (pathname === '/products/export') {
-    return `${bom}sku,name,totalInventory\nSKU-1,模型車,2\n`;
+    return `${bom}SKU,條碼,品名,廠牌,比例,門市定價,後方倉庫,合計\nSKU-1,4710001,模型車,Mini GT,1:64,100,2,2\n`;
   }
   if (pathname === '/inventory/logs/export') {
-    return `${bom}category,orderNumber,operatorName\nreceipt,,店員甲\n`;
+    return `${bom}單據類型,時間,單號/訂單編號,來源地點,目的地點,SKU,品名,數量變化,原因,操作人\n進貨入庫,2026-11-30 10:00:00,,,後方倉庫,SKU-1,模型車,2,進貨,店員甲\n`;
   }
   if (pathname === '/customers/export') {
-    return `${bom}name,phone\n王小明,0912000000\n`;
+    return `${bom}姓名,電話,信箱,會員等級,累積消費,備註,建檔時間,建檔人員,更新時間,更新人員\n王小明,0912000000,wang@example.com,普通,300,,2026-11-01 09:00:00,店員甲,2026-11-30 14:05:00,店員甲\n`;
   }
   if (/^\/system\/stores\/[^/]+\/products\/export$/.test(pathname)) {
-    return `${bom}sku,name,inList\nSKU-1,模型車,true\n`;
+    return (
+      `${bom}商品編號,商品名稱,售價1,條碼,品牌,是否庫存,庫存量,比例,規格,材質,顏色,VIP價,門市現有庫存,總庫存,狀態,備註,建檔時間,更新時間\n` +
+      `SKU-1,模型車,100,4710001,Mini GT,1,0,1:64,跑車,合金,紅,90,4,12,上架,熱銷,2026-11-01 09:00:00,2026-11-30 14:05:00\n`
+    );
   }
   return `${bom}value\nok\n`;
 }

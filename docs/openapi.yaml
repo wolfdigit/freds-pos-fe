@@ -769,9 +769,9 @@ paths:
       description: |
         Same filters as `GET /checkout/orders`, including `businessDate` (the daily report's date).
         `page` and `pageSize` are ignored.
-        `detail=true` exports one row per order line (訂單明細). Without it, one row per order (銷售訂單).
-        `Content-Disposition: attachment; filename*=UTF-8''orders_<YYYYMMDD-HHmm>.csv`
-        (detail files use `order-details_<YYYYMMDD-HHmm>.csv`).
+        One row per order line. Order-level fields (金額, 退貨狀態, 付款方式, 電話, and the rest of the order)
+        repeat on every row that shares the same 訂單編號.
+        `Content-Disposition: attachment; filename*=UTF-8''銷售訂單_<YYYYMMDD-HHmm>.csv`.
       parameters:
         - name: customerId
           in: query
@@ -826,12 +826,6 @@ paths:
           in: query
           schema:
             type: string
-        - name: detail
-          in: query
-          schema:
-            type: boolean
-            default: false
-          description: true = one row per order line
       responses:
         '200':
           description: CSV attachment
@@ -1323,7 +1317,9 @@ paths:
       summary: Export one store's product list as CSV
       description: |
         Same filters as `GET /system/stores/{storeName}/products` (`keyword`, `inList`). `page` and `pageSize` are ignored.
-        `Content-Disposition: attachment; filename*=UTF-8''store-products_<YYYYMMDD-HHmm>.csv`.
+        The first seven columns are the import fields (商品編號, 商品名稱, 售價1, 條碼, 品牌, 是否庫存, 庫存量).
+        Extra product and stock columns follow and are ignored on re-import.
+        `Content-Disposition: attachment; filename*=UTF-8''門市商品清單_<YYYYMMDD-HHmm>.csv`.
         Same auth as the list (any business user).
       parameters:
         - name: storeName

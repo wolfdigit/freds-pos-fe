@@ -53,12 +53,7 @@ describe('per-page CSV export buttons', () => {
       'orders.csv'
     );
 
-    await user.click(screen.getByTestId('export-order-details'));
-    expect(downloadExport).toHaveBeenLastCalledWith(
-      '/checkout/orders/export',
-      { ...day, storeName: '奇可門市', detail: true },
-      'order-details.csv'
-    );
+    expect(screen.queryByTestId('export-order-details')).toBeNull();
 
     await user.click(screen.getByTestId('export-daily-report'));
     expect(downloadExport).toHaveBeenLastCalledWith(

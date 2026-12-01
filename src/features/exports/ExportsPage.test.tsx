@@ -39,7 +39,7 @@ describe('資料匯出 page', () => {
 
     render(<ExportsPage />);
 
-    const titles = ['銷售訂單', '訂單明細', '商品庫存', '庫存異動紀錄', '每日報表', '會員清單', '門市商品清單'];
+    const titles = ['銷售訂單', '商品庫存', '庫存異動紀錄', '每日報表', '會員清單', '門市商品清單'];
     for (const title of titles) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     }
@@ -55,11 +55,8 @@ describe('資料匯出 page', () => {
     });
     expect(lastCall().params.detail).toBeUndefined();
     expect(lastCall().params.startDate).toBeUndefined();
-
-    await user.click(screen.getByTestId('export-hub-order-details'));
-    expect(lastCall().path).toBe('/checkout/orders/export');
-    expect(lastCall().params.detail).toBe(true);
-    expect(lastCall().params.storeName).toBe('奇可門市');
+    expect(screen.queryByRole('heading', { name: '訂單明細' })).toBeNull();
+    expect(screen.getByText(/一列一個品項/)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('商品庫存 門市'), 'all');
     await user.click(screen.getByTestId('export-hub-products'));

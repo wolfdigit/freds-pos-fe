@@ -11,7 +11,7 @@ import { isYmd } from '@/utils/date';
 export interface ExportFilterState {
   /** 空白 = 全部門市（訂單、日報、庫存異動不送 storeName）。 */
   storeName: string;
-  /** 銷售訂單／訂單明細／每日報表：單一台北營業日，空白不送。 */
+  /** 銷售訂單／每日報表：單一台北營業日，空白不送。 */
   businessDate: string;
   /** 庫存異動：含起迄的台北營業日。 */
   startDate: string;
@@ -66,11 +66,10 @@ export function defaultExportFilters(loginStoreName: string): ExportFilterState 
   };
 }
 
-function orderParams(state: ExportFilterState, detail: boolean): ExportParams {
+function orderParams(state: ExportFilterState): ExportParams {
   return {
     ...(isYmd(state.businessDate) ? { businessDate: state.businessDate } : {}),
     storeName: state.storeName.trim() || undefined,
-    detail: detail ? true : undefined,
   };
 }
 
@@ -102,21 +101,11 @@ export const EXPORT_DEFINITIONS: ExportDefinition[] = [
   {
     id: 'orders',
     title: '銷售訂單',
-    description: '一列一張結帳訂單。可選門市與日期。',
+    description: '一列一個品項。同一張訂單的金額、狀態、付款方式與會員電話會重複在每一列。',
     permission: 'business.access',
     fallbackFilename: 'orders.csv',
     path: () => '/checkout/orders/export',
-    params: (state) => orderParams(state, false),
-    filters: ['store', 'businessDate'],
-  },
-  {
-    id: 'order-details',
-    title: '訂單明細',
-    description: '一列一個品項。門市與日期跟銷售訂單相同。',
-    permission: 'business.access',
-    fallbackFilename: 'order-details.csv',
-    path: () => '/checkout/orders/export',
-    params: (state) => orderParams(state, true),
+    params: orderParams,
     filters: ['store', 'businessDate'],
   },
   {

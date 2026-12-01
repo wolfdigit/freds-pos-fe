@@ -20,14 +20,14 @@ describe('buildExportPath', () => {
     expect(
       buildExportPath('/checkout/orders/export', {
         storeName: '奇可門市',
-        detail: true,
+        includeCheckout: false,
         page: 2,
         pageSize: 50,
         keyword: '',
         minAmount: 0,
       })
     ).toBe(
-      '/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82&detail=true&minAmount=0'
+      '/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82&includeCheckout=false&minAmount=0'
     );
 
     expect(
@@ -94,14 +94,14 @@ describe('downloadExport', () => {
 
     await downloadExport(
       '/checkout/orders/export',
-      { storeName: '奇可門市', detail: true, page: 1, pageSize: 20 },
+      { storeName: '奇可門市', page: 1, pageSize: 20 },
       'orders.csv'
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
-      'http://pos.test/api/v1/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82&detail=true'
+      'http://pos.test/api/v1/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82'
     );
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer pos-session');
     expect(anchors[0]?.download).toBe('orders_20261130-1934.csv');
@@ -149,7 +149,7 @@ describe('downloadExport', () => {
 
     const paths = [
       '/checkout/orders/export',
-      '/checkout/orders/export?detail=true',
+      '/checkout/reports/daily/export',
       '/products/export',
       '/inventory/logs/export',
       '/customers/export',
@@ -167,10 +167,15 @@ describe('downloadExport', () => {
       const text = new TextDecoder().decode(bytes);
       expect(text).not.toMatch(/(^|\n)id,/);
     }
-    const orders = await blobs[0].text();
-    const details = await blobs[1].text();
-    expect(orders).toContain('orderNumber');
-    expect(details).toContain('orderNumber');
-    expect(details).toContain('sku');
+    const orders = new TextDecoder().decode(new Uint8Array(await blobs[0].arrayBuffer()));
+    const storeProducts = new TextDecoder().decode(new Uint8Array(await blobs[5].arrayBuffer()));
+    expect(orders).toContain('訂單編號');
+    expect(orders).toContain('付款方式');
+    expect(orders).toContain('電話');
+    expect(orders.match(/SO-1001/g)).toHaveLength(2);
+    expect(orders).not.toContain('orderNumber');
+    expect(storeProducts.split('\n')[0]).toContain(
+      '商品編號,商品名稱,售價1,條碼,品牌,是否庫存,庫存量,比例,規格,材質,顏色,VIP價,門市現有庫存,總庫存'
+    );
   });
 });

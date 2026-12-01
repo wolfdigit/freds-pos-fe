@@ -26,6 +26,8 @@ export interface ParsedProductRow {
   name: string | null;
   listPrice: number | string | null;
   barcode: string | null;
+  /** 商品列上的品牌。沒有這個欄位時為 null，改由類別對照決定。 */
+  brand: string | null;
   isInventory: number | string | null;
   quantity: number | string | null;
   parseErrors: string[];
@@ -47,6 +49,7 @@ export type ProductColumnKey =
   | 'name'
   | 'listPrice'
   | 'barcode'
+  | 'brand'
   | 'isInventory'
   | 'quantity';
 
@@ -74,6 +77,7 @@ const COLUMN_RULES: Record<ProductColumnKey, ColumnRule> = {
   // 廠商範本是「售價1」，售價2–6 忽略。
   listPrice: { label: '售價1', exact: ['售價1', '售價'], prefix: ['售價1', '零售價'], required: true },
   barcode: { label: '條碼', exact: ['條碼', '國際條碼'], prefix: [], exclude: ['條碼2', '條碼3', '廠商條碼'], required: true },
+  brand: { label: '品牌', exact: ['品牌', '廠牌'], prefix: [], required: false },
   isInventory: { label: '是否庫存', exact: ['是否庫存'], prefix: ['是否庫存'], required: false },
   quantity: { label: '庫存量', exact: ['庫存量'], prefix: ['庫存量', '庫存數量'], exclude: ['會員庫存'], required: false },
 };
@@ -220,6 +224,7 @@ export function parseProductSheet(sheet: SheetGrid): ParsedProductSheet {
       name: missed.has('name') ? null : name,
       listPrice: missed.has('listPrice') ? null : cellNumber(cellAt(raw, 'listPrice')),
       barcode: missed.has('barcode') ? null : barcode,
+      brand: cellText(cellAt(raw, 'brand')),
       isInventory: cellNumber(cellAt(raw, 'isInventory')),
       quantity,
       parseErrors,
