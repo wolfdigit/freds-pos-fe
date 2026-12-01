@@ -158,7 +158,8 @@ export const EXPORT_DEFINITIONS: ExportDefinition[] = [
     permission: 'business.access',
     fallbackFilename: 'store-products.csv',
     path: (state) => `/system/stores/${encodeURIComponent(state.storeProductName)}/products/export`,
-    params: () => ({}),
+    // 只匯出已在該門市清單上的商品，不是整個商品目錄。
+    params: () => ({ inList: true }),
     filters: ['storeProduct'],
   },
 ];

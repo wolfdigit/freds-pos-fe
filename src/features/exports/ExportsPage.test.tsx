@@ -108,6 +108,7 @@ describe('資料匯出 page', () => {
     await user.selectOptions(screen.getByLabelText('門市商品清單 門市'), '台南快閃店');
     await user.click(screen.getByTestId('export-hub-store-products'));
     expect(lastCall().path).toBe(`/system/stores/${encodeURIComponent('台南快閃店')}/products/export`);
+    expect(lastCall().params).toEqual({ inList: true });
     expect(lastCall().filename).toBe('store-products.csv');
   });
 
