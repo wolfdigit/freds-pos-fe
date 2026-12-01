@@ -90,6 +90,8 @@ export function useCustomerSearch() {
   return {
     keyword,
     setKeyword,
+    /** 清單實際查詢的關鍵字（停止輸入後）。匯出用這一個，不用輸入框裡還沒送出的字。 */
+    appliedKeyword: searchKeyword,
     page,
     setPage,
     pageSize,

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { CartItem } from './cartStore';
-import { getHashFromState } from '@/utils/hashRouter';
+import { getHashFromState, type SettingsSectionRoute } from '@/utils/hashRouter';
 import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
 
 export type ActiveTab = 'checkout' | 'inventory' | 'customers' | 'settings' | 'reports';
@@ -22,6 +22,7 @@ export interface InventoryLogSearchTarget {
 interface UiStore {
   activeTab: ActiveTab | null;
   inventorySubTab: InventorySubTab;
+  settingsSection: SettingsSectionRoute;
   inventoryLogProduct: InventoryLogProductTarget | null;
   inventoryLogSearch: InventoryLogSearchTarget | null;
   isSidebarCollapsed: boolean;
@@ -42,10 +43,12 @@ interface UiStore {
   clearInventoryLogSearch: () => void;
   navigateToCustomer: (customerId: string) => void;
   setSelectedCustomerId: (id: string | null) => void;
+  setSettingsSection: (section: SettingsSectionRoute) => void;
   syncStateFromHash: (
     tab: ActiveTab | null,
     customerId: string | null,
-    inventorySubTab?: InventorySubTab
+    inventorySubTab?: InventorySubTab,
+    settingsSection?: SettingsSectionRoute
   ) => void;
   openManualPriceModal: (item: CartItem) => void;
   closeManualPriceModal: () => void;
@@ -61,10 +64,11 @@ interface UiStore {
 function syncHashWithState(
   activeTab: ActiveTab | null,
   selectedCustomerId: string | null,
-  inventorySubTab: InventorySubTab = 'products'
+  inventorySubTab: InventorySubTab = 'products',
+  settingsSection: SettingsSectionRoute = null
 ) {
   if (typeof window === 'undefined') return;
-  const targetHash = getHashFromState(activeTab, selectedCustomerId, inventorySubTab);
+  const targetHash = getHashFromState(activeTab, selectedCustomerId, inventorySubTab, settingsSection);
   if (window.location.hash !== targetHash) {
     window.location.hash = targetHash;
   }
@@ -73,6 +77,7 @@ function syncHashWithState(
 export const useUiStore = create<UiStore>((set) => ({
   activeTab: null,
   inventorySubTab: 'products',
+  settingsSection: null,
   inventoryLogProduct: null,
   inventoryLogSearch: null,
   isSidebarCollapsed: false,
@@ -93,9 +98,10 @@ export const useUiStore = create<UiStore>((set) => ({
       }
       const customerId = tab === 'customers' ? state.selectedCustomerId : null;
       const subTab = tab === 'inventory' ? state.inventorySubTab : 'products';
-      syncHashWithState(tab, customerId, subTab);
+      syncHashWithState(tab, customerId, subTab, null);
       return {
         activeTab: tab,
+        settingsSection: null,
         isSidebarCollapsed: tab !== null,
       };
     }),
@@ -154,24 +160,32 @@ export const useUiStore = create<UiStore>((set) => ({
       }
       return { selectedCustomerId: id };
     }),
-  syncStateFromHash: (tab, customerId, inventorySubTab = 'products') =>
+  setSettingsSection: (section) =>
+    set(() => {
+      syncHashWithState('settings', null, 'products', section);
+      return { activeTab: 'settings', settingsSection: section };
+    }),
+  syncStateFromHash: (tab, customerId, inventorySubTab = 'products', settingsSection = null) =>
     set((state) => {
+      const nextSection = tab === 'settings' ? settingsSection : null;
       if (
         state.activeTab === tab &&
         state.selectedCustomerId === customerId &&
-        state.inventorySubTab === inventorySubTab
+        state.inventorySubTab === inventorySubTab &&
+        state.settingsSection === nextSection
       ) {
         return state;
       }
       // 瀏覽器返回 / 手動改網址：有未存檔變更且使用者取消時，把網址改回目前頁面。
       if (tab !== state.activeTab && !confirmDiscardUnsavedChanges()) {
-        syncHashWithState(state.activeTab, state.selectedCustomerId, state.inventorySubTab);
+        syncHashWithState(state.activeTab, state.selectedCustomerId, state.inventorySubTab, state.settingsSection);
         return state;
       }
       return {
         activeTab: tab,
         selectedCustomerId: customerId,
         inventorySubTab,
+        settingsSection: nextSection,
         isSidebarCollapsed: tab !== null,
       };
     }),

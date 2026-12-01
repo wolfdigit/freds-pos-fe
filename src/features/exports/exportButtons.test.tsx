@@ -1,0 +1,204 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { downloadExport } from '@/services/export/downloadExport';
+import { checkoutService, customerService, locationService, productService, systemService } from '@/services';
+import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
+import { taipeiToday } from '@/utils/date';
+import { businessDateBounds } from '@/features/inventory/hooks/useInventoryLogs';
+import { businessDateQuery } from '@/features/reports/hooks/useDailyReport';
+import type { InventoryLocationDto } from '@/types/inventory';
+import type { StoreDto } from '@/types/system';
+import type { ISystemService } from '@/services/interfaces/ISystemService';
+import type { StoreProductQuery } from '@/types/system';
+import { ReportsPage } from '@/features/reports/ReportsPage';
+import { InventoryPage } from '@/features/inventory/InventoryPage';
+import { CustomersPage } from '@/features/customers/CustomersPage';
+import { StoreProductListPanel } from '@/features/settings/components/StoreProductListPanel';
+
+vi.mock('@/services/export/downloadExport', () => ({
+  downloadExport: vi.fn().mockResolvedValue(undefined),
+}));
+
+const store = (name: string) => ({ name }) as StoreDto;
+
+function lastParams(): Record<string, unknown> {
+  const call = vi.mocked(downloadExport).mock.calls.at(-1);
+  return (call?.[1] ?? {}) as Record<string, unknown>;
+}
+
+describe('per-page CSV export buttons', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(downloadExport).mockReset();
+    vi.mocked(downloadExport).mockResolvedValue(undefined);
+    useSessionStore.setState({ storeName: '', userRole: 'staff' });
+    useUiStore.setState({ inventorySubTab: 'products', inventoryLogProduct: null, activeTab: 'inventory' });
+  });
+
+  it('exports the daily report orders and order lines for the current store and date', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南快閃店')]);
+    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([]);
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+
+    render(<ReportsPage />);
+    expect(await screen.findByRole('button', { name: '匯出明細' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '匯出日報' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '匯出訂單' })).toBeNull();
+    const day = businessDateQuery(taipeiToday());
+    await user.click(screen.getByTestId('export-orders'));
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      '/checkout/orders/export',
+      { ...day, storeName: '奇可門市' },
+      'orders.csv'
+    );
+
+    expect(screen.queryByTestId('export-order-details')).toBeNull();
+
+    await user.click(screen.getByTestId('export-daily-report'));
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      '/checkout/reports/daily/export',
+      { ...day, storeName: '奇可門市', paymentMethod: 'all' },
+      'daily-report.csv'
+    );
+    await user.click(screen.getByRole('button', { name: '現金' }));
+    await user.click(screen.getByTestId('export-daily-report'));
+    expect(lastParams()).toMatchObject({ businessDate: day?.businessDate, paymentMethod: 'cash' });
+    expect(lastParams().startDate).toBeUndefined();
+
+    await user.click(screen.getByRole('button', { name: '所有門市總計' }));
+    await user.click(screen.getByTestId('export-orders'));
+    expect(lastParams().storeName).toBeUndefined();
+    expect(lastParams().detail).toBeUndefined();
+  });
+
+  it('exports product stock with the store scope, low-stock filter, and search', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    vi.spyOn(productService, 'searchProductPage').mockResolvedValue({ items: [], page: 1, pageSize: 50, total: 0 });
+    vi.spyOn(locationService, 'getLocations').mockResolvedValue([
+      {
+        id: 'wh',
+        name: '後方倉庫',
+        displayOrder: 2,
+        storeNames: [],
+        returnedStoreNames: [],
+        preorderStoreNames: [],
+      } as InventoryLocationDto,
+    ]);
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南快閃店')]);
+
+    render(<InventoryPage />);
+    const search = await screen.findByPlaceholderText('搜尋貨號 / 車型品名 / 條碼 / 廠牌...');
+    await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
+    await user.type(search, 'GT');
+    await waitFor(() => expect(productService.searchProductPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'GT' })));
+
+    await user.click(screen.getByTestId('export-products'));
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      '/products/export',
+      expect.objectContaining({ keyword: 'GT', loginStoreQuantityMax: 2 }),
+      'products.csv'
+    );
+    expect(lastParams().storeName).toBeUndefined();
+    expect(lastParams().allProducts).toBeUndefined();
+    expect(lastParams().page).toBeUndefined();
+
+    await user.click(screen.getByRole('button', { name: '全部商品' }));
+    await user.click(screen.getByTestId('export-products'));
+    expect(lastParams().allProducts).toBe(true);
+  });
+
+  it('exports inventory logs with type, includeCheckout, and the other filters', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
+    vi.spyOn(productService, 'searchProductPage').mockResolvedValue({ items: [], page: 1, pageSize: 50, total: 0 });
+    vi.spyOn(productService, 'searchInventoryLogs').mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+    vi.spyOn(locationService, 'getLocations').mockResolvedValue([]);
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+
+    render(<InventoryPage />);
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await screen.findByRole('checkbox', { name: '含銷售 / 退貨' });
+    await user.click(screen.getByTestId('export-inventory-logs'));
+    expect(lastParams().includeCheckout).toBe(false);
+    expect(lastParams().category).toBeUndefined();
+    expect(lastParams().startBusinessDate).toBeUndefined();
+
+    await user.click(screen.getByRole('checkbox', { name: '含銷售 / 退貨' }));
+    await user.click(screen.getByRole('button', { name: '進貨單' }));
+    await user.click(screen.getByRole('button', { name: '今天' }));
+    await waitFor(() =>
+      expect(productService.searchInventoryLogs).toHaveBeenCalledWith(
+        expect.objectContaining({ category: 'receipt', storeName: '奇可門市' })
+      )
+    );
+
+    await user.click(screen.getByTestId('export-inventory-logs'));
+    const today = taipeiToday();
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      '/inventory/logs/export',
+      {
+        category: 'receipt',
+        includeCheckout: undefined,
+        storeName: '奇可門市',
+        locationId: undefined,
+        productId: undefined,
+        keyword: undefined,
+        ...businessDateBounds(today, today),
+      },
+      'inventory-logs.csv'
+    );
+    expect(lastParams().startDate).toBeUndefined();
+  });
+
+  it('exports customers with the applied search', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(customerService, 'searchCustomers').mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
+    render(<CustomersPage />);
+    await user.type(screen.getByPlaceholderText('電話、姓名或信箱...'), '王');
+    await waitFor(() =>
+      expect(customerService.searchCustomers).toHaveBeenCalledWith(expect.objectContaining({ keyword: '王' }))
+    );
+    await user.click(screen.getByTestId('export-customers'));
+    expect(downloadExport).toHaveBeenLastCalledWith('/customers/export', { keyword: '王' }, 'customers.csv');
+    expect(lastParams().vipTier).toBeUndefined();
+  });
+
+  it('exports the store product list next to import, with search and list filter', async () => {
+    const user = userEvent.setup();
+    const service = {
+      listStoreChoices: vi.fn(async () => [store('台南快閃店')]),
+      listStoreProducts: vi.fn(async (_name: string, _query: StoreProductQuery) => ({
+        storeName: '台南快閃店',
+        productScope: 'list' as const,
+        listedTotal: 0,
+        items: [],
+        page: 1,
+        pageSize: 50,
+        total: 0,
+      })),
+    };
+    render(
+      <StoreProductListPanel currentStoreName="台南快閃店" service={service as unknown as ISystemService} />
+    );
+    await screen.findByRole('button', { name: '從 Excel 匯入' });
+    await user.selectOptions(screen.getByLabelText('清單篩選'), 'in');
+    await user.type(screen.getByLabelText('搜尋商品'), 'QA');
+    await waitFor(() =>
+      expect(service.listStoreProducts).toHaveBeenCalledWith(
+        '台南快閃店',
+        expect.objectContaining({ keyword: 'QA', inList: true })
+      )
+    );
+    await user.click(screen.getByTestId('export-store-products'));
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      `/system/stores/${encodeURIComponent('台南快閃店')}/products/export`,
+      { keyword: 'QA', inList: true },
+      'store-products.csv'
+    );
+  });
+});

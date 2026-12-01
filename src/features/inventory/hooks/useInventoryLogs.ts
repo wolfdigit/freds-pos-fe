@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { productService } from '@/services';
+import type { ExportParams } from '@/services/export/downloadExport';
 import type { InventoryLocationDto, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { StoreDto } from '@/types/system';
 import { isYmd, shiftYmd, taipeiToday } from '@/utils/date';
@@ -97,6 +98,34 @@ export function businessDateBounds(
 /** 今天（台北營業日）往前／往後幾天。 */
 export function shiftTaipeiDays(daysOffset: number): string {
   return shiftYmd(taipeiToday(), daysOffset);
+}
+
+/**
+ * 庫存異動匯出跟清單送出的查詢相同。
+ * 只有「全部類型」且未勾選「含銷售 / 退貨」才送 includeCheckout=false。
+ * 日期用 startBusinessDate / endBusinessDate，不改成 startDate/endDate。
+ */
+export function logExportParams(query: {
+  category?: string;
+  includeCheckout?: boolean;
+  storeName?: string;
+  locationId?: string;
+  productId?: string;
+  keyword?: string;
+  startBusinessDate?: string;
+  endBusinessDate?: string;
+}): ExportParams {
+  const allCategories = !query.category || query.category === 'all';
+  return {
+    category: allCategories ? undefined : query.category,
+    includeCheckout: allCategories && query.includeCheckout === false ? false : undefined,
+    storeName: query.storeName,
+    locationId: query.locationId,
+    productId: query.productId,
+    keyword: query.keyword,
+    startBusinessDate: query.startBusinessDate,
+    endBusinessDate: query.endBusinessDate,
+  };
 }
 
 export type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
@@ -282,6 +311,8 @@ export function useInventoryLogs(enabled: boolean) {
     updateEndDate,
     targetProduct,
     clearTargetProduct,
+    /** 目前清單的篩選（不含分頁）。category 為 all 時仍留在這裡，呼叫端決定要不要送出。 */
+    queryParams,
     resetFilters,
     logs,
     total,

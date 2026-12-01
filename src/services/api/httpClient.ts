@@ -60,7 +60,8 @@ export class HttpClient {
     }
   }
 
-  private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  /** Fetch and surface HTTP / network failures the same way as JSON requests. Body is left unread. */
+  private async send(endpoint: string, options: RequestOptions = {}): Promise<Response> {
     const url = `${this.baseUrl}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
     const method = (options.method || 'GET').toUpperCase();
     const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
@@ -188,6 +189,12 @@ export class HttpClient {
       );
     }
 
+    return response;
+  }
+
+  private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+    const response = await this.send(endpoint, options);
+
     // HTTP 200~299 成功狀態（包括 204 No Content，或資料為空）
     if (response.status === 204) {
       return null as T;
@@ -203,6 +210,18 @@ export class HttpClient {
     }
 
     return (await response.text()) as unknown as T;
+  }
+
+  /** Authenticated GET that keeps the body as a Blob (CSV export). Errors toast the same way as JSON calls. */
+  async getBlob(
+    endpoint: string,
+    options?: RequestOptions
+  ): Promise<{ blob: Blob; contentDisposition: string | null }> {
+    const response = await this.send(endpoint, { ...options, method: 'GET' });
+    return {
+      blob: await response.blob(),
+      contentDisposition: response.headers.get('Content-Disposition'),
+    };
   }
 
   get<T>(endpoint: string, options?: RequestOptions): Promise<T> {

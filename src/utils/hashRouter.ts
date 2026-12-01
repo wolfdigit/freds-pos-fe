@@ -1,9 +1,13 @@
 import type { ActiveTab, InventorySubTab } from '@/store/uiStore';
 
+export type SettingsSectionRoute = 'exports' | null;
+
 export interface RouteState {
   activeTab: ActiveTab | null;
   selectedCustomerId: string | null;
   inventorySubTab: InventorySubTab;
+  /** 系統設定裡的「資料匯出」分頁。#/exports 會導到這裡。 */
+  settingsSection: SettingsSectionRoute;
 }
 
 /**
@@ -12,7 +16,8 @@ export interface RouteState {
 export function getHashFromState(
   activeTab: ActiveTab | null,
   selectedCustomerId?: string | null,
-  inventorySubTab: InventorySubTab = 'products'
+  inventorySubTab: InventorySubTab = 'products',
+  settingsSection: SettingsSectionRoute = null
 ): string {
   if (!activeTab) {
     return '#/';
@@ -26,6 +31,9 @@ export function getHashFromState(
     }
     return '#/customers';
   }
+  if (activeTab === 'settings' && settingsSection === 'exports') {
+    return '#/settings/exports';
+  }
   return `#/${activeTab}`;
 }
 
@@ -36,19 +44,24 @@ export function getHashFromState(
 export function getStateFromHash(hash: string): RouteState {
   const raw = hash.replace(/^#\/?(\.\/)?/, '').trim();
   if (!raw || raw === '/' || raw === '.') {
-    return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products' };
+    return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
   }
 
   // 例如 checkout 或 checkout?xxx
   if (raw.startsWith('checkout')) {
-    return { activeTab: 'checkout', selectedCustomerId: null, inventorySubTab: 'products' };
+    return { activeTab: 'checkout', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
   }
 
   // 例如 inventory 或 inventory/logs
   if (raw.startsWith('inventory')) {
     const pathPart = raw.split('?')[0];
     const isLogs = pathPart === 'inventory/logs' || pathPart.startsWith('inventory/logs/');
-    return { activeTab: 'inventory', selectedCustomerId: null, inventorySubTab: isLogs ? 'logs' : 'products' };
+    return {
+      activeTab: 'inventory',
+      selectedCustomerId: null,
+      inventorySubTab: isLogs ? 'logs' : 'products',
+      settingsSection: null,
+    };
   }
 
   // 例如 customers 或 customers/c1 或 customers?id=c1
@@ -62,19 +75,28 @@ export function getStateFromHash(hash: string): RouteState {
       const params = new URLSearchParams(queryString);
       customerId = params.get('id');
     }
-    return { activeTab: 'customers', selectedCustomerId: customerId || null, inventorySubTab: 'products' };
+    return {
+      activeTab: 'customers',
+      selectedCustomerId: customerId || null,
+      inventorySubTab: 'products',
+      settingsSection: null,
+    };
   }
 
-  // 例如 settings
-  if (raw.startsWith('settings')) {
-    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products' };
+  const pathPart = raw.split('?')[0];
+  // #/exports 與 #/settings/exports 都開系統設定的資料匯出分頁。
+  if (pathPart === 'exports' || pathPart === 'settings/exports') {
+    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: 'exports' };
   }
 
-  // 例如 reports
-  if (raw.startsWith('reports')) {
-    return { activeTab: 'reports', selectedCustomerId: null, inventorySubTab: 'products' };
+  if (pathPart.startsWith('settings')) {
+    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
   }
 
-  return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products' };
+  if (pathPart.startsWith('reports')) {
+    return { activeTab: 'reports', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+  }
+
+  return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
 }
 

@@ -19,10 +19,12 @@ import type { StoreDto } from '@/types/system';
 import { locationService, systemService, isMockService } from '@/services';
 import { errorMessage } from '@/auth/businessError';
 import { StoreProductListPanel } from './components/StoreProductListPanel';
+import { ExportsPage } from '@/features/exports/ExportsPage';
+import { useUiStore } from '@/store/uiStore';
 import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
 import { storeProductScope } from '@/types/system';
 
-type SettingsSection = 'locations' | 'store_info' | 'store_products' | 'security';
+type SettingsSection = 'locations' | 'store_info' | 'store_products' | 'exports' | 'security';
 
 interface SettingsTabConfig {
   id: SettingsSection;
@@ -34,6 +36,7 @@ const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: 'locations', label: '庫存據點管理', description: '管理多門市、總倉與調度暫存據點' },
   { id: 'store_info', label: '門市清單管理', description: '維護門市清單與切換目前營業門市' },
   { id: 'store_products', label: '門市商品清單', description: '設定各門市販售的商品與販售範圍，所有店員都可以編輯' },
+  { id: 'exports', label: '資料匯出', description: '匯出訂單、庫存、會員與門市商品清單。店員與管理員都可以使用' },
   { id: 'security', label: '使用者管理', description: '使用者管理，僅管理員可維護' },
 ];
 
@@ -53,6 +56,9 @@ export function SettingsPage() {
 
   const canManageWhitelist = hasPermission(userRole, 'whitelist.manage');
   const canManageStores = hasPermission(userRole, 'store.manage');
+  const canExport = hasPermission(userRole, 'business.access');
+  const settingsSection = useUiStore((state) => state.settingsSection);
+  const setSettingsSection = useUiStore((state) => state.setSettingsSection);
   const { locations, isLoading, error: locationError, reloadLocations } = useLocations();
 
   const [stockSummary, setStockSummary] = useState<LocationStockSummary[]>([]);
@@ -90,13 +96,20 @@ export function SettingsPage() {
   }, [loadProducts]);
 
   useEffect(() => {
+    if (settingsSection === 'exports' && canExport) {
+      setActiveSection('exports');
+    }
+  }, [settingsSection, canExport]);
+
+  useEffect(() => {
     if (
       (activeSection === 'security' && !canManageWhitelist) ||
-      (activeSection === 'store_info' && !canManageStores)
+      (activeSection === 'store_info' && !canManageStores) ||
+      (activeSection === 'exports' && !canExport)
     ) {
       setActiveSection('locations');
     }
-  }, [activeSection, canManageStores, canManageWhitelist]);
+  }, [activeSection, canManageStores, canManageWhitelist, canExport]);
 
   // 各據點現有庫存統計
   const locationStockStats = useMemo(() => {
@@ -222,6 +235,7 @@ export function SettingsPage() {
   const visibleTabs = SETTINGS_TABS.filter((tab) => {
     if (tab.id === 'security') return canManageWhitelist;
     if (tab.id === 'store_info') return canManageStores;
+    if (tab.id === 'exports') return canExport;
     return true;
   });
   const totalStockAllLocations = Object.values(locationStockStats).reduce((acc, curr) => acc + curr.totalQty, 0);
@@ -279,6 +293,7 @@ export function SettingsPage() {
               onClick={() => {
                 if (tab.id !== activeSection && !confirmDiscardUnsavedChanges()) return;
                 setActiveSection(tab.id);
+                setSettingsSection(tab.id === 'exports' ? 'exports' : null);
               }}
               className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-xl border-t border-x transition-all ${
                 isCurrent
@@ -678,6 +693,12 @@ export function SettingsPage() {
         {activeSection === 'store_products' && (
           <div data-testid="store-products-scroll" className="flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
             <StoreProductListPanel currentStoreName={storeName} />
+          </div>
+        )}
+
+        {activeSection === 'exports' && canExport && (
+          <div data-testid="settings-exports" className="flex-1 min-h-0 overflow-y-auto pr-1 pb-2">
+            <ExportsPage />
           </div>
         )}
 

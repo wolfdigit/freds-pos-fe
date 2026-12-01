@@ -31,7 +31,8 @@ function AuthenticatedApp() {
     syncStateFromHash(
       initialRoute.activeTab,
       initialRoute.selectedCustomerId,
-      initialRoute.inventorySubTab
+      initialRoute.inventorySubTab,
+      initialRoute.settingsSection
     );
 
     if (!window.location.hash) {
@@ -45,7 +46,7 @@ function AuthenticatedApp() {
     // 監聽瀏覽器上一頁 / 下一頁 (hashchange)
     const handleHashChange = () => {
       const route = getStateFromHash(window.location.hash);
-      syncStateFromHash(route.activeTab, route.selectedCustomerId, route.inventorySubTab);
+      syncStateFromHash(route.activeTab, route.selectedCustomerId, route.inventorySubTab, route.settingsSection);
     };
 
     window.addEventListener('hashchange', handleHashChange);

@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { useDailyReport } from './hooks/useDailyReport';
+import { businessDateQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { taipeiToday } from '@/utils/date';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
-import { reportStoreButtons, reportStoreKey } from './reportStoreFilter';
+import { reportStoreButtons, reportStoreKey, reportStoreName } from './reportStoreFilter';
 
 export function ReportsPage() {
   const {
@@ -31,6 +32,13 @@ export function ReportsPage() {
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
   const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);
   const allStores = storeFilter.kind === 'all';
+  const orderExportParams = useMemo(
+    () => ({
+      ...(businessDateQuery(selectedDate) ?? {}),
+      storeName: reportStoreName(storeFilter),
+    }),
+    [selectedDate, storeFilter]
+  );
 
   return (
     <div className="flex h-full flex-col space-y-3.5 min-h-0">
@@ -52,6 +60,22 @@ export function ReportsPage() {
 
         {/* 重新整理按鈕 */}
         <div className="flex items-center gap-2">
+          <ExportCsvButton
+            label="匯出明細"
+            path="/checkout/orders/export"
+            params={orderExportParams}
+            fallbackFilename="orders.csv"
+            testId="export-orders"
+            className="flex items-center gap-1 text-xs px-2.5 py-1.5"
+          />
+          <ExportCsvButton
+            label="匯出日報"
+            path="/checkout/reports/daily/export"
+            params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+            fallbackFilename="daily-report.csv"
+            testId="export-daily-report"
+            className="flex items-center gap-1 text-xs px-2.5 py-1.5"
+          />
           <Button
             variant="secondary"
             size="sm"
