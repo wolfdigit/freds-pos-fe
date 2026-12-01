@@ -45,8 +45,11 @@ describe('per-page CSV export buttons', () => {
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
     render(<ReportsPage />);
+    expect(await screen.findByRole('button', { name: '匯出明細' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '匯出日報' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '匯出訂單' })).toBeNull();
     const day = businessDateQuery(taipeiToday());
-    await user.click(await screen.findByTestId('export-orders'));
+    await user.click(screen.getByTestId('export-orders'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/orders/export',
       { ...day, storeName: '奇可門市' },

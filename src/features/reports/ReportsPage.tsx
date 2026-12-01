@@ -61,7 +61,7 @@ export function ReportsPage() {
         {/* 重新整理按鈕 */}
         <div className="flex items-center gap-2">
           <ExportCsvButton
-            label="匯出訂單"
+            label="匯出明細"
             path="/checkout/orders/export"
             params={orderExportParams}
             fallbackFilename="orders.csv"
