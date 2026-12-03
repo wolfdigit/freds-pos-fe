@@ -115,21 +115,19 @@ describe('inventory page stock filters', () => {
     expect(productCalls()).toHaveLength(before);
   });
 
-  it('keeps a product with an unsaved draft visible after switching to a filter it does not match', async () => {
+  it('shows saved stock as read-only text and drops products that do not match the next filter', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     const user = userEvent.setup();
     render(<InventoryPage />);
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
-    const inputs = screen.getAllByRole('spinbutton');
-    await user.clear(inputs[0]);
-    await user.type(inputs[0], '7');
-    expect(await screen.findByText(/已修改/)).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByText(/已修改/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '儲存庫存變更' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '商品庫存管理' }).textContent).not.toContain('未儲存');
 
     await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
     expect(await screen.findByText('車-LOW-1')).toBeInTheDocument();
-    expect(screen.getByText('車-ALL-1')).toBeInTheDocument();
+    expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument();
     expect(screen.queryByText('車-ALL-2')).not.toBeInTheDocument();
-    // 草稿仍算在待儲存的修改裡。
-    expect(screen.getByText(/已修改/).textContent).toContain('1');
   });
 });

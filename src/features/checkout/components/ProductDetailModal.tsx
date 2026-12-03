@@ -1,9 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
+import { Input } from '@/components/common/Input';
 import { Spinner } from '@/components/feedback/Spinner';
+import { useToastStore } from '@/components/feedback/toastStore';
 import { formatCurrency } from '@/utils/currency';
 import { formatLoginStoreQuantity, inventoryQuantity, type Product } from '@/types/product';
+import type { InventoryItemAdjustment } from '@/types/inventory';
 import { productService } from '@/services';
 import { useLocations } from '@/features/inventory/hooks/useLocations';
 import {
@@ -12,6 +15,12 @@ import {
   resolveFeaturedLocations,
   type FeaturedLocationRole,
 } from '@/features/inventory/featuredLocations';
+import {
+  applySavedQuantities,
+  buildInventoryAdjustment,
+  parseNonNegativeInt,
+} from '@/features/inventory/stockAdjustment';
+import { resolveLocationDisplayName } from '@/utils/locationName';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 
@@ -34,6 +43,12 @@ interface ProductDetailModalProps {
   onViewLogs?: (product: Product) => void;
   showAddToCart?: boolean;
   zIndexClassName?: string;
+  /**
+   * 只有庫存管理頁傳 true。預設（含結帳頁）維持唯讀，不出現庫存輸入、原因欄或存檔按鈕。
+   */
+  allowStockEdit?: boolean;
+  /** 這一筆商品的庫存存檔成功後，讓呼叫端重新載入清單。 */
+  onStockSaved?: (adjustments: InventoryItemAdjustment[]) => void;
 }
 
 export function ProductDetailModal({
@@ -46,14 +61,22 @@ export function ProductDetailModal({
   onViewLogs,
   showAddToCart = true,
   zIndexClassName,
+  allowStockEdit = false,
+  onStockSaved,
 }: ProductDetailModalProps) {
   const storeName = useSessionStore((s) => s.storeName);
   const navigateToProductLogs = useUiStore((s) => s.navigateToProductLogs);
+  const showToast = useToastStore((s) => s.showToast);
   // 結帳頁一直掛著這個視窗；打開時才讀庫存地點，不在每次進結帳頁時多打一次 API。
   const { locations, isLoading: locationsLoading } = useLocations({ enabled: open });
   const [activeProduct, setActiveProduct] = useState<Product | null>(product);
   const [siblingProducts, setSiblingProducts] = useState<Product[]>([]);
   const [siblingsLoading, setSiblingsLoading] = useState(false);
+  const [draftQty, setDraftQty] = useState<Record<string, number>>({});
+  const [stockReason, setStockReason] = useState('');
+  const [isSavingStock, setIsSavingStock] = useState(false);
+  const stockSaveLock = useRef(false);
+  const stockDraftProductId = useRef<string | null>(null);
 
   const featuredLocations = useMemo(
     () => resolveFeaturedLocations(locations, storeName, PRODUCT_DETAIL_LOCATION_ROLES),
@@ -64,9 +87,62 @@ export function ProductDetailModal({
     [featuredLocations]
   );
 
+  // 主要地點用輸入框，再加上 useLocations() 裡其他地點，讓每一個據點都能改。
+  const editableLocations = useMemo(() => {
+    if (!allowStockEdit || !activeProduct) return [];
+    const featured = featuredLocations.map((entry) => ({
+      id: entry.location.id,
+      name: entry.location.name,
+      roles: entry.roles,
+    }));
+    const seen = new Set(featured.map((entry) => entry.id));
+    const others = locations
+      .filter((location) => !seen.has(location.id))
+      .map((location) => {
+        seen.add(location.id);
+        return { id: location.id, name: location.name, roles: [] as FeaturedLocationRole[] };
+      });
+    const extras = activeProduct.inventories
+      .filter((row) => row.location && !seen.has(row.location))
+      .map((row) => ({
+        id: row.location,
+        name: resolveLocationDisplayName(row.location, locations, row.locationName),
+        roles: [] as FeaturedLocationRole[],
+      }));
+    return [...featured, ...others, ...extras];
+  }, [allowStockEdit, activeProduct, featuredLocations, locations]);
+
   useEffect(() => {
     setActiveProduct(product);
   }, [product]);
+
+  // 換貨號（含同條碼下拉）時，草稿回到該貨號已存檔的數量。地點清單晚到時只補尚未出現的欄位。
+  useEffect(() => {
+    if (!allowStockEdit || !activeProduct) {
+      stockDraftProductId.current = null;
+      return;
+    }
+    const switched = stockDraftProductId.current !== activeProduct.id;
+    stockDraftProductId.current = activeProduct.id;
+    if (switched) {
+      const next: Record<string, number> = {};
+      for (const loc of editableLocations) next[loc.id] = inventoryQuantity(activeProduct, loc.id);
+      setDraftQty(next);
+      setStockReason('');
+      return;
+    }
+    setDraftQty((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const loc of editableLocations) {
+        if (next[loc.id] === undefined) {
+          next[loc.id] = inventoryQuantity(activeProduct, loc.id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [allowStockEdit, activeProduct, editableLocations]);
 
   useEffect(() => {
     if (!open || !activeProduct) {
@@ -129,6 +205,45 @@ export function ProductDetailModal({
       : featuredLocations.length === 2 || featuredLocations.length === 4
         ? 'grid-cols-2'
         : 'grid-cols-2 sm:grid-cols-3';
+  const editGridClass = editableLocations.length <= 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3';
+  const stockDirty = editableLocations.some((loc) => {
+    const saved = inventoryQuantity(currentProduct, loc.id);
+    return (draftQty[loc.id] ?? saved) !== saved;
+  });
+
+  const handleResetStock = () => {
+    const next: Record<string, number> = {};
+    for (const loc of editableLocations) next[loc.id] = inventoryQuantity(currentProduct, loc.id);
+    setDraftQty(next);
+    setStockReason('');
+  };
+
+  const handleSaveStock = async () => {
+    if (stockSaveLock.current || !stockDirty) return;
+    const adjustment = buildInventoryAdjustment(currentProduct, draftQty, locations);
+    if (!adjustment) return;
+    stockSaveLock.current = true;
+    setIsSavingStock(true);
+    try {
+      const trimmed = stockReason.trim();
+      await productService.batchAdjustStock({
+        adjustments: [adjustment],
+        ...(trimmed ? { note: trimmed } : {}),
+      });
+      const updated = applySavedQuantities(currentProduct, draftQty, locations);
+      setStockReason('');
+      setActiveProduct(updated);
+      setSiblingProducts((rows) => rows.map((row) => (row.id === updated.id ? updated : row)));
+      showToast(`已更新 ${updated.sku} 的庫存`, 'success');
+      onStockSaved?.([adjustment]);
+    } catch (err) {
+      console.error(err);
+      showToast('庫存異動儲存失敗，請重試', 'error');
+    } finally {
+      stockSaveLock.current = false;
+      setIsSavingStock(false);
+    }
+  };
 
   return (
     <Modal
@@ -228,8 +343,89 @@ export function ProductDetailModal({
             </span>
           </div>
 
-          {/* 主要資訊：門市綁定與系統預設地點（重疊合併）。讀取庫存地點時先顯示讀取中，不閃舊版面。 */}
-          {locationsLoading && featuredLocations.length === 0 ? (
+          {/* 庫存頁可改各地點數量；其他頁面（含結帳）維持唯讀。讀取庫存地點時先顯示讀取中。 */}
+          {allowStockEdit ? (
+            locationsLoading && locations.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm text-zinc-400">
+                <Spinner size="sm" />
+                讀取中
+              </div>
+            ) : editableLocations.length > 0 ? (
+              <div className={`grid ${editGridClass} gap-2.5 font-mono`}>
+                {editableLocations.map((loc) => {
+                  const isStoreSale = loc.roles.includes('storeSale');
+                  const roleLabel =
+                    loc.roles.length > 0
+                      ? formatFeaturedLocationRoles(loc.roles, DETAIL_ROLE_LABELS)
+                      : '其他據點';
+                  const saved = inventoryQuantity(currentProduct, loc.id);
+                  const qty = draftQty[loc.id] ?? saved;
+                  const diff = qty - saved;
+                  return (
+                    <div
+                      key={loc.id}
+                      className={
+                        isStoreSale
+                          ? 'min-w-0 rounded-xl border border-emerald-800/80 bg-emerald-950/30 p-3 ring-1 ring-emerald-500/30'
+                          : 'min-w-0 rounded-xl border border-zinc-800 bg-zinc-950 p-3'
+                      }
+                    >
+                      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-left">
+                        <span
+                          className={`min-w-0 max-w-full truncate text-base font-bold ${isStoreSale ? 'text-emerald-200' : 'text-zinc-100'}`}
+                          title={loc.name}
+                        >
+                          {loc.name}
+                        </span>
+                        <span
+                          className={`min-w-0 max-w-full truncate text-sm ${isStoreSale ? 'text-emerald-300/90' : 'text-zinc-400'}`}
+                          title={roleLabel}
+                        >
+                          {roleLabel}
+                        </span>
+                      </div>
+                      <label className="flex items-center justify-center gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          inputMode="numeric"
+                          aria-label={`${loc.name} 庫存`}
+                          value={qty}
+                          disabled={isSavingStock}
+                          onChange={(e) => {
+                            const next = parseNonNegativeInt(e.target.value);
+                            setDraftQty((prev) => ({ ...prev, [loc.id]: next }));
+                          }}
+                          className={`w-24 rounded-lg border bg-zinc-900 px-2 py-1.5 text-center font-mono text-xl font-bold tabular-nums focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+                            diff > 0
+                              ? 'border-emerald-500 text-emerald-300'
+                              : diff < 0
+                                ? 'border-rose-500 text-rose-300'
+                                : 'border-zinc-700 text-zinc-100'
+                          }`}
+                        />
+                        <span className="text-sm text-zinc-400">台</span>
+                      </label>
+                      <div className="mt-1 flex h-5 items-center justify-center">
+                        {diff !== 0 && (
+                          <span
+                            className={`font-mono text-sm font-bold ${diff > 0 ? 'text-emerald-400' : 'text-rose-400'}`}
+                          >
+                            {diff > 0 ? `+${diff}` : diff}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-500">
+                尚無可調整的庫存地點
+              </p>
+            )
+          ) : locationsLoading && featuredLocations.length === 0 ? (
             <div className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm text-zinc-400">
               <Spinner size="sm" />
               讀取中
@@ -297,8 +493,8 @@ export function ProductDetailModal({
             </div>
           )}
 
-          {/* 其他地點保留小字列出 */}
-          {otherInventories.length > 0 && (
+          {/* 其他地點保留小字列出（編輯模式已改成輸入框，不再重複） */}
+          {!allowStockEdit && otherInventories.length > 0 && (
             <div className="flex flex-wrap gap-2 text-xs font-mono text-zinc-400">
               {otherInventories.map((row) => (
                 <span key={row.location} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1">
@@ -308,6 +504,44 @@ export function ProductDetailModal({
             </div>
           )}
         </div>
+
+        {allowStockEdit && (
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+            <div>
+              <label htmlFor="product-stock-reason" className="mb-1 block text-sm font-medium text-zinc-300">
+                異動原因（選填）
+              </label>
+              <Input
+                id="product-stock-reason"
+                value={stockReason}
+                onChange={(e) => setStockReason(e.target.value)}
+                placeholder="選填，例如：盤點調整、損壞報廢..."
+                disabled={isSavingStock}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                onClick={handleResetStock}
+                disabled={isSavingStock || (!stockDirty && stockReason.trim() === '')}
+              >
+                重設
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => void handleSaveStock()}
+                disabled={!stockDirty}
+                loading={isSavingStock}
+              >
+                儲存庫存異動
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* 彈窗底部操作按鈕 */}
         <div className="flex flex-wrap justify-end gap-3 pt-2">

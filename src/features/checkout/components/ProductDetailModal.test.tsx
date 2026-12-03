@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useToastStore } from '@/components/feedback/toastStore';
 import { locationService, productService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import type { InventoryLocationDto } from '@/types/inventory';
@@ -78,9 +79,11 @@ const SAMPLE_PRODUCT: Product = {
 
 describe('ProductDetailModal inventory breakdown', () => {
   beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(locationService, 'getLocations').mockResolvedValue(SAMPLE_LOCATIONS);
     vi.spyOn(productService, 'getProductsByBarcode').mockResolvedValue([SAMPLE_PRODUCT]);
+    vi.spyOn(productService, 'batchAdjustStock').mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -145,5 +148,149 @@ describe('ProductDetailModal inventory breakdown', () => {
     rerender(<ProductDetailModal open product={SAMPLE_PRODUCT} onClose={vi.fn()} />);
     await waitFor(() => expect(getLocations).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('門市預購保留・系統預購保留')).toBeInTheDocument();
+  });
+
+  it('stays read-only on checkout (prop omitted) and when allowStockEdit is false', async () => {
+    const { rerender } = render(<ProductDetailModal open product={SAMPLE_PRODUCT} onClose={vi.fn()} />);
+    expect(await screen.findByText('4 台')).toBeInTheDocument();
+    expect(screen.getByText('後方倉庫 7')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '儲存庫存異動' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重設' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('異動原因（選填）')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/盤點調整、損壞報廢/)).not.toBeInTheDocument();
+
+    rerender(<ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit={false} onClose={vi.fn()} />);
+    expect(screen.getByText('4 台')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '儲存庫存異動' })).not.toBeInTheDocument();
+  });
+
+  it('edits one product, shows the diff, and saves directly with an optional reason', async () => {
+    const onStockSaved = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ProductDetailModal
+        open
+        product={SAMPLE_PRODUCT}
+        allowStockEdit
+        onClose={onClose}
+        onStockSaved={onStockSaved}
+        showAddToCart={false}
+      />
+    );
+
+    const storeInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    expect(storeInput).toHaveValue(4);
+    expect(screen.getByRole('spinbutton', { name: '後方倉庫 庫存' })).toHaveValue(7);
+    expect(screen.getByRole('spinbutton', { name: '公司總倉 庫存' })).toHaveValue(10);
+    expect(screen.queryByText('後方倉庫 7')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
+
+    fireEvent.change(storeInput, { target: { value: '6' } });
+    expect(storeInput).toHaveValue(6);
+    expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeEnabled();
+
+    fireEvent.change(screen.getByPlaceholderText('選填，例如：盤點調整、損壞報廢...'), {
+      target: { value: '  盤點調整  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '儲存庫存異動' }));
+
+    await waitFor(() => expect(onStockSaved).toHaveBeenCalledTimes(1));
+    expect(productService.batchAdjustStock).toHaveBeenCalledWith({
+      adjustments: [
+        expect.objectContaining({
+          productId: 'prod-1',
+          sku: 'AA-79122',
+          summaryText: '庫存增加 (進貨) +2 台',
+          changes: [
+            expect.objectContaining({
+              location: 'loc-store',
+              locationName: '門市現貨',
+              oldQty: 4,
+              newQty: 6,
+              diff: 2,
+            }),
+          ],
+        }),
+      ],
+      note: '盤點調整',
+    });
+    expect(onStockSaved.mock.calls[0][0]).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText('+2')).not.toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: '門市現貨 庫存' })).toHaveValue(6);
+    expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
+    expect(screen.getByText('26 台')).toBeInTheDocument();
+    expect(
+      useToastStore.getState().toasts.some((toast) => toast.variant === 'success' && toast.message.includes('AA-79122'))
+    ).toBe(true);
+  });
+
+  it('omits the note when the reason is left blank and only sends changed locations', async () => {
+    render(
+      <ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit onClose={vi.fn()} onStockSaved={vi.fn()} />
+    );
+    const warehouse = await screen.findByRole('spinbutton', { name: '後方倉庫 庫存' });
+    fireEvent.change(warehouse, { target: { value: '6' } });
+    expect(screen.getByText('-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '儲存庫存異動' }));
+    await waitFor(() => expect(productService.batchAdjustStock).toHaveBeenCalled());
+    expect(productService.batchAdjustStock).toHaveBeenCalledWith({
+      adjustments: [
+        expect.objectContaining({
+          changes: [
+            expect.objectContaining({ location: 'loc-wh', oldQty: 7, newQty: 6, diff: -1 }),
+          ],
+          summaryText: '庫存減少 (盤虧/調整) -1 台',
+        }),
+      ],
+    });
+    expect(vi.mocked(productService.batchAdjustStock).mock.calls[0][0]).not.toHaveProperty('note');
+  });
+
+  it('resets unsaved quantities and the reason without saving', async () => {
+    render(<ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit onClose={vi.fn()} />);
+    const storeInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    fireEvent.change(storeInput, { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('異動原因（選填）'), { target: { value: '打錯' } });
+    expect(screen.getByText('-3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重設' }));
+    expect(storeInput).toHaveValue(4);
+    expect(screen.queryByText('-3')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因（選填）')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
+    expect(productService.batchAdjustStock).not.toHaveBeenCalled();
+  });
+
+  it('resets the stock draft when switching to a sibling SKU', async () => {
+    const sibling: Product = {
+      ...SAMPLE_PRODUCT,
+      id: 'prod-2',
+      sku: 'AA-79199',
+      inventories: SAMPLE_PRODUCT.inventories.map((row) =>
+        row.location === 'loc-store' ? { ...row, quantity: 9 } : row
+      ),
+      totalInventory: 29,
+      loginStoreQuantity: 9,
+    };
+    render(
+      <ProductDetailModal
+        open
+        product={SAMPLE_PRODUCT}
+        allProducts={[SAMPLE_PRODUCT, sibling]}
+        allowStockEdit
+        onClose={vi.fn()}
+      />
+    );
+    const storeInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    fireEvent.change(storeInput, { target: { value: '8' } });
+    expect(screen.getByText('+4')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'prod-2' } });
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: '門市現貨 庫存' })).toHaveValue(9));
+    expect(screen.queryByText('+4')).not.toBeInTheDocument();
+    expect(screen.getByText('AA-79199')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
   });
 });

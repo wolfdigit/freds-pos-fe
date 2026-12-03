@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useToastStore } from '@/components/feedback/toastStore';
 import { locationService, productService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import type { InventoryLocationDto } from '@/types/inventory';
@@ -47,8 +48,10 @@ const LOCATIONS_WITH_OVERLAP: InventoryLocationDto[] = [
 
 describe('CreateProductModal featured initial stock locations', () => {
   beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(locationService, 'getLocations').mockResolvedValue(LOCATIONS_WITH_OVERLAP);
+    vi.spyOn(productService, 'batchAdjustStock').mockResolvedValue(true);
     vi.spyOn(productService, 'createProduct').mockResolvedValue({
       id: 'prod-1',
       sku: 'AA-100',
@@ -68,11 +71,21 @@ describe('CreateProductModal featured initial stock locations', () => {
     vi.restoreAllMocks();
   });
 
-  it('lists store sale, merged preorder, and system company warehouse (omitting unrelated warehouse) and submits drafts by id', async () => {
+  function fillRequiredFields() {
+    fireEvent.change(screen.getByLabelText(/商品貨號/), { target: { value: 'AA-100' } });
+    fireEvent.change(screen.getByLabelText(/國際條碼/), { target: { value: '4710000000001' } });
+    fireEvent.change(screen.getByLabelText(/商品品名/), { target: { value: 'Skyline R34' } });
+    fireEvent.change(screen.getByLabelText(/建議售價/), { target: { value: '630' } });
+  }
+
+  it('lists store sale, merged preorder, and system company warehouse and saves non-zero initial stock immediately', async () => {
     const onSuccess = vi.fn();
-    render(<CreateProductModal open onClose={vi.fn()} onSuccess={onSuccess} />);
+    const onClose = vi.fn();
+    render(<CreateProductModal open onClose={onClose} onSuccess={onSuccess} />);
 
     await waitFor(() => expect(screen.getByText('奇可門市現貨')).toBeInTheDocument());
+    expect(screen.getByText(/建檔時直接存檔/)).toBeInTheDocument();
+    expect(screen.queryByText(/暫存草稿/)).not.toBeInTheDocument();
     expect(screen.getByText('預購保留')).toBeInTheDocument();
     expect(screen.getByText('公司總倉')).toBeInTheDocument();
     expect(screen.getByText('門市出貨')).toBeInTheDocument();
@@ -80,10 +93,7 @@ describe('CreateProductModal featured initial stock locations', () => {
     expect(screen.getByText('系統總倉')).toBeInTheDocument();
     expect(screen.queryByText(/後方倉庫/)).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/商品貨號/), { target: { value: 'AA-100' } });
-    fireEvent.change(screen.getByLabelText(/國際條碼/), { target: { value: '4710000000001' } });
-    fireEvent.change(screen.getByLabelText(/商品品名/), { target: { value: 'Skyline R34' } });
-    fireEvent.change(screen.getByLabelText(/建議售價/), { target: { value: '630' } });
+    fillRequiredFields();
 
     fireEvent.change(screen.getByLabelText(/奇可門市現貨/), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText(/預購保留/), { target: { value: '2' } });
@@ -92,11 +102,55 @@ describe('CreateProductModal featured initial stock locations', () => {
     fireEvent.click(screen.getByRole('button', { name: '確認建檔' }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-    expect(onSuccess.mock.calls[0][1]).toEqual({
-      'loc-store': 3,
-      'loc-preorder': 2,
-      'loc-company': 5,
+    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 'prod-1', sku: 'AA-100' }));
+    expect(onSuccess.mock.calls[0]).toHaveLength(1);
+    expect(onClose).toHaveBeenCalled();
+    expect(productService.batchAdjustStock).toHaveBeenCalledWith({
+      adjustments: [
+        expect.objectContaining({
+          productId: 'prod-1',
+          sku: 'AA-100',
+          summaryText: '庫存增加 (進貨) +10 台',
+          changes: [
+            expect.objectContaining({ location: 'loc-store', oldQty: 0, newQty: 3, diff: 3 }),
+            expect.objectContaining({ location: 'loc-preorder', oldQty: 0, newQty: 2, diff: 2 }),
+            expect.objectContaining({ location: 'loc-company', oldQty: 0, newQty: 5, diff: 5 }),
+          ],
+        }),
+      ],
+      note: '新增商品初始庫存',
     });
+    expect(useToastStore.getState().toasts.some((toast) => toast.variant === 'success' && toast.message.includes('初始庫存已存檔'))).toBe(true);
+  });
+
+  it('does not adjust inventory when every initial quantity is zero', async () => {
+    const onSuccess = vi.fn();
+    render(<CreateProductModal open onClose={vi.fn()} onSuccess={onSuccess} />);
+    await waitFor(() => expect(screen.getByText('奇可門市現貨')).toBeInTheDocument());
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole('button', { name: '確認建檔' }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(productService.batchAdjustStock).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toasts.some((toast) => toast.message === '新商品建檔成功！')).toBe(true);
+  });
+
+  it('still pins the new product when initial stock saving fails', async () => {
+    vi.mocked(productService.batchAdjustStock).mockRejectedValueOnce(new Error('stock down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+    render(<CreateProductModal open onClose={onClose} onSuccess={onSuccess} />);
+    await waitFor(() => expect(screen.getByText('奇可門市現貨')).toBeInTheDocument());
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText(/公司總倉/), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: '確認建檔' }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 'prod-1' })));
+    expect(onClose).toHaveBeenCalled();
+    expect(productService.createProduct).toHaveBeenCalled();
+    const toast = useToastStore.getState().toasts.find((row) => row.variant === 'error');
+    expect(toast?.message).toContain('商品已建立');
+    expect(toast?.message).toContain('初始庫存');
+    expect(toast?.message).toContain('商品詳情');
   });
 
   it('shows 4 separate inputs when store preorder differs from system preorder', async () => {

@@ -155,14 +155,15 @@ describe('inventory product list auto-load and row numbers', () => {
     expect(screen.queryByRole('button', { name: '重試' })).not.toBeInTheDocument();
   });
 
-  it('does not move focus out of a stock input while the next page loads', async () => {
+  it('does not move focus out of the search box while the next page loads', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     render(<InventoryPage />);
     expect(await screen.findByText('車-P-001')).toBeInTheDocument();
-    const input = screen.getAllByRole('spinbutton')[0];
+    const input = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 條碼 / 廠牌...');
     input.focus();
     act(() => activeObserver().fire());
     await waitFor(() => expect(screen.getByTestId('load-more-footer')).toHaveTextContent('已顯示 100 / 共 120 項'));
     expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   });
 });

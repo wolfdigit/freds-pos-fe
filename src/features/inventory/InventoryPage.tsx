@@ -5,16 +5,12 @@ import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import { StockTransferModal } from './components/StockTransferModal';
 import { CreateProductModal } from './components/CreateProductModal';
-import { StockAdjustmentConfirmModal } from './components/StockAdjustmentConfirmModal';
-import { StockAdjustmentReceiptModal } from './components/StockAdjustmentReceiptModal';
 import { RestockModal } from './components/RestockModal';
 import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
 import { ProductEditModal } from './components/ProductEditModal';
 import { InventoryLogsView } from './components/InventoryLogsView';
-import type { Product, ProductSearchParams, StockLocation } from '@/types/product';
-import type { InventoryItemAdjustment, InventoryLocationChange } from '@/types/inventory';
+import type { Product, ProductSearchParams } from '@/types/product';
 import { useLocations } from './hooks/useLocations';
-import { resolveLocationDisplayName } from '@/utils/locationName';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
@@ -72,19 +68,7 @@ export function InventoryPage() {
   const { locations, isLoading: locationsLoading } = useLocations();
   const warehouseLocationId = locations.find((location) => location.name === '後方倉庫')?.id ?? '';
 
-  // 暫存各地點數量: productId -> location -> newQuantity
-  const [draftStocks, setDraftStocks] = useState<Record<string, Record<StockLocation, number>>>({});
-  // 有草稿的商品快照：換了搜尋或篩選條件、商品不在目前結果裡時，草稿仍看得到、存得到。
-  const [draftProducts, setDraftProducts] = useState<Record<string, Product>>({});
-  const draftedProducts = useMemo(
-    () =>
-      Object.keys(draftStocks)
-        .map((id) => draftProducts[id])
-        .filter((product): product is Product => Boolean(product)),
-    [draftStocks, draftProducts]
-  );
-
-  // 庫存狀況篩選交給後端（以已儲存的數量判斷）並分頁；有草稿的商品不論條件都留在畫面上，儲存後重新查詢。
+  // 庫存狀況篩選交給後端（以已儲存的數量判斷）並分頁。
   const stockFilters = useMemo(
     () => stockFilterParams(stockFilter, warehouseLocationId),
     [stockFilter, warehouseLocationId]
@@ -126,7 +110,6 @@ export function InventoryPage() {
   } = useProductList({
     stockFilters,
     enabled: filterReady && inventorySubTab === 'products',
-    keepVisible: draftedProducts,
     scope: productScope,
   });
 
@@ -146,115 +129,7 @@ export function InventoryPage() {
     setIsCreateModalOpen(true);
     closeProductCreateModal();
   }, [pendingCreate, pendingKeyword, closeProductCreateModal]);
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
-
-  // 理貨單彈窗狀態
-  const [receiptAdjustments, setReceiptAdjustments] = useState<InventoryItemAdjustment[]>([]);
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-
-  // 處理表格欄位數字輸入變更
-  const handleStockChange = (productId: string, location: StockLocation, newQty: number) => {
-    const product = products.find((row) => row.id === productId);
-    if (product) setDraftProducts((prev) => ({ ...prev, [productId]: product }));
-    setDraftStocks((prev) => ({
-      ...prev,
-      [productId]: {
-        ...prev[productId],
-        [location]: newQty,
-      },
-    }));
-  };
-
-  // 重置未儲存的修改
-  const handleResetDrafts = () => {
-    setDraftStocks({});
-    setDraftProducts({});
-  };
-
-  // 計算並整理已修改的商品與動態分析明細 (支援 DB 動態據點)
-  const pendingAdjustments = useMemo<InventoryItemAdjustment[]>(() => {
-    const list: InventoryItemAdjustment[] = [];
-
-    // 以目前清單裡的最新資料為準；不在目前結果裡的用編輯當下的快照。
-    const current = new Map(products.map((product) => [product.id, product]));
-    for (const [productId, pDraft] of Object.entries(draftStocks)) {
-      const p = current.get(productId) ?? draftProducts[productId];
-      if (!p) continue;
-
-      const changes: InventoryLocationChange[] = [];
-      let totalDiff = 0;
-
-      const allLocations = Array.from(
-        new Set([
-          ...p.inventories.map((s) => s.location),
-          ...Object.keys(pDraft),
-        ])
-      );
-
-      for (const loc of allLocations) {
-        if (pDraft[loc] !== undefined) {
-          const origStock = p.inventories.find((s) => s.location === loc);
-          const origQty = origStock?.quantity ?? 0;
-          const locName = resolveLocationDisplayName(loc, locations, origStock?.locationName);
-          const newQty = pDraft[loc];
-          const diff = newQty - origQty;
-          if (diff !== 0) {
-            changes.push({
-              location: loc,
-              locationName: locName,
-              oldQty: origQty,
-              newQty,
-              diff,
-            });
-            totalDiff += diff;
-          }
-        }
-      }
-
-      if (changes.length > 0) {
-        let summaryText = '';
-        if (changes.length === 2 && changes[0].diff + changes[1].diff === 0) {
-          const fromLoc = changes.find((c) => c.diff < 0);
-          const toLoc = changes.find((c) => c.diff > 0);
-          if (fromLoc && toLoc) {
-            summaryText = `${fromLoc.locationName} ➔ ${toLoc.locationName} 調撥 ${toLoc.diff} 台`;
-          } else {
-            summaryText = `跨據點調撥 ${Math.abs(changes[0].diff)} 台`;
-          }
-        } else if (totalDiff > 0) {
-          summaryText = `庫存增加 (進貨) +${totalDiff} 台`;
-        } else if (totalDiff < 0) {
-          summaryText = `庫存減少 (盤虧/調整) ${totalDiff} 台`;
-        } else {
-          summaryText = `跨據點調撥 ${Math.abs(changes[0].diff)} 台`;
-        }
-
-        list.push({
-          productId: p.id,
-          sku: p.sku,
-          barcode: p.barcode,
-          name: p.name,
-          brand: p.brand,
-          changes,
-          summaryText,
-        });
-      }
-    }
-
-    return list;
-  }, [products, draftStocks, draftProducts, locations]);
-
-  const modifiedCount = pendingAdjustments.length;
-
-  const handleBatchSaveSuccess = (adjustments: InventoryItemAdjustment[]) => {
-    setReceiptAdjustments(adjustments);
-    setIsReceiptModalOpen(true);
-    setDraftStocks({});
-    setDraftProducts({});
-    // 儲存後重新查詢：數量改了的商品可能不再符合目前的庫存狀況篩選。
-    reload();
-  };
 
   const handleRestockSuccess = () => {
     reload();
@@ -265,16 +140,14 @@ export function InventoryPage() {
     setEditingProduct(product);
   };
 
-  const handleCreateProductSuccess = (createdProduct: Product, initialDrafts?: Record<StockLocation, number>) => {
-    if (initialDrafts) {
-      setDraftStocks((prev) => ({
-        ...prev,
-        [createdProduct.id]: initialDrafts,
-      }));
-      setDraftProducts((prev) => ({ ...prev, [createdProduct.id]: createdProduct }));
-    }
+  const handleCreateProductSuccess = (createdProduct: Product) => {
     // 分頁時新商品不一定在已載入的頁面裡，先固定顯示在最前面。
     pinProduct(createdProduct);
+    reload();
+  };
+
+  const handleStockSaved = () => {
+    // 單筆存檔後重新查詢：數量改了的商品可能不再符合目前的庫存狀況篩選。
     reload();
   };
 
@@ -304,7 +177,6 @@ export function InventoryPage() {
             }`}
           >
             商品庫存管理
-            {modifiedCount > 0 ? `（未儲存 ${modifiedCount}）` : ''}
           </button>
           <button
             type="button"
@@ -363,7 +235,7 @@ export function InventoryPage() {
           </div>
         </div>
 
-        {/* 右側功能按鈕：快速條碼進貨、建立新商品 & 儲存庫存變更 */}
+        {/* 右側功能按鈕：匯出、快速條碼進貨、建立新商品 */}
         <div className="flex items-center gap-3">
           <ExportCsvButton
             path="/products/export"
@@ -373,26 +245,6 @@ export function InventoryPage() {
             size="md"
             className="px-4 py-2.5 text-base"
           />
-          {modifiedCount > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 animate-fade-in">
-              <span className="text-sm font-medium text-amber-300">
-                已修改 <strong className="font-mono text-amber-400 text-base">{modifiedCount}</strong> 項庫存
-              </span>
-              <button
-                onClick={handleResetDrafts}
-                className="text-xs text-zinc-400 hover:text-zinc-200 underline ml-1"
-              >
-                重設
-              </button>
-              <Button
-                variant="primary"
-                onClick={() => setIsConfirmModalOpen(true)}
-                className="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold px-3 py-1 text-sm shadow-md"
-              >
-                儲存庫存變更
-              </Button>
-            </div>
-          )}
 
           <Button
             variant="secondary"
@@ -443,13 +295,11 @@ export function InventoryPage() {
         <span className="text-xs text-amber-200/80">各據點欄位與總庫存仍是全部據點的數量。</span>
       </div>
 
-      {/* 庫存列表表格 (支援各地點數量直編、顯示條碼與特大數字) */}
+      {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存） */}
       <div className="flex min-h-[280px] flex-1 flex-col">
         <ProductTable
           products={products}
           isLoading={isLoading}
-          draftStocks={draftStocks}
-          onStockChange={handleStockChange}
           onTransfer={setTransferTarget}
           onSelectProduct={setSelectedDetailProduct}
           focusStoreName={focusStore}
@@ -488,15 +338,6 @@ export function InventoryPage() {
         onSuccess={handleCreateProductSuccess}
       />
 
-      {/* 批量庫存變更確認與操作紀錄彈窗 */}
-      <StockAdjustmentConfirmModal
-        open={isConfirmModalOpen}
-        adjustments={pendingAdjustments}
-        locations={locations}
-        onClose={() => setIsConfirmModalOpen(false)}
-        onSuccess={handleBatchSaveSuccess}
-      />
-
       {/* 快速條碼進貨彈窗 */}
       <RestockModal
         open={isRestockModalOpen}
@@ -508,20 +349,14 @@ export function InventoryPage() {
         onSuccess={handleRestockSuccess}
       />
 
-      {/* 庫存異動與理貨明細單彈窗 */}
-      <StockAdjustmentReceiptModal
-        open={isReceiptModalOpen}
-        adjustments={receiptAdjustments}
-        locations={locations}
-        onClose={() => setIsReceiptModalOpen(false)}
-      />
-
-      {/* 商品詳情彈窗 (含編輯模式按鈕與查看此商品異動紀錄捷徑) */}
+      {/* 商品詳情彈窗：庫存頁可直接改這一筆的各地點數量 */}
       <ProductDetailModal
         open={!!selectedDetailProduct}
         product={selectedDetailProduct}
         onClose={() => setSelectedDetailProduct(null)}
         showAddToCart={false}
+        allowStockEdit
+        onStockSaved={handleStockSaved}
         onEdit={handleEditProductFromDetail}
         onViewLogs={(p) => navigateToProductLogs({ id: p.id, sku: p.sku, name: p.name })}
       />

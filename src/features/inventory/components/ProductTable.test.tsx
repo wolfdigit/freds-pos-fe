@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { locationService } from '@/services';
+import { useSessionStore } from '@/store/sessionStore';
+import type { InventoryLocationDto } from '@/types/inventory';
+import type { Product } from '@/types/product';
+import { ProductTable } from './ProductTable';
+
+const LOCATIONS: InventoryLocationDto[] = [
+  {
+    id: 'loc-store',
+    name: '門市現貨',
+    displayOrder: 1,
+    storeNames: ['奇可門市'],
+    returnedStoreNames: [],
+    preorderStoreNames: [],
+    systemRole: null,
+  },
+  {
+    id: 'loc-wh',
+    name: '後方倉庫',
+    displayOrder: 2,
+    storeNames: [],
+    returnedStoreNames: [],
+    preorderStoreNames: [],
+    systemRole: null,
+  },
+];
+
+const PRODUCT: Product = {
+  id: 'p1',
+  sku: 'AA-1',
+  normalizedSku: 'AA1',
+  barcode: '4710000000099',
+  brand: 'AutoArt',
+  name: 'Skyline',
+  listPrice: 630,
+  inventories: [
+    { location: 'loc-store', locationName: '門市現貨', quantity: 4 },
+    { location: 'loc-wh', locationName: '後方倉庫', quantity: 0 },
+  ],
+  totalInventory: 4,
+  loginStoreQuantity: 4,
+  loginStoreReturnedQuantity: 0,
+};
+
+describe('ProductTable read-only stock', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(locationService, 'getLocations').mockResolvedValue(LOCATIONS);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders stock numbers as read-only text and opens the product on click', async () => {
+    const onSelectProduct = vi.fn();
+    const onTransfer = vi.fn();
+    const { container } = render(
+      <ProductTable
+        products={[PRODUCT]}
+        isLoading={false}
+        onSelectProduct={onSelectProduct}
+        onTransfer={onTransfer}
+        focusStoreName="奇可門市"
+      />
+    );
+
+    expect(await screen.findByRole('columnheader', { name: '門市現貨' })).toBeInTheDocument();
+    const quantities = screen.getAllByTestId('product-stock-qty').map((cell) => cell.textContent);
+    expect(quantities).toEqual(['4', '0']);
+    expect(container.querySelectorAll('input[type="number"]')).toHaveLength(0);
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /調撥/ }));
+    expect(onTransfer).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
+    expect(onSelectProduct).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByTestId('product-stock-qty')[0]);
+    expect(onSelectProduct).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', sku: 'AA-1' }));
+  });
+});
