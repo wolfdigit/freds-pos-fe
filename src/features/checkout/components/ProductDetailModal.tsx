@@ -18,6 +18,7 @@ import {
 import {
   applySavedQuantities,
   buildInventoryAdjustment,
+  formatLiveNetSummary,
   parseNonNegativeInt,
 } from '@/features/inventory/stockAdjustment';
 import { resolveLocationDisplayName } from '@/utils/locationName';
@@ -41,6 +42,8 @@ interface ProductDetailModalProps {
   onAddToCart?: (product: Product) => void;
   onEdit?: (product: Product) => void;
   onViewLogs?: (product: Product) => void;
+  /** 庫存頁傳入後，詳情底部出現調撥；結帳頁不傳，按鈕不會出現。 */
+  onTransfer?: (product: Product) => void;
   showAddToCart?: boolean;
   zIndexClassName?: string;
   /**
@@ -59,6 +62,7 @@ export function ProductDetailModal({
   onAddToCart,
   onEdit,
   onViewLogs,
+  onTransfer,
   showAddToCart = true,
   zIndexClassName,
   allowStockEdit = false,
@@ -210,6 +214,18 @@ export function ProductDetailModal({
     const saved = inventoryQuantity(currentProduct, loc.id);
     return (draftQty[loc.id] ?? saved) !== saved;
   });
+  const pendingAdjustment = allowStockEdit
+    ? buildInventoryAdjustment(currentProduct, draftQty, locations)
+    : null;
+  const liveSummary = pendingAdjustment ? formatLiveNetSummary(pendingAdjustment.changes) : null;
+  const netDiff = pendingAdjustment?.changes.reduce((sum, change) => sum + change.diff, 0) ?? 0;
+  const projectedTotal = currentProduct.totalInventory + netDiff;
+  const projectedClass =
+    liveSummary?.tone === 'increase'
+      ? 'text-emerald-300'
+      : liveSummary?.tone === 'decrease'
+        ? 'text-rose-300'
+        : 'text-amber-200';
 
   const handleResetStock = () => {
     const next: Record<string, number> = {};
@@ -338,8 +354,17 @@ export function ProductDetailModal({
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-zinc-300">庫存狀況與位置分佈</h4>
-            <span className="text-xs font-mono text-zinc-400">
-              全據點合計 <strong className="text-zinc-200">{currentProduct.totalInventory} 台</strong>
+            <span className="text-xs font-mono text-zinc-400" data-testid="stock-total-line">
+              全據點合計{' '}
+              {liveSummary ? (
+                <>
+                  <strong className="text-zinc-400">{currentProduct.totalInventory} 台</strong>
+                  <span className="mx-1 text-zinc-500">→</span>
+                  <strong className={projectedClass}>{projectedTotal} 台</strong>
+                </>
+              ) : (
+                <strong className="text-zinc-200">{currentProduct.totalInventory} 台</strong>
+              )}
             </span>
           </div>
 
@@ -507,6 +532,21 @@ export function ProductDetailModal({
 
         {allowStockEdit && (
           <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+            {liveSummary && (
+              <div
+                data-testid="stock-net-summary"
+                className={`rounded-lg border px-3 py-2 text-sm font-bold ${
+                  liveSummary.tone === 'increase'
+                    ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
+                    : liveSummary.tone === 'decrease'
+                      ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
+                      : 'border-amber-500/50 bg-amber-950/40 text-amber-200'
+                }`}
+              >
+                <span className="mr-2 text-xs font-semibold opacity-80">編輯數量淨額</span>
+                <span className="font-mono">{liveSummary.text}</span>
+              </div>
+            )}
             <div>
               <label htmlFor="product-stock-reason" className="mb-1 block text-sm font-medium text-zinc-300">
                 異動原因（選填）
@@ -545,6 +585,20 @@ export function ProductDetailModal({
 
         {/* 彈窗底部操作按鈕 */}
         <div className="flex flex-wrap justify-end gap-3 pt-2">
+          {onTransfer && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                onTransfer(currentProduct);
+                onClose();
+              }}
+              className="text-sm font-semibold text-zinc-100 border-zinc-600 hover:bg-zinc-800"
+            >
+              ⇄ 調撥
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="md"

@@ -159,11 +159,14 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.queryByRole('button', { name: '重設' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('異動原因（選填）')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/盤點調整、損壞報廢/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /調撥/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stock-net-summary')).not.toBeInTheDocument();
 
     rerender(<ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit={false} onClose={vi.fn()} />);
     expect(screen.getByText('4 台')).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '儲存庫存異動' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /調撥/ })).not.toBeInTheDocument();
   });
 
   it('edits one product, shows the diff, and saves directly with an optional reason', async () => {
@@ -190,6 +193,8 @@ describe('ProductDetailModal inventory breakdown', () => {
     fireEvent.change(storeInput, { target: { value: '6' } });
     expect(storeInput).toHaveValue(6);
     expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('淨異動：增加 +2 台');
+    expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*26 台/);
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeEnabled();
 
     fireEvent.change(screen.getByPlaceholderText('選填，例如：盤點調整、損壞報廢...'), {
@@ -292,5 +297,58 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.queryByText('+4')).not.toBeInTheDocument();
     expect(screen.getByText('AA-79199')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
+  });
+
+  it('shows 調撥 only when onTransfer is provided, then closes the detail', async () => {
+    const onTransfer = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit onClose={onClose} showAddToCart={false} />
+    );
+    await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    expect(screen.queryByRole('button', { name: /調撥/ })).not.toBeInTheDocument();
+
+    rerender(
+      <ProductDetailModal
+        open
+        product={SAMPLE_PRODUCT}
+        allowStockEdit
+        onClose={onClose}
+        onTransfer={onTransfer}
+        showAddToCart={false}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /調撥/ }));
+    expect(onTransfer).toHaveBeenCalledWith(expect.objectContaining({ id: 'prod-1', sku: 'AA-79122' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('shows a live net summary for a pure transfer, an increase, and a decrease', async () => {
+    render(<ProductDetailModal open product={SAMPLE_PRODUCT} allowStockEdit onClose={vi.fn()} showAddToCart={false} />);
+    const storeInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    const warehouseInput = screen.getByRole('spinbutton', { name: '後方倉庫 庫存' });
+    const companyInput = screen.getByRole('spinbutton', { name: '公司總倉 庫存' });
+    expect(screen.queryByTestId('stock-net-summary')).not.toBeInTheDocument();
+
+    fireEvent.change(storeInput, { target: { value: '2' } });
+    fireEvent.change(warehouseInput, { target: { value: '9' } });
+    expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('門市現貨 ➔ 後方倉庫 調撥 2 台');
+    expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*24 台/);
+
+    fireEvent.change(warehouseInput, { target: { value: '7' } });
+    fireEvent.change(storeInput, { target: { value: '6' } });
+    expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('淨異動：增加 +2 台');
+    expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*26 台/);
+
+    fireEvent.change(storeInput, { target: { value: '4' } });
+    fireEvent.change(warehouseInput, { target: { value: '5' } });
+    expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('淨異動：減少 -2 台');
+    expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*22 台/);
+
+    fireEvent.change(storeInput, { target: { value: '2' } });
+    fireEvent.change(warehouseInput, { target: { value: '8' } });
+    fireEvent.change(companyInput, { target: { value: '11' } });
+    expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('單純跨據點調撥（淨異動 0 台）');
+    expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*24 台/);
   });
 });

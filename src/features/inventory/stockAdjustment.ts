@@ -9,6 +9,29 @@ export function parseNonNegativeInt(value: string): number {
   return Math.max(0, Math.trunc(parsed));
 }
 
+export type LiveNetTone = 'increase' | 'decrease' | 'transfer';
+
+/** 編輯中的即時淨額。兩地一增一減用調撥句；其餘淨額 0 視為單純調撥。 */
+export function formatLiveNetSummary(
+  changes: InventoryLocationChange[]
+): { text: string; tone: LiveNetTone } | null {
+  if (changes.length === 0) return null;
+  const totalDiff = changes.reduce((sum, change) => sum + change.diff, 0);
+  if (totalDiff > 0) return { text: `淨異動：增加 +${totalDiff} 台`, tone: 'increase' };
+  if (totalDiff < 0) return { text: `淨異動：減少 ${totalDiff} 台`, tone: 'decrease' };
+  if (changes.length === 2) {
+    const fromLoc = changes.find((change) => change.diff < 0);
+    const toLoc = changes.find((change) => change.diff > 0);
+    if (fromLoc && toLoc && fromLoc.diff + toLoc.diff === 0) {
+      return {
+        text: `${fromLoc.locationName} ➔ ${toLoc.locationName} 調撥 ${toLoc.diff} 台`,
+        tone: 'transfer',
+      };
+    }
+  }
+  return { text: '單純跨據點調撥（淨異動 0 台）', tone: 'transfer' };
+}
+
 export function summarizeLocationChanges(changes: InventoryLocationChange[]): string {
   const totalDiff = changes.reduce((sum, change) => sum + change.diff, 0);
   if (changes.length === 2 && changes[0].diff + changes[1].diff === 0) {

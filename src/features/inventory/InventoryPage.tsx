@@ -357,6 +357,10 @@ export function InventoryPage() {
         showAddToCart={false}
         allowStockEdit
         onStockSaved={handleStockSaved}
+        onTransfer={(product) => {
+          setSelectedDetailProduct(null);
+          setTransferTarget(product);
+        }}
         onEdit={handleEditProductFromDetail}
         onViewLogs={(p) => navigateToProductLogs({ id: p.id, sku: p.sku, name: p.name })}
       />

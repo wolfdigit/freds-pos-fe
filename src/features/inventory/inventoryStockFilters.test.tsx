@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const liveConfig = {
@@ -129,5 +129,18 @@ describe('inventory page stock filters', () => {
     expect(await screen.findByText('車-LOW-1')).toBeInTheDocument();
     expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument();
     expect(screen.queryByText('車-ALL-2')).not.toBeInTheDocument();
+  });
+
+  it('opens stock transfer from the product detail modal', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    const user = userEvent.setup();
+    render(<InventoryPage />);
+    expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
+    await user.click(screen.getByText('車-ALL-1'));
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).getByRole('button', { name: /調撥/ })).toBeInTheDocument();
+    await user.click(within(detail).getByRole('button', { name: /調撥/ }));
+    expect(await screen.findByRole('dialog', { name: /庫存調撥：車-ALL-1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '商品詳細資訊' })).not.toBeInTheDocument();
   });
 });
