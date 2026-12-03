@@ -119,6 +119,41 @@ describe('ReturnOrderModal', () => {
       pageSize: RETURN_ORDER_PAGE_SIZE,
     });
   });
+
+  it('locks barcode mode to digits only, expands on 文字搜尋 with debounced search, and clears + shrinks on 取消', async () => {
+    searchOrderPage
+      .mockResolvedValueOnce(pageOf([order(1)], 1, 1))
+      .mockResolvedValueOnce(pageOf([order(2)], 1, 1))
+      .mockResolvedValueOnce(pageOf([order(1)], 1, 1))
+      .mockResolvedValueOnce(pageOf([order(3)], 1, 1))
+      .mockResolvedValue(pageOf([order(1)], 1, 1));
+
+    render(<ReturnOrderModal open onClose={vi.fn()} />);
+    await screen.findByText('SO-20261118-180001-0001');
+
+    // 預設為商品條碼純數字模式
+    const barcodeInput = screen.getByLabelText('商品條碼');
+    fireEvent.change(barcodeInput, { target: { value: '4981932abc' } });
+    expect(barcodeInput).toHaveValue('4981932');
+    await waitFor(() =>
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: '4981932', page: 1 }))
+    );
+
+    // 點擊「文字搜尋」放大為品名/貨號輸入框，debounce 後自動搜尋（不需按查詢鈕）
+    fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const textInput = screen.getByLabelText('商品品名 / 貨號 (SKU)');
+    fireEvent.change(textInput, { target: { value: '保時捷' } });
+    await waitFor(() =>
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: '保時捷', page: 1 }))
+    );
+
+    // 點擊「取消」清空搜尋、立即重查並縮回條碼框
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.getByLabelText('商品條碼')).toHaveValue('');
+    await waitFor(() =>
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: undefined, page: 1 }))
+    );
+  });
 });
 
 describe('buildReturnOrderFilters', () => {

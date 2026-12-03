@@ -433,12 +433,12 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
                     </span>
                   </div>
 
-                  <label className="flex items-center gap-1.5 cursor-pointer text-zinc-200">
+                  <label className="flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium cursor-pointer text-zinc-200 hover:bg-rose-900/30 select-none transition-colors">
                     <input
                       type="checkbox"
                       checked={restock}
                       onChange={(e) => setRestock(e.target.checked)}
-                      className="rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-rose-400"
+                      className="h-5 w-5 rounded border-zinc-600 bg-zinc-900 text-rose-500 accent-rose-500 focus:ring-rose-400 cursor-pointer"
                     />
                     <span>回補至門市現貨</span>
                   </label>

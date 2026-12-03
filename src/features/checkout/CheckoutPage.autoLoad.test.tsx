@@ -66,7 +66,7 @@ describe('CheckoutPage product search auto-load', () => {
   it('loads the next page at the bottom of the results without taking focus from the barcode input', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CheckoutPage />);
-    const input = screen.getByPlaceholderText('掃描條碼 / 貨號 / 品名...');
+    const input = screen.getByPlaceholderText('掃描或輸入數字條碼...');
     expect(await screen.findByText('已顯示 50 / 共 70 項')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
     // 觀察的是左欄搜尋結果自己的捲動區，不是整頁。

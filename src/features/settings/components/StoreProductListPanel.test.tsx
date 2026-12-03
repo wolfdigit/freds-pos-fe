@@ -111,10 +111,11 @@ describe('StoreProductListPanel', () => {
     expect(screen.getByLabelText('A 加入清單')).not.toBeChecked();
 
     // 搜尋、篩選後勾選仍保留，且交給後端分頁。
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
     await user.type(screen.getByLabelText('搜尋商品'), 'b');
     await waitFor(() => expect(queries.some((query) => query.keyword === 'b')).toBe(true));
     await waitFor(() => expect(screen.getByLabelText('B 移出清單')).toBeChecked());
-    await user.clear(screen.getByLabelText('搜尋商品'));
+    await user.click(screen.getByTestId('cancel-text-search'));
     await user.selectOptions(screen.getByLabelText('清單篩選'), 'in');
     await waitFor(() => expect(queries.at(-1)).toMatchObject({ inList: true, page: 1 }));
     expect(screen.getByTestId('store-product-save-bar')).toHaveTextContent('未存檔變更 3 項');

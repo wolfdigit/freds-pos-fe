@@ -65,7 +65,8 @@ function replaceMemory(cart: PersistedCart): void {
     attachedCustomer: cart.attachedCustomer,
     shippingFee: cart.shippingFee,
     orderNote: cart.orderNote,
-    highlightedProductId: null,
+    highlightTokens: {},
+    scrollTarget: null,
   });
 }
 
