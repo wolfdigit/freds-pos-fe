@@ -593,7 +593,8 @@ export function CheckoutPage() {
           originalTotal={breakdown.originalTotal}
           salesOriginalTotal={salesBreakdown.originalTotal}
           returnOriginalTotal={returnBreakdown.originalTotal}
-          priceAdjustment={breakdown.priceAdjustment}
+          priceAdjustment={salesBreakdown.priceAdjustment}
+          returnPriceAdjustment={returnBreakdown.priceAdjustment}
           pointsDiscount={breakdown.pointsDiscount}
           shippingFee={cart.shippingFee}
           onShippingFeeChange={cart.setShippingFee}
