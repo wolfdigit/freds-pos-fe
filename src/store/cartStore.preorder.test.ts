@@ -35,7 +35,7 @@ const cart = () => useCartStore.getState();
 describe('cart 預購取貨', () => {
   beforeEach(() => {
     setBoundCartUserId('user-1');
-    useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightedProductId: null });
+    useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightTokens: {} });
   });
 
   it('marks and unmarks one sale line', () => {

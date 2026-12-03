@@ -52,10 +52,24 @@ function toasts() {
 }
 
 function input() {
-  return screen.getByPlaceholderText('掃碼槍掃描條碼或輸入貨號...');
+  return (
+    screen.queryByPlaceholderText('掃描或輸入數字條碼...') ??
+    screen.getByPlaceholderText('輸入品名或貨號搜尋...')
+  );
+}
+
+function ensureModeFor(value: string) {
+  if (/[^0-9]/.test(value)) {
+    const textBtn = screen.queryByTestId('enable-text-search');
+    if (textBtn) fireEvent.click(textBtn);
+  } else {
+    const cancelBtn = screen.queryByTestId('cancel-text-search');
+    if (cancelBtn) fireEvent.click(cancelBtn);
+  }
 }
 
 async function typeAndSettle(value: string) {
+  ensureModeFor(value);
   fireEvent.change(input(), { target: { value } });
   await waitFor(() =>
     expect(searchProductPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: value, page: 1 }))
@@ -114,6 +128,7 @@ describe('RestockModal 商品搜尋', () => {
       page: 1,
       pageSize: 50,
     });
+    fireEvent.click(screen.getByTestId('cancel-text-search'));
     fireEvent.change(input(), { target: { value: '4710000000028' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     await waitFor(() => expect(toasts()).toContain('已加入進貨: NEW-2 (1台)'));
@@ -164,7 +179,8 @@ describe('RestockModal 商品搜尋', () => {
     await typeAndSettle('OLD-1');
     expect(await screen.findByText('QA-OLD-1')).toBeInTheDocument();
 
-    // 掃描槍：新條碼打完立刻 Enter，畫面上還是 OLD-1 的結果。
+    // 掃描槍：切回條碼模式後新條碼打完立刻 Enter，畫面上若還有舊結果也不會誤加。
+    fireEvent.click(screen.getByTestId('cancel-text-search'));
     fireEvent.change(input(), { target: { value: '4710000000028' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     await waitFor(() => expect(toasts()).toContain('已加入進貨: NEW-2 (1台)'));
@@ -187,10 +203,28 @@ describe('RestockModal 商品搜尋', () => {
 
   it('finds an exact SKU of any brand when Enter is pressed before results arrive', async () => {
     render(<RestockModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
     fireEvent.change(input(), { target: { value: 'old-1' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     await waitFor(() => expect(toasts()).toContain('已加入進貨: OLD-1 (1台)'));
     expect(searchProductPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'old-1', brand: 'ALL' }));
+  });
+
+  it('locks barcode mode to digits only and clears search + shrinks back when 取消 is clicked', async () => {
+    render(<RestockModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
+    const barcodeEl = screen.getByPlaceholderText('掃描或輸入數字條碼...');
+    fireEvent.change(barcodeEl, { target: { value: '4710000000011XYZ' } });
+    expect(barcodeEl).toHaveValue('4710000000011');
+    expect(screen.getByText(/條碼框僅限數字/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const textEl = screen.getByPlaceholderText('輸入品名或貨號搜尋...');
+    fireEvent.change(textEl, { target: { value: 'OLD-1' } });
+    expect(await screen.findByText('QA-OLD-1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('cancel-text-search'));
+    expect(screen.getByPlaceholderText('掃描或輸入數字條碼...')).toHaveValue('');
+    expect(screen.queryByText('QA-OLD-1')).not.toBeInTheDocument();
   });
 
   it('reports an unknown code as not found', async () => {

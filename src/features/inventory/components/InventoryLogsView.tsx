@@ -16,6 +16,7 @@ import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
@@ -151,6 +152,9 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
 
   // 記錄手動折疊／展開：所有單據預設展開，可點單頭收合
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
+  const [logSearchMode, setLogSearchMode] = useState<DualSearchMode>(() =>
+    keyword && /[^0-9]/.test(keyword) ? 'text' : 'barcode'
+  );
   const [tallyTarget, setTallyTarget] = useState<InventoryLog | null>(null);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -314,26 +318,18 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
           </div>
         </div>
 
-        {/* 關鍵字搜尋 + 日期區間與快捷鈕 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-3">
-          <div className="relative flex-1 min-w-[240px]">
-            <input
-              type="text"
+        {/* 條碼或文字搜尋 + 日期區間與快捷鈕 */}
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-zinc-800/70 pt-3">
+          <div className="relative flex-1 min-w-[260px]">
+            <BarcodeTextSearchInput
+              mode={logSearchMode}
+              onModeChange={setLogSearchMode}
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="搜尋貨號 / 品名 / 條碼 / 訂單號 / 廠商 / 原因備註 / 操作人..."
-              className="w-full min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 pl-3.5 pr-9 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
+              onChange={setKeyword}
+              barcodePlaceholder="掃描或輸入數字條碼..."
+              textPlaceholder="搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人..."
+              inputClassName="min-h-10 bg-zinc-950 text-sm py-2"
             />
-            {keyword && (
-              <button
-                type="button"
-                onClick={() => setKeyword('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                title="清空關鍵字"
-              >
-                ✕
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -398,7 +394,10 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
             {hasActiveSubFilters && (
               <button
                 type="button"
-                onClick={resetFilters}
+                onClick={() => {
+                  resetFilters();
+                  setLogSearchMode('barcode');
+                }}
                 className="text-zinc-400 hover:text-cyan-300 underline ml-auto"
               >
                 清除篩選條件

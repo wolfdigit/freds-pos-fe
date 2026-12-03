@@ -95,6 +95,15 @@ export function CheckoutPage() {
     window.setTimeout(() => searchInputRef.current?.focus(), 0);
   };
 
+  /** 點擊清單區塊的空白處或標題列（排除商品列與互動按鈕/輸入框）時，自動將焦點帶回條碼搜尋框。 */
+  const shouldRefocusFromBlankClick = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return true;
+    if (target.closest('[data-cart-item-row], input, button, select, textarea, label, a')) {
+      return false;
+    }
+    return true;
+  };
+
   useEffect(() => {
     focusBarcode();
   }, []);
@@ -330,10 +339,14 @@ export function CheckoutPage() {
       <section className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5 overflow-hidden">
         {/* 購物車與退貨區塊 container */}
         <div className="flex-1 min-h-0 flex flex-col justify-between overflow-y-auto pr-1 space-y-2.5">
-          {/* 上半部：銷售商品清單與整體清單區塊 (點擊任意處退出退貨模式) */}
+          {/* 上半部：銷售商品清單與整體清單區塊 (點擊任意處退出退貨模式，點擊空白處將焦點帶回條碼框) */}
           <div
-            onClick={() => {
+            data-testid="sales-cart-section"
+            onClick={(e) => {
               if (isReturnMode) setIsReturnMode(false);
+              if (shouldRefocusFromBlankClick(e.target)) {
+                focusBarcode();
+              }
             }}
             className={`flex-1 space-y-2 rounded-xl border p-2.5 transition-all cursor-pointer ${isReturnMode
                 ? 'bg-zinc-950/40 border-dashed border-zinc-700/60 opacity-85 hover:opacity-100'
@@ -437,11 +450,15 @@ export function CheckoutPage() {
             )}
           </div>
 
-          {/* 固定在列表最下方的退貨清單區塊 (點擊進入/維持退貨模式) */}
+          {/* 固定在列表最下方的退貨清單區塊 (點擊進入/維持退貨模式，點擊空白處將焦點帶回條碼框) */}
           <div
+            data-testid="return-cart-section"
             onClick={(e) => {
               e.stopPropagation();
               if (!isReturnMode) setIsReturnMode(true);
+              if (shouldRefocusFromBlankClick(e.target)) {
+                focusBarcode();
+              }
             }}
             className={`rounded-xl border p-2.5 space-y-2 transition-all cursor-pointer ${isReturnMode
                 ? 'border-rose-500 bg-rose-950/40 ring-1 ring-rose-500/50 shadow-lg shadow-rose-950/50'
@@ -481,13 +498,13 @@ export function CheckoutPage() {
                       e.stopPropagation();
                       setIsReturnModalOpen(true);
                     }}
-                    className="rounded bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs px-2 py-0.5 border border-rose-700 font-bold transition-all shadow-sm"
+                    className="rounded-lg bg-rose-900/75 hover:bg-rose-800 text-rose-100 text-sm px-3.5 py-1.5 border border-rose-600/80 font-bold transition-all shadow-sm"
                   >
                     查原單退貨
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <span className="text-xs text-zinc-400 font-medium">
                     {isReturnMode ? '點擊上方銷售區可離開退貨模式' : '點擊此區進入退貨模式'}
                   </span>
@@ -497,7 +514,7 @@ export function CheckoutPage() {
                       e.stopPropagation();
                       setIsReturnModalOpen(true);
                     }}
-                    className="rounded bg-rose-900/60 hover:bg-rose-800 text-rose-200 text-xs px-2 py-0.5 border border-rose-700 font-bold transition-all shadow-sm"
+                    className="rounded-lg bg-rose-900/75 hover:bg-rose-800 text-rose-100 text-sm px-3.5 py-1.5 border border-rose-600/80 font-bold transition-all shadow-sm"
                   >
                     查原單退貨
                   </button>

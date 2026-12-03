@@ -3,7 +3,7 @@ import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
-import { getVipTierBadgeColor, type Customer } from '@/types/customer';
+import { getVipTierBadgeClassName, getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { cn } from '@/utils/cn';
 
 interface CustomerListPanelProps {
@@ -102,12 +102,12 @@ export function CustomerListPanel({
                   'w-full rounded-xl border p-3 text-left transition-all duration-150',
                   isBlocked
                     ? isSelected
-                      ? 'border-rose-400 bg-rose-950/75 ring-1 ring-rose-400/60 shadow-md shadow-rose-950/50'
-                      : 'border-rose-700/70 bg-rose-950/45 hover:border-rose-500/80 hover:bg-rose-950/65'
+                      ? 'border-rose-400 bg-rose-950/75 ring-1 ring-rose-400/60 shadow-md shadow-rose-950/50 [html.light_&]:border-[#e11d48] [html.light_&]:bg-[#fecdd3]/90 [html.light_&]:ring-2 [html.light_&]:ring-[#e11d48]/45 [html.light_&]:shadow-rose-500/20'
+                      : 'border-rose-700/70 bg-rose-950/45 hover:border-rose-500/80 hover:bg-rose-950/65 [html.light_&]:border-[#fb7185] [html.light_&]:bg-[#ffe4e6] [html.light_&]:hover:border-[#e11d48] [html.light_&]:hover:bg-[#fecdd3]/85'
                     : isWatch
                     ? isSelected
-                      ? 'border-amber-400 bg-amber-950/75 ring-1 ring-amber-400/60 shadow-md shadow-amber-950/50'
-                      : 'border-amber-700/70 bg-amber-950/40 hover:border-amber-500/80 hover:bg-amber-950/60'
+                      ? 'border-amber-400 bg-amber-950/75 ring-1 ring-amber-400/60 shadow-md shadow-amber-950/50 [html.light_&]:border-[#d97706] [html.light_&]:bg-[#fde68a]/90 [html.light_&]:ring-2 [html.light_&]:ring-[#d97706]/45 [html.light_&]:shadow-amber-500/20'
+                      : 'border-amber-700/70 bg-amber-950/40 hover:border-amber-500/80 hover:bg-amber-950/60 [html.light_&]:border-[#f59e0b] [html.light_&]:bg-[#fef3c7] [html.light_&]:hover:border-[#d97706] [html.light_&]:hover:bg-[#fde68a]/85'
                     : isSelected
                     ? 'border-cyan-500/80 bg-cyan-950/30 shadow-md shadow-cyan-950/30'
                     : 'border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700 hover:bg-zinc-800/50'
@@ -118,13 +118,15 @@ export function CustomerListPanel({
                     className={cn(
                       'text-base font-semibold',
                       isBlocked
-                        ? isSelected
-                          ? 'text-rose-200'
-                          : 'text-rose-100'
+                        ? cn(
+                            isSelected ? 'text-rose-200' : 'text-rose-100',
+                            '[html.light_&]:text-[#881337]'
+                          )
                         : isWatch
-                        ? isSelected
-                          ? 'text-amber-200'
-                          : 'text-amber-100'
+                        ? cn(
+                            isSelected ? 'text-amber-200' : 'text-amber-100',
+                            '[html.light_&]:text-[#78350f]'
+                          )
                         : isSelected
                         ? 'text-cyan-300'
                         : 'text-zinc-100'
@@ -132,13 +134,22 @@ export function CustomerListPanel({
                   >
                     {c.name}
                   </p>
-                  <Badge color={getVipTierBadgeColor(c.vipTier)}>{c.vipTierName}</Badge>
+                  <Badge
+                    color={getVipTierBadgeColor(c.vipTier)}
+                    className={getVipTierBadgeClassName(c.vipTier)}
+                  >
+                    {c.vipTierName}
+                  </Badge>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between font-mono text-xs">
                   <span
                     className={cn(
                       'flex items-center',
-                      isBlocked ? 'text-rose-200/80' : isWatch ? 'text-amber-200/80' : 'text-zinc-400'
+                      isBlocked
+                        ? 'text-rose-200/80 [html.light_&]:text-[#9f1239] [html.light_&]:font-medium'
+                        : isWatch
+                        ? 'text-amber-200/80 [html.light_&]:text-[#92400e] [html.light_&]:font-medium'
+                        : 'text-zinc-400'
                     )}
                   >
                     <span className="select-text">{c.phone || '無電話'}</span>
@@ -147,7 +158,11 @@ export function CustomerListPanel({
                     <span
                       className={cn(
                         'truncate max-w-[120px]',
-                        isBlocked ? 'text-rose-300/65' : isWatch ? 'text-amber-300/65' : 'text-zinc-500'
+                        isBlocked
+                          ? 'text-rose-300/65 [html.light_&]:text-[#9f1239]/90'
+                          : isWatch
+                          ? 'text-amber-300/65 [html.light_&]:text-[#92400e]/90'
+                          : 'text-zinc-500'
                       )}
                       title={c.email}
                     >

@@ -87,8 +87,12 @@ interface CartStore {
   shippingFee: number;
   orderNote: string;
 
-  highlightedProductId: string | null;
-  setHighlightedProductId: (id: string | null) => void;
+  /** 記錄各商品最近一次自動合併的遞增序號（productId -> seq），支援多筆商品同時各自獨立倒數提醒。 */
+  highlightTokens: Record<string, number>;
+  clearHighlightedProduct: (id: string, token?: number) => void;
+  /** 最近一次新增或合併入待結清單的商品事件，供清單自動捲動至該商品列。 */
+  scrollTarget: { productId: string; seq: number } | null;
+  clearScrollTarget: (seq: number) => void;
 
   addItem: (product: Product, qty?: number) => void;
   switchItemSku: (oldProductId: string, newProduct: Product) => void;
@@ -125,14 +129,28 @@ function canOperateCart(): boolean {
   return getBoundCartUserId() !== null;
 }
 
+let highlightSeq = 0;
+let scrollSeq = 0;
+
 export const useCartStore = create<CartStore>()((set, get) => ({
       items: [],
       attachedCustomer: null,
       shippingFee: 0,
       orderNote: '',
-      highlightedProductId: null,
+      highlightTokens: {},
+      scrollTarget: null,
 
-      setHighlightedProductId: (id) => set({ highlightedProductId: id }),
+      clearHighlightedProduct: (id, token) =>
+        set((state) => {
+          const current = state.highlightTokens[id];
+          if (current === undefined || (token !== undefined && current !== token)) return state;
+          const next = { ...state.highlightTokens };
+          delete next[id];
+          return { highlightTokens: next };
+        }),
+
+      clearScrollTarget: (seq) =>
+        set((state) => (state.scrollTarget?.seq === seq ? { scrollTarget: null } : state)),
 
       addItem: (product, qty = 1) => {
         if (!canOperateCart()) return;
@@ -146,12 +164,15 @@ export const useCartStore = create<CartStore>()((set, get) => ({
             (isTargetReturn ? i.quantity < 0 : i.quantity > 0)
         );
         if (existing) {
-          set({
-            items: items.map((i) =>
+          const nextToken = ++highlightSeq;
+          const nextScroll = ++scrollSeq;
+          set((state) => ({
+            items: state.items.map((i) =>
               i === existing ? { ...i, quantity: i.quantity + qty } : i
             ),
-            highlightedProductId: existing.productId,
-          });
+            highlightTokens: { ...state.highlightTokens, [existing.productId]: nextToken },
+            scrollTarget: isTargetReturn ? state.scrollTarget : { productId: existing.productId, seq: nextScroll },
+          }));
           return;
         }
 
@@ -171,7 +192,11 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           loginStoreReturnedQuantity: product.loginStoreReturnedQuantity,
           totalInventory: product.totalInventory,
         };
-        set({ items: [...items, newItem] });
+        const nextScroll = ++scrollSeq;
+        set((state) => ({
+          items: [...state.items, newItem],
+          scrollTarget: isTargetReturn ? state.scrollTarget : { productId: product.id, seq: nextScroll },
+        }));
       },
 
       switchItemSku: (oldProductId, newProduct) => {
@@ -192,11 +217,18 @@ export const useCartStore = create<CartStore>()((set, get) => ({
 
         if (existingTarget) {
           const mergedQty = existingTarget.quantity + currentItem.quantity;
-          set({
-            items: items
-              .filter((i) => i !== currentItem)
-              .map((i) => (i === existingTarget ? { ...i, quantity: mergedQty } : i)),
-            highlightedProductId: existingTarget.productId,
+          const nextToken = ++highlightSeq;
+          const nextScroll = ++scrollSeq;
+          set((state) => {
+            const nextTokens = { ...state.highlightTokens, [existingTarget.productId]: nextToken };
+            delete nextTokens[oldProductId];
+            return {
+              items: state.items
+                .filter((i) => i !== currentItem)
+                .map((i) => (i === existingTarget ? { ...i, quantity: mergedQty } : i)),
+              highlightTokens: nextTokens,
+              scrollTarget: { productId: existingTarget.productId, seq: nextScroll },
+            };
           });
           return;
         }
@@ -395,7 +427,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
 
       clearCart: () => {
         if (!canOperateCart()) return;
-        set({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '' });
+        set({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '', highlightTokens: {}, scrollTarget: null });
       },
 
       getSubtotal: () => safeAdd(...get().items.map((i) => i.unitPrice * i.quantity)),

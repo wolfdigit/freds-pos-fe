@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { CartItem } from '@/store/cartStore';
 import { useCartStore } from '@/store/cartStore';
 import type { Product } from '@/types/product';
@@ -81,23 +81,32 @@ export function CartItemRow({
 }: CartItemRowProps) {
   // 點數折抵列固定 1 件、單價由勾選決定，不能直接改價、改數量或換貨號。
   const isPointsLine = Boolean(item.pointsDiscountApplied);
+  const rowRef = useRef<HTMLDivElement>(null);
   const [priceInput, setPriceInput] = useState(String(item.unitPrice));
   const [qtyInput, setQtyInput] = useState(String(item.quantity));
-  const [isHighlighted, setIsHighlighted] = useState(false);
-
-  const highlightedProductId = useCartStore((s) => s.highlightedProductId);
-  const setHighlightedProductId = useCartStore((s) => s.setHighlightedProductId);
+  const highlightToken = useCartStore((s) => (isPointsLine ? undefined : s.highlightTokens[item.productId]));
+  const clearHighlightedProduct = useCartStore((s) => s.clearHighlightedProduct);
+  const scrollSeq = useCartStore((s) =>
+    !isPointsLine && s.scrollTarget?.productId === item.productId ? s.scrollTarget.seq : undefined
+  );
+  const clearScrollTarget = useCartStore((s) => s.clearScrollTarget);
+  const isHighlighted = highlightToken !== undefined;
 
   useEffect(() => {
-    if (highlightedProductId && highlightedProductId === item.productId) {
-      setIsHighlighted(true);
-      const timer = setTimeout(() => {
-        setIsHighlighted(false);
-        setHighlightedProductId(null);
-      }, 3000);
-      return () => clearTimeout(timer);
+    if (scrollSeq === undefined) return;
+    if (typeof rowRef.current?.scrollIntoView === 'function') {
+      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [highlightedProductId, item.productId, setHighlightedProductId]);
+    clearScrollTarget(scrollSeq);
+  }, [scrollSeq, clearScrollTarget]);
+
+  useEffect(() => {
+    if (highlightToken === undefined) return;
+    const timer = setTimeout(() => {
+      clearHighlightedProduct(item.productId, highlightToken);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [highlightToken, item.productId, clearHighlightedProduct]);
 
   useEffect(() => {
     setPriceInput(String(item.unitPrice));
@@ -146,6 +155,8 @@ export function CartItemRow({
 
   return (
     <div
+      ref={rowRef}
+      data-cart-item-row
       className={`group flex items-center justify-between gap-2.5 border-b py-2 text-base transition-all duration-300 px-2 rounded ${
         isHighlighted
           ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/80 shadow-lg shadow-amber-500/25 animate-pulse'
@@ -169,7 +180,7 @@ export function CartItemRow({
           <span className="font-mono text-zinc-500 text-sm shrink-0">{index}.</span>
           {busy && <Spinner size="sm" />}
 
-          {/* 合併高亮標籤 (持續 3 秒) */}
+          {/* 合併高亮標籤 (持續 1 秒) */}
           {isHighlighted && (
             <span className="inline-flex items-center gap-0.5 rounded bg-amber-400 text-zinc-950 px-1.5 py-0.2 text-xs font-black shadow-md shrink-0">
               ✨ 數量已合併
@@ -411,7 +422,10 @@ export function ReturnCartItemRow({
   const isMaxReturnReached = item.maxReturnableQty !== undefined && absQty >= item.maxReturnableQty;
 
   return (
-    <div className="group flex items-center justify-between gap-2.5 border-b border-rose-900/40 py-1.5 px-2 text-base transition-colors rounded bg-rose-950/40 hover:bg-rose-950/60">
+    <div
+      data-cart-item-row
+      className="group flex items-center justify-between gap-2.5 border-b border-rose-900/40 py-1.5 px-2 text-base transition-colors rounded bg-rose-950/40 hover:bg-rose-950/60"
+    >
       {/* 品名與貨號：點擊跳出原單收據或關聯原單 */}
       <div
         onClick={() => {

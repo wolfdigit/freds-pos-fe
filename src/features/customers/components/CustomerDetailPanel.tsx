@@ -1,4 +1,4 @@
-import { getVipTierBadgeColor, type Customer } from '@/types/customer';
+import { getVipTierBadgeClassName, getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { SpoilerText } from '@/components/common/SpoilerText';
@@ -23,9 +23,9 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
         className={cn(
           'rounded-xl border p-5 shadow-lg shrink-0',
           isBlocked
-            ? 'border-rose-600/75 bg-rose-950/45 shadow-rose-950/30'
+            ? 'border-rose-600/75 bg-rose-950/45 shadow-rose-950/30 [html.light_&]:border-[#f43f5e] [html.light_&]:bg-[#ffe4e6]/90 [html.light_&]:shadow-rose-500/15'
             : isWatch
-            ? 'border-amber-600/75 bg-amber-950/40 shadow-amber-950/30'
+            ? 'border-amber-600/75 bg-amber-950/40 shadow-amber-950/30 [html.light_&]:border-[#f59e0b] [html.light_&]:bg-[#fef3c7]/90 [html.light_&]:shadow-amber-500/15'
             : 'border-zinc-800 bg-zinc-900/60 shadow-black/30'
         )}
       >
@@ -48,12 +48,21 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
                 <h2
                   className={cn(
                     'text-xl font-bold',
-                    isBlocked ? 'text-rose-100' : isWatch ? 'text-amber-100' : 'text-zinc-100'
+                    isBlocked
+                      ? 'text-rose-100 [html.light_&]:text-[#881337]'
+                      : isWatch
+                      ? 'text-amber-100 [html.light_&]:text-[#78350f]'
+                      : 'text-zinc-100'
                   )}
                 >
                   {customer.name}
                 </h2>
-                <Badge color={getVipTierBadgeColor(customer.vipTier)}>{customer.vipTierName}</Badge>
+                <Badge
+                  color={getVipTierBadgeColor(customer.vipTier)}
+                  className={getVipTierBadgeClassName(customer.vipTier)}
+                >
+                  {customer.vipTierName}
+                </Badge>
               </div>
               <p className="mt-1 font-mono text-sm text-zinc-400 flex flex-wrap items-center gap-3">
                 <span className="flex items-center">
