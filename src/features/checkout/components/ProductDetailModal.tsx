@@ -42,7 +42,7 @@ interface ProductDetailModalProps {
   onAddToCart?: (product: Product) => void;
   onEdit?: (product: Product) => void;
   onViewLogs?: (product: Product) => void;
-  /** 庫存頁傳入後，詳情底部出現調撥；結帳頁不傳，按鈕不會出現。 */
+  /** 庫存頁傳入後，庫存狀況標題列出現調撥；結帳頁不傳，按鈕不會出現。 */
   onTransfer?: (product: Product) => void;
   showAddToCart?: boolean;
   zIndexClassName?: string;
@@ -270,22 +270,38 @@ export function ProductDetailModal({
       zIndexClassName={zIndexClassName}
     >
       <div className="space-y-4 text-base text-zinc-200">
-        {/* 頂部廠牌與名稱 */}
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="rounded bg-zinc-800 px-2.5 py-0.5 text-sm font-bold text-zinc-200">
-              {currentProduct.brand}
-            </span>
-            <span className="rounded bg-zinc-800/80 px-2 py-0.5 text-xs text-zinc-400 font-mono">
-              {currentProduct.scale}
-            </span>
-          </div>
-          <h3 className="text-xl font-bold text-zinc-100">{currentProduct.name}</h3>
-          {siblingsLoading && (
-            <div className="mt-2 flex items-center gap-2 text-sm text-zinc-400">
-              <Spinner size="sm" />
-              <span>載入同條碼貨號中...</span>
+        {/* 頂部廠牌與名稱；編輯商品放在標題右側，不佔底部操作列 */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="rounded bg-zinc-800 px-2.5 py-0.5 text-sm font-bold text-zinc-200">
+                {currentProduct.brand}
+              </span>
+              <span className="rounded bg-zinc-800/80 px-2 py-0.5 text-xs text-zinc-400 font-mono">
+                {currentProduct.scale}
+              </span>
             </div>
+            <h3 className="text-xl font-bold text-zinc-100">{currentProduct.name}</h3>
+            {siblingsLoading && (
+              <div className="mt-2 flex items-center gap-2 text-sm text-zinc-400">
+                <Spinner size="sm" />
+                <span>載入同條碼貨號中...</span>
+              </div>
+            )}
+          </div>
+          {onEdit && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                onEdit(currentProduct);
+                onClose();
+              }}
+              className="shrink-0 text-sm font-semibold text-cyan-300 border-cyan-700/60 hover:bg-cyan-950/40"
+            >
+              編輯商品資訊
+            </Button>
           )}
         </div>
 
@@ -352,20 +368,51 @@ export function ProductDetailModal({
 
         {/* 庫存分佈狀況 (依需求 8：主要顯示各位置數量、可現售數量；總庫存為次要資訊) */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-zinc-300">庫存狀況與位置分佈</h4>
-            <span className="text-xs font-mono text-zinc-400" data-testid="stock-total-line">
-              全據點合計{' '}
-              {liveSummary ? (
-                <>
-                  <strong className="text-zinc-400">{currentProduct.totalInventory} 台</strong>
-                  <span className="mx-1 text-zinc-500">→</span>
-                  <strong className={projectedClass}>{projectedTotal} 台</strong>
-                </>
-              ) : (
-                <strong className="text-zinc-200">{currentProduct.totalInventory} 台</strong>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-bold text-zinc-300">庫存狀況</h4>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {liveSummary && (
+                <div
+                  data-testid="stock-net-summary"
+                  className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                    liveSummary.tone === 'increase'
+                      ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
+                      : liveSummary.tone === 'decrease'
+                        ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
+                        : 'border-amber-500/50 bg-amber-950/40 text-amber-200'
+                  }`}
+                >
+                  <span className="font-semibold opacity-80">編輯數量淨額</span>
+                  <span className="font-mono">{liveSummary.text}</span>
+                </div>
               )}
-            </span>
+              {onTransfer && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    onTransfer(currentProduct);
+                    onClose();
+                  }}
+                  className="shrink-0 text-sm font-semibold text-zinc-100 border-zinc-600 hover:bg-zinc-800"
+                >
+                  ⇄ 調撥
+                </Button>
+              )}
+              <span className="text-xs font-mono text-zinc-400" data-testid="stock-total-line">
+                全據點合計{' '}
+                {liveSummary ? (
+                  <>
+                    <strong className="text-zinc-400">{currentProduct.totalInventory} 台</strong>
+                    <span className="mx-1 text-zinc-500">→</span>
+                    <strong className={projectedClass}>{projectedTotal} 台</strong>
+                  </>
+                ) : (
+                  <strong className="text-zinc-200">{currentProduct.totalInventory} 台</strong>
+                )}
+              </span>
+            </div>
           </div>
 
           {/* 庫存頁可改各地點數量；其他頁面（含結帳）維持唯讀。讀取庫存地點時先顯示讀取中。 */}
@@ -530,23 +577,8 @@ export function ProductDetailModal({
           )}
         </div>
 
-        {allowStockEdit && (
+        {allowStockEdit && stockDirty && (
           <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
-            {liveSummary && (
-              <div
-                data-testid="stock-net-summary"
-                className={`rounded-lg border px-3 py-2 text-sm font-bold ${
-                  liveSummary.tone === 'increase'
-                    ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
-                    : liveSummary.tone === 'decrease'
-                      ? 'border-rose-500/50 bg-rose-950/50 text-rose-300'
-                      : 'border-amber-500/50 bg-amber-950/40 text-amber-200'
-                }`}
-              >
-                <span className="mr-2 text-xs font-semibold opacity-80">編輯數量淨額</span>
-                <span className="font-mono">{liveSummary.text}</span>
-              </div>
-            )}
             <div>
               <label htmlFor="product-stock-reason" className="mb-1 block text-sm font-medium text-zinc-300">
                 異動原因（選填）
@@ -565,7 +597,7 @@ export function ProductDetailModal({
                 variant="ghost"
                 size="md"
                 onClick={handleResetStock}
-                disabled={isSavingStock || (!stockDirty && stockReason.trim() === '')}
+                disabled={isSavingStock}
               >
                 重設
               </Button>
@@ -574,7 +606,6 @@ export function ProductDetailModal({
                 variant="primary"
                 size="md"
                 onClick={() => void handleSaveStock()}
-                disabled={!stockDirty}
                 loading={isSavingStock}
               >
                 儲存庫存異動
@@ -585,20 +616,6 @@ export function ProductDetailModal({
 
         {/* 彈窗底部操作按鈕 */}
         <div className="flex flex-wrap justify-end gap-3 pt-2">
-          {onTransfer && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                onTransfer(currentProduct);
-                onClose();
-              }}
-              className="text-sm font-semibold text-zinc-100 border-zinc-600 hover:bg-zinc-800"
-            >
-              ⇄ 調撥
-            </Button>
-          )}
           <Button
             variant="secondary"
             size="md"
@@ -618,19 +635,6 @@ export function ProductDetailModal({
           >
             查看此商品異動紀錄
           </Button>
-          {onEdit && (
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                onEdit(currentProduct);
-                onClose();
-              }}
-              className="text-sm font-semibold text-cyan-300 border-cyan-700/60 hover:bg-cyan-950/40"
-            >
-              編輯商品資訊
-            </Button>
-          )}
           <Button variant="ghost" size="md" onClick={onClose} className="text-sm">
             關閉
           </Button>
