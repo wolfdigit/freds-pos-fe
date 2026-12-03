@@ -407,18 +407,17 @@ export function CartItemRow({
           <input
             type="text"
             inputMode="numeric"
-            title={isPointsLine ? '點數折抵列不能直接改價，請先取消勾選' : '直接修改單價'}
-            readOnly={isPointsLine}
+            title="直接修改單價"
             value={priceInput}
             onChange={(e) => setPriceInput(e.target.value.replace(/[^0-9]/g, ''))}
             onBlur={handlePriceBlur}
             onKeyDown={(e) => e.key === 'Enter' && handlePriceBlur()}
             className={`w-20 rounded-lg border bg-zinc-950 px-1.5 py-1 text-right font-mono text-sm font-bold transition-colors focus:border-cyan-500 focus:outline-none ${
-              isModifiedPrice ? 'border-amber-600/80 text-amber-300' : 'border-zinc-700 text-zinc-100'
+              isModifiedPrice || isPointsLine ? 'border-amber-600/80 text-amber-300' : 'border-zinc-700 text-zinc-100'
             }`}
           />
         </div>
-        {isModifiedPrice && !isPointsLine && (
+        {(isModifiedPrice || isPointsLine) && (
           <span className="mt-0.5 flex items-center gap-1">
             <span
               className="max-w-[9rem] truncate whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-amber-400"
@@ -490,11 +489,11 @@ export function CartItemRow({
             type="button"
             onClick={onSplit}
             disabled={item.quantity < 2}
-            className="inline-flex h-8 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-sm transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80"
+            className="inline-flex h-9 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-lg leading-none transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80"
             title={item.quantity < 2 ? '數量 2 件以上才能分出細項' : '分出 1 件成獨立細項（可單獨改價或改數量）'}
             aria-label="分出細項"
           >
-            🔀
+            ⤵️
           </button>
         )}
       </div>

@@ -454,7 +454,8 @@ export function CheckoutPage() {
                               }
                             : undefined,
                           onToggle: (applied) => {
-                            cart.setPointsDiscount(lineId, applied);
+                            const pointsLineId = cart.setPointsDiscount(lineId, applied);
+                            if (pointsLineId) cart.highlightLine(pointsLineId);
                             focusBarcode();
                           },
                         }}

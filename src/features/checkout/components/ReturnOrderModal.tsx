@@ -763,18 +763,10 @@ export function ReturnOrderModal({
 
                     {/* 退貨參數設定：數量、原因、回庫 */}
                     <div className="flex items-center gap-3 flex-wrap shrink-0">
-                      {/* 數量控制 */}
+                      {/* 數量控制（與待結清單一致：輸入框＋上下微調箭頭） */}
                       <div className="flex items-center gap-1">
                         <span className="text-zinc-400 font-medium">退貨數量:</span>
-                        <div className="flex items-center">
-                          <button
-                            type="button"
-                            disabled={entry.returnQty <= 1}
-                            onClick={() => handleQtyChange(key, entry.returnQty - 1, remaining)}
-                            className="h-6 w-6 rounded-l bg-zinc-800 text-zinc-200 hover:bg-zinc-700 disabled:opacity-40 font-bold"
-                          >
-                            -
-                          </button>
+                        <div className="flex items-center rounded-lg border border-rose-800 bg-rose-950 overflow-hidden">
                           <input
                             type="number"
                             min={1}
@@ -782,16 +774,28 @@ export function ReturnOrderModal({
                             aria-label="退貨數量"
                             value={entry.returnQty}
                             onChange={(e) => handleQtyChange(key, Number(e.target.value) || 1, remaining)}
-                            className="h-6 w-12 border-y border-zinc-700 bg-zinc-900 text-center font-mono font-bold text-rose-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            className="w-12 bg-transparent px-1 py-0.5 text-center font-mono text-sm font-bold text-rose-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
-                          <button
-                            type="button"
-                            disabled={entry.returnQty >= remaining}
-                            onClick={() => handleQtyChange(key, entry.returnQty + 1, remaining)}
-                            className="h-6 w-6 rounded-r bg-zinc-800 text-zinc-200 hover:bg-zinc-700 disabled:opacity-40 font-bold"
-                          >
-                            +
-                          </button>
+                          <div className="flex flex-col border-l border-rose-900 bg-rose-900/60 shrink-0">
+                            <button
+                              type="button"
+                              disabled={entry.returnQty >= remaining}
+                              onClick={() => handleQtyChange(key, entry.returnQty + 1, remaining)}
+                              className="flex h-4 w-7 items-center justify-center text-[10px] text-rose-200 transition-colors hover:bg-rose-800 disabled:opacity-40"
+                              title="增加退貨數量 (+1)"
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              disabled={entry.returnQty <= 1}
+                              onClick={() => handleQtyChange(key, entry.returnQty - 1, remaining)}
+                              className="flex h-4 w-7 items-center justify-center border-t border-rose-900 text-[10px] text-rose-200 transition-colors hover:bg-rose-800 disabled:opacity-40"
+                              title="減少退貨數量 (-1)"
+                            >
+                              ▼
+                            </button>
+                          </div>
                         </div>
                       </div>
 

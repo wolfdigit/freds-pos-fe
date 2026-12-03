@@ -78,6 +78,9 @@ function withoutPointsLine(items: CartItem[], pointsLine: CartItem): CartItem[] 
   const restored: CartItem = { ...pointsLine, unitPrice: basePrice };
   delete restored.pointsDiscountApplied;
   delete restored.pointsBasePrice;
+  if (restored.priceChangeReason === '點數折抵' && !restored.isManualPrice) {
+    delete restored.priceChangeReason;
+  }
   // 同商品已經有一般列（價格不同）時，還原的這一列當作細項，避免掃描時併錯列。
   if (items.some((i) => i !== pointsLine && i.productId === pointsLine.productId && isPlainSaleLine(i))) {
     restored.splitLine = true;
@@ -123,10 +126,10 @@ interface CartStore {
   /** 從銷售列分出 1 件成獨立細項，用來單獨改價；回傳新列的 lineId。 */
   splitItem: (lineId: string) => string | null;
   /**
-   * 勾選或取消某一列的點數折抵。勾選時從該列拆出 1 件成獨立的點數列（數量之後可改），
-   * 單價 = max(0, 原單價 − 360)；取消時還原。不需綁定會員，同商品只能一列點數列。
+   * 勾選或取消某一列的點數折抵。勾選時從該列拆出 1 件成獨立的點數列（數量與單價之後皆可改），
+   * 單價 = max(0, 原單價 − 360)、預填改價原因為「點數折抵」；取消時還原。回傳新點數列的 lineId。
    */
-  setPointsDiscount: (lineId: string, applied: boolean) => void;
+  setPointsDiscount: (lineId: string, applied: boolean) => string | null;
   /** 勾選或取消某一銷售列的「預購取貨」。 */
   setPreorderPickup: (lineId: string, pickup: boolean) => void;
   attachCustomer: (customer: Customer | null) => void;
@@ -422,9 +425,9 @@ export const useCartStore = create<CartStore>()((set, get) => ({
       updateItemPrice: (lineId, newPrice, reason) => {
         if (!canOperateCart()) return;
         set({
-          // 點數折抵列不能直接改價，要先取消勾選；有原單的退貨列依原單價格。
+          // 有原單的退貨列依原單價格，其餘（含點數折抵列）皆可手動改價。
           items: withLineIds(get().items).map((i) => {
-            if (i.lineId !== lineId || i.pointsDiscountApplied || i.originalOrderId) return i;
+            if (i.lineId !== lineId || i.originalOrderId) return i;
             return {
               ...i,
               unitPrice: newPrice,
@@ -477,17 +480,17 @@ export const useCartStore = create<CartStore>()((set, get) => ({
       },
 
       setPointsDiscount: (lineId, applied) => {
-        if (!canOperateCart()) return;
+        if (!canOperateCart()) return null;
         const items = withLineIds(get().items);
         const line = items.find((i) => i.lineId === lineId);
-        if (!line) return;
+        if (!line) return null;
         if (!applied) {
           if (line.pointsDiscountApplied) set({ items: withoutPointsLine(items, line) });
-          return;
+          return null;
         }
-        if (line.pointsDiscountApplied || line.quantity <= 0 || line.originalOrderId) return;
+        if (line.pointsDiscountApplied || line.quantity <= 0 || line.originalOrderId) return null;
         // 同一商品只能有一列點數列（數量可改）。
-        if (items.some((i) => i.productId === line.productId && i.pointsDiscountApplied)) return;
+        if (items.some((i) => i.productId === line.productId && i.pointsDiscountApplied)) return null;
         const basePrice = line.unitPrice;
         const redeemed: CartItem = {
           ...line,
@@ -495,11 +498,12 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           unitPrice: pointsDiscountedPrice(basePrice),
           pointsDiscountApplied: true,
           pointsBasePrice: basePrice,
+          priceChangeReason: line.priceChangeReason || '點數折抵',
         };
         delete redeemed.splitLine;
         if (line.quantity <= 1) {
           set({ items: items.map((i) => (i === line ? redeemed : i)) });
-          return;
+          return redeemed.lineId ?? null;
         }
         // 多件時先拆出 1 件折抵，點數列的數量之後可再調整。
         redeemed.lineId = newLineId();
@@ -509,6 +513,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           else next.push(i);
         }
         set({ items: next });
+        return redeemed.lineId ?? null;
       },
 
       setPreorderPickup: (lineId, pickup) => {
