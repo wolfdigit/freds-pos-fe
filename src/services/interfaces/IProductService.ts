@@ -30,6 +30,8 @@ export interface IProductService {
   /** 結帳前重新確認購物車商品還在。不跳 Toast；查不到結果時回 unknown。 */
   checkProductAvailability(id: string): Promise<CartProductAvailability>;
   createProduct(product: CreateProductRequest): Promise<Product>;
+  /** 系統裡已有商品的廠牌（去重、排序），給新增商品的廠牌下拉選單用。 */
+  listBrands(): Promise<string[]>;
   updateProduct(id: string, product: UpdateProductRequest): Promise<Product>;
   /** 單一商品調撥。來源不夠時丟 INSUFFICIENT_INVENTORY，兩邊數量都不改。 */
   transferStock(request: InventoryTransferRequest): Promise<boolean>;

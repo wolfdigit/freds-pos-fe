@@ -13,6 +13,7 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
+import type { Product } from '@/types/product';
 import type { CheckoutOrder, CheckoutOrderItem, OrderSearchParams } from '@/types/checkout';
 
 /** 每次查詢只抓一頁；捲到清單底部自動載入下一頁。 */
@@ -66,6 +67,8 @@ interface ReturnOrderModalProps {
   onClose: () => void;
   prefillProductId?: string;
   prefillKeyword?: string;
+  /** 從商品清單點進來時的商品；找不到原單時可以直接以這個商品辦理「無原單退貨」。 */
+  prefillProduct?: Product;
 }
 
 interface SelectedReturnItemEntry {
@@ -81,7 +84,11 @@ export function ReturnOrderModal({
   onClose,
   prefillProductId,
   prefillKeyword,
+  prefillProduct,
 }: ReturnOrderModalProps) {
+  const [unlinkedQty, setUnlinkedQty] = useState('1');
+  const [unlinkedRestock, setUnlinkedRestock] = useState(true);
+  const [unlinkedReason, setUnlinkedReason] = useState('');
   // 搜尋條件欄位
   const [productKeyword, setProductKeyword] = useState(prefillKeyword || '');
   const [productSearchMode, setProductSearchMode] = useState<DualSearchMode>(() =>
@@ -109,7 +116,7 @@ export function ReturnOrderModal({
   // 複選品項狀態：key 為 `${order.id}_${item.productId || (item as any).id}_${item.sku}`
   const [selectedItems, setSelectedItems] = useState<Record<string, SelectedReturnItemEntry>>({});
 
-  const { importReturnItem, attachedCustomer } = useCartStore();
+  const { importReturnItem, addUnlinkedReturnItem, attachedCustomer } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
 
   const getItemKey = (order: CheckoutOrder, item: CheckoutOrderItem) => {
@@ -394,6 +401,17 @@ export function ReturnOrderModal({
     0
   );
 
+  const handleUnlinkedReturn = () => {
+    if (!prefillProduct) return;
+    const qty = Math.max(1, parseInt(unlinkedQty, 10) || 1);
+    addUnlinkedReturnItem(prefillProduct, qty, unlinkedReason.trim() || undefined, unlinkedRestock);
+    showToast(`已將【${prefillProduct.name}】× ${qty} 以「無原單退貨」帶入退貨清單，可再調整單價`, 'success');
+    setUnlinkedQty('1');
+    setUnlinkedReason('');
+    setUnlinkedRestock(true);
+    onClose();
+  };
+
   return (
     <Modal
       open={open}
@@ -503,6 +521,50 @@ export function ReturnOrderModal({
             </div>
           </div>
         </div>
+
+        {/* 無原單退貨：上線初期系統沒有歷史資料，可不綁定原購買單直接退貨 */}
+        {prefillProduct && (
+          <div
+            data-testid="unlinked-return-panel"
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm"
+          >
+            <span className="font-semibold text-amber-200">找不到原單？</span>
+            <span className="text-zinc-300 truncate max-w-[16rem]" title={prefillProduct.name}>
+              {prefillProduct.sku} · {prefillProduct.name}
+            </span>
+            <label className="flex items-center gap-1 text-xs text-zinc-300">
+              數量
+              <input
+                type="number"
+                min={1}
+                aria-label="無原單退貨數量"
+                value={unlinkedQty}
+                onChange={(e) => setUnlinkedQty(e.target.value.replace(/[^0-9]/g, ''))}
+                className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-center font-mono text-zinc-100 focus:border-amber-400 focus:outline-none"
+              />
+            </label>
+            <input
+              type="text"
+              aria-label="無原單退貨原因"
+              placeholder="退貨原因（選填）"
+              value={unlinkedReason}
+              onChange={(e) => setUnlinkedReason(e.target.value)}
+              className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+            />
+            <label className="flex items-center gap-1 text-xs text-zinc-300" title="不勾選則退到退貨庫存點（瑕疵品）">
+              <input
+                type="checkbox"
+                checked={unlinkedRestock}
+                onChange={(e) => setUnlinkedRestock(e.target.checked)}
+                className="h-3.5 w-3.5 accent-amber-500"
+              />
+              退回正常庫存
+            </label>
+            <Button size="sm" variant="secondary" onClick={handleUnlinkedReturn} className="ml-auto font-bold">
+              不關聯原單，直接退貨
+            </Button>
+          </div>
+        )}
 
         {/* 歷史訂單列表與品項分項勾選 */}
         <div

@@ -93,7 +93,7 @@ export class MockCheckoutService implements ICheckoutService {
       let unitPrice = item.unitPrice ?? product.listPrice;
       let isManualPrice = !!item.isManualPrice;
 
-      // 與後端相同的點數折抵規則：需會員、需單價（不可負）、數量 1、同商品一次、退貨列不可送旗標。
+      // 與後端相同的點數折抵規則：不需會員、需單價（不可負）、數量可大於 1、同商品一列、退貨列不可送旗標。
       // 預購取貨只能用在銷售列（跟後端一樣回 422）。
       if (item.preorderPickup && item.quantity < 0) {
         throw new BusinessError('INVALID_PAYMENT', '退貨品項不能標記預購取貨');
@@ -103,9 +103,6 @@ export class MockCheckoutService implements ICheckoutService {
         if (item.quantity < 0) {
           throw new BusinessError('INVALID_PAYMENT', '退貨品項不能使用點數折抵');
         }
-        if (!payload.customerId) {
-          throw new BusinessError('INVALID_PAYMENT', '散客不能使用點數折抵');
-        }
         if (redeemedProducts.has(item.productId)) {
           throw new BusinessError('INVALID_PAYMENT', '同一商品只能折抵一次');
         }
@@ -114,9 +111,6 @@ export class MockCheckoutService implements ICheckoutService {
         }
         if (item.unitPrice < 0) {
           throw new BusinessError('INVALID_PAYMENT', '點數折抵後單價不能為負數');
-        }
-        if (item.quantity !== 1) {
-          throw new BusinessError('INVALID_PAYMENT', '點數折抵的品項數量必須為 1');
         }
         redeemedProducts.add(item.productId);
         unitPrice = item.unitPrice;

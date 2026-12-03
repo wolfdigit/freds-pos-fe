@@ -18,7 +18,7 @@ import { OrderDetailModal } from './components/OrderDetailModal';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
-import { useCartStore } from '@/store/cartStore';
+import { useCartStore, withLineIds } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -62,7 +62,7 @@ export function CheckoutPage() {
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [isReturnMode, setIsReturnMode] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
-  const [returnModalPrefill, setReturnModalPrefill] = useState<{ productId?: string; keyword?: string }>({});
+  const [returnModalPrefill, setReturnModalPrefill] = useState<{ productId?: string; keyword?: string; product?: Product }>({});
   const [inspectedOrder, setInspectedOrder] = useState<CheckoutOrder | null>(null);
   const [inspectedReturnItem, setInspectedReturnItem] = useState<(typeof cart.items)[number] | null>(null);
   const [detailBusyId, setDetailBusyId] = useState<string | null>(null);
@@ -108,6 +108,13 @@ export function CheckoutPage() {
     focusBarcode();
   }, []);
 
+  // 每一列都要有 lineId 才能個別操作（舊版暫存的購物車讀進來時補上）。
+  useEffect(() => {
+    if (cart.items.some((i) => !i.lineId)) {
+      useCartStore.setState({ items: withLineIds(cart.items) });
+    }
+  }, [cart.items]);
+
   const handleSearchSubmit = async () => {
     // 以按下 Enter 當下的輸入文字為準；畫面上若還是上一次搜尋的結果，會重新查詢，不會加入舊結果。
     const outcome = await resolveSearchEnter();
@@ -129,9 +136,9 @@ export function CheckoutPage() {
 
   const handleAddProduct = (product: Product) => {
     if (isReturnMode) {
-      setReturnModalPrefill({ productId: product.id, keyword: product.sku });
+      setReturnModalPrefill({ productId: product.id, keyword: product.sku, product });
       setIsReturnModalOpen(true);
-      showToast(`請選擇【${product.name}】售出的原始單據以辦理退換貨`, 'info');
+      showToast(`請選擇【${product.name}】售出的原始單據；找不到原單可直接「不關聯原單退貨」`, 'info');
       return;
     }
 
@@ -157,7 +164,7 @@ export function CheckoutPage() {
           `警示：「${item.name}」退貨數量 (${absNewQty} 件) 超過原單剩餘可退上限 (${item.maxReturnableQty} 件)，已自動限制為最大上限`,
           'warning'
         );
-        cart.updateItemQuantity(item.productId, -item.maxReturnableQty);
+        cart.updateItemQuantity(item.lineId ?? '', -item.maxReturnableQty);
         return;
       }
     } else if (newQty > 0) {
@@ -169,7 +176,7 @@ export function CheckoutPage() {
         );
       }
     }
-    cart.updateItemQuantity(item.productId, newQty);
+    cart.updateItemQuantity(item.lineId ?? '', newQty);
   };
 
 
@@ -402,38 +409,43 @@ export function CheckoutPage() {
                   );
                   const pointsDisabledReason = isPointsLine
                     ? undefined
-                    : !cart.attachedCustomer
-                      ? '需綁定會員'
-                      : productRedeemed
-                        ? '此商品已折抵'
-                        : undefined;
+                    : productRedeemed
+                      ? '此商品已有點數列'
+                      : undefined;
+                  const lineId = item.lineId ?? '';
 
                   return (
                     <UnavailableCartLine
-                      key={`sales-${item.productId}-${isPointsLine ? 'points' : 'plain'}-${idx}`}
+                      key={item.lineId ?? `sales-${item.productId}-${idx}`}
                       reason={unavailableReason(item, unavailable)}
-                      onRemove={() => cart.removeItem(item.productId, isPointsLine)}
+                      onRemove={() => cart.removeItem(lineId)}
                     >
                       <CartItemRow
                         item={item}
                         index={idx + 1}
                         siblingProducts={siblingProducts}
-                        onSwitchSku={(newP) => cart.switchItemSku(item.productId, newP)}
+                        onSwitchSku={(newP) => cart.switchItemSku(lineId, newP)}
                         onUpdateQuantity={(q) => handleUpdateQuantity(item, q)}
-                        onUpdatePrice={(p) => cart.updateItemPrice(item.productId, p, '現場改價')}
-                        onRemove={() => cart.removeItem(item.productId, isPointsLine)}
+                        onUpdatePrice={(p) => cart.updateItemPrice(lineId, p)}
+                        onUpdatePriceReason={(r) => cart.setItemPriceReason(lineId, r)}
+                        onSplit={() => {
+                          if (cart.splitItem(lineId)) {
+                            showToast(`已從「${item.name}」分出 1 件細項，可單獨改價或改數量`, 'info');
+                          }
+                        }}
+                        onRemove={() => cart.removeItem(lineId)}
                         pointsDiscount={{
                           applied: isPointsLine,
                           disabledReason: pointsDisabledReason,
                           onToggle: (applied) => {
-                            cart.setPointsDiscount(item.productId, applied);
+                            cart.setPointsDiscount(lineId, applied);
                             focusBarcode();
                           },
                         }}
                         preorderPickup={{
                           checked: Boolean(item.preorderPickup),
                           onToggle: (checked) => {
-                            cart.setPreorderPickup(item.productId, isPointsLine, checked);
+                            cart.setPreorderPickup(lineId, checked);
                             focusBarcode();
                           },
                         }}
@@ -527,16 +539,17 @@ export function CheckoutPage() {
               <div className="space-y-1">
                 {returnItems.map((item, idx) => (
                   <UnavailableCartLine
-                    key={`return-${item.productId}-${item.originalOrderId ?? 'return'}-${idx}`}
+                    key={item.lineId ?? `return-${item.productId}-${item.originalOrderId ?? 'return'}-${idx}`}
                     reason={unavailableReason(item, unavailable)}
-                    onRemove={() => cart.removeItem(item.productId)}
+                    onRemove={() => cart.removeItem(item.lineId ?? '')}
                   >
                     <ReturnCartItemRow
                       item={item}
                       index={idx + 1}
                       onUpdateQuantity={(q) => handleUpdateQuantity(item, q)}
-                      onUpdatePrice={(p) => cart.updateItemPrice(item.productId, p, '瑕疵退貨改價')}
-                      onRemove={() => cart.removeItem(item.productId)}
+                      onUpdatePrice={(p) => cart.updateItemPrice(item.lineId ?? '', p)}
+                      onUpdatePriceReason={(r) => cart.setItemPriceReason(item.lineId ?? '', r)}
+                      onRemove={() => cart.removeItem(item.lineId ?? '')}
                       busy={returnBusyKey === `${item.productId}:${item.originalOrderId ?? 'none'}`}
                       onViewDetail={() => {
                         void handleViewReturnOriginalOrder(item);
@@ -626,6 +639,7 @@ export function CheckoutPage() {
         }}
         prefillProductId={returnModalPrefill.productId}
         prefillKeyword={returnModalPrefill.keyword}
+        prefillProduct={returnModalPrefill.product}
       />
 
       {/* 原始銷售單據完整明細 Modal */}

@@ -131,6 +131,15 @@ export class HttpProductService implements IProductService {
     }
   }
 
+  async listBrands(): Promise<string[]> {
+    try {
+      const brands = await httpClient.get<string[]>('/products/brands', { silentToast: true });
+      return Array.isArray(brands) ? brands : [];
+    } catch {
+      return [];
+    }
+  }
+
   async createProduct(product: CreateProductRequest): Promise<Product> {
     return mapProduct(await httpClient.post<Product>('/products', product));
   }

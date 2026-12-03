@@ -45,21 +45,25 @@ describe('CartItemRow 點數折抵 $360', () => {
     expect(screen.getByRole('checkbox', { name: /點數折抵 \$360/ })).toBeDisabled();
   });
 
-  it('toggles and locks price and quantity on the points line', () => {
+  it('toggles, locks price, and allows quantity edits on the points line', () => {
     const onToggle = vi.fn();
+    const onUpdateQuantity = vi.fn();
     const { rerender } = renderRow(base, { applied: false, onToggle });
     fireEvent.click(screen.getByRole('checkbox', { name: /點數折抵 \$360/ }));
     expect(onToggle).toHaveBeenCalledWith(true);
 
     const redeemed: CartItem = { ...base, unitPrice: 140, pointsDiscountApplied: true, pointsBasePrice: 500 };
     rerender(
-      <CartItemRow item={redeemed} index={1} onUpdateQuantity={vi.fn()} onUpdatePrice={vi.fn()} onRemove={vi.fn()}
+      <CartItemRow item={redeemed} index={1} onUpdateQuantity={onUpdateQuantity} onUpdatePrice={vi.fn()} onRemove={vi.fn()}
         pointsDiscount={{ applied: true, onToggle }} />
     );
     expect(screen.getByRole('checkbox', { name: /點數折抵 \$360/ })).toBeChecked();
     expect(screen.queryByText('點數折抵')).not.toBeInTheDocument();
     expect(screen.getByTitle('點數折抵列不能直接改價，請先取消勾選')).toHaveAttribute('readonly');
-    expect(screen.getByTitle('點數折抵固定 1 件')).toBeDisabled();
+    const qtyInput = screen.getByTitle('修改點數折抵的件數');
+    expect(qtyInput).not.toBeDisabled();
+    fireEvent.click(screen.getByTitle('增加數量 (+1)'));
+    expect(onUpdateQuantity).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole('checkbox', { name: /點數折抵 \$360/ }));
     expect(onToggle).toHaveBeenLastCalledWith(false);
   });
