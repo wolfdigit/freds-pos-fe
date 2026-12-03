@@ -170,4 +170,40 @@ describe('inventory page store filter', () => {
     expect(screen.queryByTestId('restock-other-store-warning')).not.toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getAllByRole('combobox')[0]).toHaveValue('loc-main'));
   });
+
+  function firstDetailLocationName() {
+    const dialog = screen.getByRole('dialog');
+    const heading = within(dialog).getByRole('heading', { name: '庫存狀況' });
+    const section = heading.parentElement?.parentElement;
+    return section?.querySelector('[title]')?.getAttribute('title') ?? null;
+  }
+
+  it('opens the product detail modal with the selected store location first', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    const user = userEvent.setup();
+    render(<InventoryPage />);
+    expect(await screen.findByText('車-MAIN-1')).toBeInTheDocument();
+    const tabs = screen.getByTestId('inventory-store-tabs');
+    await user.click(await within(tabs).findByRole('button', { name: '台南快閃店' }));
+    expect(await screen.findByText('車-POP-1')).toBeInTheDocument();
+
+    await user.click(screen.getByText('車-POP-1'));
+    expect(await screen.findByRole('heading', { name: '庫存狀況' })).toBeInTheDocument();
+    expect(firstDetailLocationName()).toBe('快閃現貨');
+    expect(within(screen.getByRole('dialog')).getAllByRole('spinbutton')[0]).toHaveAccessibleName('快閃現貨 庫存');
+  });
+
+  it('falls back to the login store in the product detail modal for 全部商品', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    const user = userEvent.setup();
+    render(<InventoryPage />);
+    expect(await screen.findByText('車-MAIN-1')).toBeInTheDocument();
+    await user.click(within(screen.getByTestId('inventory-store-tabs')).getByRole('button', { name: '全部商品' }));
+    expect(await screen.findByText('車-ANY-1')).toBeInTheDocument();
+
+    await user.click(screen.getByText('車-ANY-1'));
+    expect(await screen.findByRole('heading', { name: '庫存狀況' })).toBeInTheDocument();
+    expect(firstDetailLocationName()).toBe('奇可現貨');
+    expect(within(screen.getByRole('dialog')).getAllByRole('spinbutton')[0]).toHaveAccessibleName('奇可現貨 庫存');
+  });
 });

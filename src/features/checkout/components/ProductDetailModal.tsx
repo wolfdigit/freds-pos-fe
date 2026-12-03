@@ -52,6 +52,11 @@ interface ProductDetailModalProps {
   allowStockEdit?: boolean;
   /** 這一筆商品的庫存存檔成功後，讓呼叫端重新載入清單。 */
   onStockSaved?: (adjustments: InventoryItemAdjustment[]) => void;
+  /**
+   * 用來決定主要據點的門市。庫存頁傳目前選取的門市；
+   * 未傳、空白時改用登入門市（結帳頁、全部商品、其他呼叫端）。
+   */
+  focusStoreName?: string | null;
 }
 
 export function ProductDetailModal({
@@ -67,8 +72,10 @@ export function ProductDetailModal({
   zIndexClassName,
   allowStockEdit = false,
   onStockSaved,
+  focusStoreName,
 }: ProductDetailModalProps) {
-  const storeName = useSessionStore((s) => s.storeName);
+  const loginStoreName = useSessionStore((s) => s.storeName);
+  const featuredStoreName = (focusStoreName ?? '').trim() || loginStoreName;
   const navigateToProductLogs = useUiStore((s) => s.navigateToProductLogs);
   const showToast = useToastStore((s) => s.showToast);
   // 結帳頁一直掛著這個視窗；打開時才讀庫存地點，不在每次進結帳頁時多打一次 API。
@@ -83,8 +90,8 @@ export function ProductDetailModal({
   const stockDraftProductId = useRef<string | null>(null);
 
   const featuredLocations = useMemo(
-    () => resolveFeaturedLocations(locations, storeName, PRODUCT_DETAIL_LOCATION_ROLES),
-    [locations, storeName]
+    () => resolveFeaturedLocations(locations, featuredStoreName, PRODUCT_DETAIL_LOCATION_ROLES),
+    [locations, featuredStoreName]
   );
   const featuredIds = useMemo(
     () => new Set(featuredLocations.map((entry) => entry.location.id)),

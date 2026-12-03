@@ -348,6 +348,7 @@ export function InventoryPage() {
         onClose={() => setSelectedDetailProduct(null)}
         showAddToCart={false}
         allowStockEdit
+        focusStoreName={focusStore}
         onStockSaved={handleStockSaved}
         onTransfer={(product) => {
           setSelectedDetailProduct(null);

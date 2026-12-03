@@ -368,4 +368,105 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.getByTestId('stock-net-summary')).toHaveTextContent('單純跨據點調撥（淨異動 0 台）');
     expect(screen.getByTestId('stock-total-line')).toHaveTextContent(/24 台\s*→\s*24 台/);
   });
+
+  const OTHER_STORE_LOCATIONS: InventoryLocationDto[] = [
+    ...SAMPLE_LOCATIONS,
+    {
+      id: 'loc-tainan',
+      name: '台南現貨',
+      displayOrder: 10,
+      storeNames: ['台南快閃店'],
+      returnedStoreNames: [],
+      preorderStoreNames: [],
+      systemRole: null,
+    },
+    {
+      id: 'loc-tainan-preorder',
+      name: '台南預購',
+      displayOrder: 11,
+      storeNames: [],
+      returnedStoreNames: [],
+      preorderStoreNames: ['台南快閃店'],
+      systemRole: null,
+    },
+    {
+      id: 'loc-tainan-returned',
+      name: '台南退貨',
+      displayOrder: 12,
+      storeNames: [],
+      returnedStoreNames: ['台南快閃店'],
+      preorderStoreNames: [],
+      systemRole: null,
+    },
+  ];
+
+  const OTHER_STORE_PRODUCT: Product = {
+    ...SAMPLE_PRODUCT,
+    inventories: [
+      ...SAMPLE_PRODUCT.inventories,
+      { location: 'loc-tainan', locationName: '台南現貨', quantity: 8 },
+      { location: 'loc-tainan-preorder', locationName: '台南預購', quantity: 3 },
+      { location: 'loc-tainan-returned', locationName: '台南退貨', quantity: 1 },
+    ],
+    totalInventory: 36,
+  };
+
+  function firstStockLocationName() {
+    const heading = screen.getByRole('heading', { name: '庫存狀況' });
+    const section = heading.parentElement?.parentElement;
+    return section?.querySelector('[title]')?.getAttribute('title') ?? null;
+  }
+
+  it('puts the inventory-page selected store location first, even when it differs from the login store', async () => {
+    vi.mocked(locationService.getLocations).mockResolvedValue(OTHER_STORE_LOCATIONS);
+    render(
+      <ProductDetailModal
+        open
+        product={OTHER_STORE_PRODUCT}
+        allowStockEdit
+        focusStoreName="台南快閃店"
+        onClose={vi.fn()}
+        showAddToCart={false}
+      />
+    );
+
+    const firstInput = await screen.findByRole('spinbutton', { name: '台南現貨 庫存' });
+    expect(screen.getAllByRole('spinbutton')[0]).toBe(firstInput);
+    expect(firstStockLocationName()).toBe('台南現貨');
+    expect(screen.getByRole('spinbutton', { name: '門市現貨 庫存' })).not.toBe(firstInput);
+  });
+
+  it('falls back to the login store when no store override is passed or the override is empty', async () => {
+    vi.mocked(locationService.getLocations).mockResolvedValue(OTHER_STORE_LOCATIONS);
+
+    const { rerender } = render(
+      <ProductDetailModal open product={OTHER_STORE_PRODUCT} onClose={vi.fn()} />
+    );
+    expect(await screen.findByTitle('門市現貨')).toBeInTheDocument();
+    expect(firstStockLocationName()).toBe('門市現貨');
+    expect(screen.getByText('台南現貨 8')).toBeInTheDocument();
+
+    rerender(
+      <ProductDetailModal open product={OTHER_STORE_PRODUCT} focusStoreName={null} onClose={vi.fn()} />
+    );
+    expect(firstStockLocationName()).toBe('門市現貨');
+
+    rerender(
+      <ProductDetailModal open product={OTHER_STORE_PRODUCT} focusStoreName="" onClose={vi.fn()} />
+    );
+    expect(firstStockLocationName()).toBe('門市現貨');
+
+    rerender(
+      <ProductDetailModal
+        open
+        product={OTHER_STORE_PRODUCT}
+        allowStockEdit
+        onClose={vi.fn()}
+        showAddToCart={false}
+      />
+    );
+    const firstInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
+    expect(screen.getAllByRole('spinbutton')[0]).toBe(firstInput);
+    expect(firstStockLocationName()).toBe('門市現貨');
+  });
 });
