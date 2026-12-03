@@ -28,12 +28,19 @@ function renderRow(item: CartItem, pointsDiscount: Parameters<typeof CartItemRow
 }
 
 describe('CartItemRow 點數折抵 $360', () => {
-  it('shows only the disabled reason without the checkbox when disabled', () => {
+  it('keeps the disabled checkbox with the reason and triggers onDisabledClick when clicked', () => {
     const onToggle = vi.fn();
-    renderRow({ ...base, quantity: 2 }, { applied: false, disabledReason: '此商品已有點數折抵項', onToggle });
-    expect(screen.queryByRole('checkbox', { name: /點數折抵/ })).not.toBeInTheDocument();
+    const onDisabledClick = vi.fn();
+    renderRow(
+      { ...base, quantity: 2 },
+      { applied: false, disabledReason: '此商品已有點數折抵項', onDisabledClick, onToggle }
+    );
+    const box = screen.getByRole('checkbox', { name: /此商品已有點數折抵項/ });
+    expect(box).toBeDisabled();
     expect(screen.queryByText(/點數折抵 \$360/)).not.toBeInTheDocument();
-    expect(screen.getByText('（此商品已有點數折抵項）')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('（此商品已有點數折抵項）'));
+    expect(onDisabledClick).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
   it('toggles, locks price, and allows quantity edits on the points line', () => {

@@ -72,7 +72,9 @@ interface ReturnOrderModalProps {
 }
 
 interface SelectedReturnItemEntry {
-  order: CheckoutOrder;
+  order?: CheckoutOrder;
+  /** 未關聯原單的退貨商品。有值時 order 為 undefined。 */
+  unlinkedProduct?: Product;
   item: CheckoutOrderItem;
   returnQty: number;
   returnReason: string;
@@ -86,9 +88,6 @@ export function ReturnOrderModal({
   prefillKeyword,
   prefillProduct,
 }: ReturnOrderModalProps) {
-  const [unlinkedQty, setUnlinkedQty] = useState('1');
-  const [unlinkedRestock, setUnlinkedRestock] = useState(true);
-  const [unlinkedReason, setUnlinkedReason] = useState('');
   // 搜尋條件欄位
   const [productKeyword, setProductKeyword] = useState(prefillKeyword || '');
   const [productSearchMode, setProductSearchMode] = useState<DualSearchMode>(() =>
@@ -351,13 +350,22 @@ export function ReturnOrderModal({
     let successCount = 0;
     for (const entry of selectedList) {
       try {
-        importReturnItem(
-          entry.order,
-          entry.item,
-          entry.returnQty,
-          entry.returnReason,
-          entry.restock
-        );
+        if (entry.unlinkedProduct) {
+          addUnlinkedReturnItem(
+            entry.unlinkedProduct,
+            entry.returnQty,
+            entry.returnReason,
+            entry.restock
+          );
+        } else if (entry.order) {
+          importReturnItem(
+            entry.order,
+            entry.item,
+            entry.returnQty,
+            entry.returnReason,
+            entry.restock
+          );
+        }
         successCount++;
       } catch (err: any) {
         showToast(err.message || `品項【${entry.item.name}】帶入退貨失敗`, 'error');
@@ -401,15 +409,33 @@ export function ReturnOrderModal({
     0
   );
 
-  const handleUnlinkedReturn = () => {
+  const unlinkedKey = prefillProduct ? `unlinked_${prefillProduct.id}` : '';
+  const handleToggleUnlinkedReturn = () => {
     if (!prefillProduct) return;
-    const qty = Math.max(1, parseInt(unlinkedQty, 10) || 1);
-    addUnlinkedReturnItem(prefillProduct, qty, unlinkedReason.trim() || undefined, unlinkedRestock);
-    showToast(`已將【${prefillProduct.name}】× ${qty} 以「無原單退貨」帶入退貨清單，可再調整單價`, 'success');
-    setUnlinkedQty('1');
-    setUnlinkedReason('');
-    setUnlinkedRestock(true);
-    onClose();
+    if (selectedItems[unlinkedKey]) {
+      handleRemoveSelectedItem(unlinkedKey);
+      return;
+    }
+    setSelectedItems({
+      ...selectedItems,
+      [unlinkedKey]: {
+        unlinkedProduct: prefillProduct,
+        item: {
+          productId: prefillProduct.id,
+          sku: prefillProduct.sku,
+          name: prefillProduct.name,
+          scale: prefillProduct.scale,
+          originalPrice: prefillProduct.listPrice,
+          unitPrice: prefillProduct.listPrice,
+          isManualPrice: false,
+          quantity: 9999,
+          subtotal: prefillProduct.listPrice,
+        },
+        returnQty: 1,
+        returnReason: '門市退換貨（無原單）',
+        restock: true,
+      },
+    });
   };
 
   return (
@@ -521,50 +547,6 @@ export function ReturnOrderModal({
             </div>
           </div>
         </div>
-
-        {/* 無原單退貨：上線初期系統沒有歷史資料，可不綁定原購買單直接退貨 */}
-        {prefillProduct && (
-          <div
-            data-testid="unlinked-return-panel"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm"
-          >
-            <span className="font-semibold text-amber-200">找不到原單？</span>
-            <span className="text-zinc-300 truncate max-w-[16rem]" title={prefillProduct.name}>
-              {prefillProduct.sku} · {prefillProduct.name}
-            </span>
-            <label className="flex items-center gap-1 text-xs text-zinc-300">
-              數量
-              <input
-                type="number"
-                min={1}
-                aria-label="無原單退貨數量"
-                value={unlinkedQty}
-                onChange={(e) => setUnlinkedQty(e.target.value.replace(/[^0-9]/g, ''))}
-                className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-center font-mono text-zinc-100 focus:border-amber-400 focus:outline-none"
-              />
-            </label>
-            <input
-              type="text"
-              aria-label="無原單退貨原因"
-              placeholder="退貨原因（選填）"
-              value={unlinkedReason}
-              onChange={(e) => setUnlinkedReason(e.target.value)}
-              className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
-            />
-            <label className="flex items-center gap-1 text-xs text-zinc-300" title="不勾選則退到退貨庫存點（瑕疵品）">
-              <input
-                type="checkbox"
-                checked={unlinkedRestock}
-                onChange={(e) => setUnlinkedRestock(e.target.checked)}
-                className="h-3.5 w-3.5 accent-amber-500"
-              />
-              退回正常庫存
-            </label>
-            <Button size="sm" variant="secondary" onClick={handleUnlinkedReturn} className="ml-auto font-bold">
-              不關聯原單，直接退貨
-            </Button>
-          </div>
-        )}
 
         {/* 歷史訂單列表與品項分項勾選 */}
         <div
@@ -708,6 +690,23 @@ export function ReturnOrderModal({
               unit="張單據"
             />
           )}
+          {prefillProduct && !isLoading && (
+            <div className="flex justify-center pt-1 pb-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={handleToggleUnlinkedReturn}
+                className={
+                  selectedItems[unlinkedKey]
+                    ? 'border-amber-500 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60 font-bold'
+                    : 'font-bold'
+                }
+              >
+                {selectedItems[unlinkedKey] ? '✓ 已選取（不關聯原單）' : '不關聯原單'}
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* 底部已勾選退貨品項清單列表 (依需求 3：改為完整清單呈現) */}
@@ -733,8 +732,9 @@ export function ReturnOrderModal({
             {/* 已選品項詳細列表 */}
             <div className="max-h-48 overflow-y-auto space-y-2 pr-1 divide-y divide-rose-900/30">
               {selectedEntries.map(([key, entry], idx) => {
+                const isUnlinked = Boolean(entry.unlinkedProduct);
                 const returned = entry.item.returnedQuantity ?? 0;
-                const remaining = entry.item.quantity - returned;
+                const remaining = isUnlinked ? 9999 : entry.item.quantity - returned;
                 const subtotal = entry.item.unitPrice * entry.returnQty;
 
                 return (
@@ -743,13 +743,21 @@ export function ReturnOrderModal({
                     <div className="flex-1 min-w-[240px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-mono text-rose-400 font-bold">{idx + 1}.</span>
-                        <span className="rounded bg-zinc-800 px-1.5 py-0.2 font-mono text-[11px] text-zinc-300">
-                          原單: {entry.order.orderNumber}
-                        </span>
+                        {isUnlinked ? (
+                          <span className="rounded bg-amber-900/60 border border-amber-700/60 px-1.5 py-0.2 font-mono text-[11px] font-bold text-amber-200">
+                            不關聯原單
+                          </span>
+                        ) : (
+                          <span className="rounded bg-zinc-800 px-1.5 py-0.2 font-mono text-[11px] text-zinc-300">
+                            原單: {entry.order?.orderNumber}
+                          </span>
+                        )}
                         <span className="font-semibold text-rose-100 text-sm">{entry.item.name}</span>
                       </div>
                       <p className="text-[11px] text-rose-300/70 font-mono mt-0.5">
-                        貨號: {entry.item.sku} · 原售單價: {formatCurrency(entry.item.unitPrice)} · 上限: {remaining} 件
+                        {isUnlinked
+                          ? `貨號: ${entry.item.sku} · 定價: ${formatCurrency(entry.item.unitPrice)}（帶入後可改價）`
+                          : `貨號: ${entry.item.sku} · 原售單價: ${formatCurrency(entry.item.unitPrice)} · 上限: ${remaining} 件`}
                       </p>
                     </div>
 

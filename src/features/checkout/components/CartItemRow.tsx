@@ -131,8 +131,10 @@ interface CartItemRowProps {
   /** 銷售列的「點數折抵 $360」勾選框。退貨列不傳。 */
   pointsDiscount?: {
     applied: boolean;
-    /** 有值時勾選框停用，並顯示這個原因（例如「需綁定會員」）。 */
+    /** 有值時勾選框停用，並顯示這個原因（例如「此商品已有點數折抵項」）。 */
     disabledReason?: string;
+    /** 停用狀態下點擊時呼叫（例如高亮該商品的點數折抵列）。 */
+    onDisabledClick?: () => void;
     onToggle: (applied: boolean) => void;
   };
   /** 銷售列的「預購取貨」勾選框：勾選後這一列從門市的預購保留地點扣庫存。退貨列不傳。 */
@@ -166,11 +168,14 @@ export function CartItemRow({
   const [qtyInput, setQtyInput] = useState(String(item.quantity));
   const highlightToken = useCartStore((s) => (isMergeTarget ? s.highlightTokens[item.productId] : undefined));
   const clearHighlightedProduct = useCartStore((s) => s.clearHighlightedProduct);
+  const lineHighlightToken = useCartStore((s) => (item.lineId ? s.highlightLineTokens[item.lineId] : undefined));
+  const clearHighlightedLine = useCartStore((s) => s.clearHighlightedLine);
   const scrollSeq = useCartStore((s) =>
     isMergeTarget && s.scrollTarget?.productId === item.productId ? s.scrollTarget.seq : undefined
   );
   const clearScrollTarget = useCartStore((s) => s.clearScrollTarget);
   const isHighlighted = highlightToken !== undefined;
+  const isLineHighlighted = lineHighlightToken !== undefined;
 
   useEffect(() => {
     if (scrollSeq === undefined) return;
@@ -187,6 +192,18 @@ export function CartItemRow({
     }, 1000);
     return () => clearTimeout(timer);
   }, [highlightToken, item.productId, clearHighlightedProduct]);
+
+  useEffect(() => {
+    if (lineHighlightToken === undefined || !item.lineId) return;
+    if (typeof rowRef.current?.scrollIntoView === 'function') {
+      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    const lineId = item.lineId;
+    const timer = setTimeout(() => {
+      clearHighlightedLine(lineId, lineHighlightToken);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [lineHighlightToken, item.lineId, clearHighlightedLine]);
 
   useEffect(() => {
     setPriceInput(String(item.unitPrice));
@@ -240,6 +257,8 @@ export function CartItemRow({
       className={`group flex items-center justify-between gap-2.5 border-b py-2 text-base transition-all duration-300 px-2 rounded ${
         isHighlighted
           ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/80 shadow-lg shadow-amber-500/25 animate-pulse'
+          : isLineHighlighted
+          ? 'border-violet-400 bg-violet-500/20 ring-2 ring-violet-400/80 shadow-lg shadow-violet-500/25 animate-pulse'
           : isOverStock
           ? 'border-amber-700/60 bg-amber-950/15 hover:bg-amber-950/25'
           : 'border-zinc-800/70 hover:bg-zinc-800/30'
@@ -321,13 +340,28 @@ export function CartItemRow({
           )}
           {pointsDiscount &&
             (pointsDiscount.disabledReason ? (
-              <span
-                onClick={(e) => e.stopPropagation()}
-                className="text-[11px] text-zinc-500 shrink-0"
-                title={pointsDiscount.disabledReason}
+              <label
+                onClick={(e) => {
+                  e.stopPropagation();
+                  pointsDiscount.onDisabledClick?.();
+                }}
+                className={`inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 text-zinc-500 ${
+                  pointsDiscount.onDisabledClick ? 'cursor-pointer hover:bg-violet-500/10' : 'cursor-not-allowed'
+                }`}
+                title={
+                  pointsDiscount.onDisabledClick
+                    ? `${pointsDiscount.disabledReason}（點擊標示該點數折抵項）`
+                    : pointsDiscount.disabledReason
+                }
               >
-                （{pointsDiscount.disabledReason}）
-              </span>
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled
+                  className="h-3.5 w-3.5 accent-violet-500 pointer-events-none"
+                />
+                <span>（{pointsDiscount.disabledReason}）</span>
+              </label>
             ) : (
               <label
                 onClick={(e) => e.stopPropagation()}
@@ -450,7 +484,7 @@ export function CartItemRow({
           </div>
         </div>
 
-        {/* 分出細項（單獨改價其中一台）：轉折向下箭頭 */}
+        {/* 分出細項（單獨改價其中一台）：分岔箭頭 */}
         {onSplit && (
           <button
             type="button"
@@ -461,8 +495,11 @@ export function CartItemRow({
             aria-label="分出細項"
           >
             <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 3v5a2 2 0 0 0 2 2h6" />
-              <path d="M9.5 7.5 12 10l-2.5 2.5" />
+              <path d="M8 13.5V8.5" />
+              <path d="M8 8.5 3.5 4" />
+              <path d="M8 8.5 12.5 4" />
+              <path d="M3.5 7V4h3" />
+              <path d="M12.5 7V4h-3" />
             </svg>
           </button>
         )}

@@ -404,12 +404,12 @@ export function CheckoutPage() {
                 {salesItems.map((item, idx) => {
                   const siblingProducts = item.barcode ? siblingsByBarcode[item.barcode] ?? [] : [];
                   const isPointsLine = Boolean(item.pointsDiscountApplied);
-                  const productRedeemed = salesItems.some(
+                  const productPointsLine = salesItems.find(
                     (other) => other.productId === item.productId && other.pointsDiscountApplied
                   );
                   const pointsDisabledReason = isPointsLine
                     ? undefined
-                    : productRedeemed
+                    : productPointsLine
                       ? '此商品已有點數折抵項'
                       : undefined;
                   const lineId = item.lineId ?? '';
@@ -437,6 +437,9 @@ export function CheckoutPage() {
                         pointsDiscount={{
                           applied: isPointsLine,
                           disabledReason: pointsDisabledReason,
+                          onDisabledClick: productPointsLine?.lineId
+                            ? () => cart.highlightLine(productPointsLine.lineId!)
+                            : undefined,
                           onToggle: (applied) => {
                             cart.setPointsDiscount(lineId, applied);
                             focusBarcode();

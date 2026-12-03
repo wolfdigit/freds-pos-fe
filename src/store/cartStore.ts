@@ -96,6 +96,10 @@ interface CartStore {
   /** 記錄各商品最近一次自動合併的遞增序號（productId -> seq），支援多筆商品同時各自獨立倒數提醒。 */
   highlightTokens: Record<string, number>;
   clearHighlightedProduct: (id: string, token?: number) => void;
+  /** 依 lineId 短暫高亮某一列（例如點擊「此商品已有點數折抵項」時標示點數列）。 */
+  highlightLineTokens: Record<string, number>;
+  highlightLine: (lineId: string) => void;
+  clearHighlightedLine: (lineId: string, token?: number) => void;
   /** 最近一次新增或合併入待結清單的商品事件，供清單自動捲動至該商品列。 */
   scrollTarget: { productId: string; seq: number } | null;
   clearScrollTarget: (seq: number) => void;
@@ -150,6 +154,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
       shippingFee: 0,
       orderNote: '',
       highlightTokens: {},
+      highlightLineTokens: {},
       scrollTarget: null,
 
       clearHighlightedProduct: (id, token) =>
@@ -159,6 +164,23 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           const next = { ...state.highlightTokens };
           delete next[id];
           return { highlightTokens: next };
+        }),
+
+      highlightLine: (lineId) => {
+        if (!lineId) return;
+        const nextToken = ++highlightSeq;
+        set((state) => ({
+          highlightLineTokens: { ...state.highlightLineTokens, [lineId]: nextToken },
+        }));
+      },
+
+      clearHighlightedLine: (lineId, token) =>
+        set((state) => {
+          const current = state.highlightLineTokens[lineId];
+          if (current === undefined || (token !== undefined && current !== token)) return state;
+          const next = { ...state.highlightLineTokens };
+          delete next[lineId];
+          return { highlightLineTokens: next };
         }),
 
       clearScrollTarget: (seq) =>
@@ -517,7 +539,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
 
       clearCart: () => {
         if (!canOperateCart()) return;
-        set({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '', highlightTokens: {}, scrollTarget: null });
+        set({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '', highlightTokens: {}, highlightLineTokens: {}, scrollTarget: null });
       },
 
       getSubtotal: () => safeAdd(...get().items.map((i) => i.unitPrice * i.quantity)),
