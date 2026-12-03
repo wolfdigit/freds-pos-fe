@@ -152,13 +152,18 @@ export class MockCheckoutService implements ICheckoutService {
       }
 
       const lineSubtotal = safeAdd(unitPrice * item.quantity);
-      const priceDifference = (originalPrice - unitPrice) * item.quantity;
       itemsSubtotal = safeAdd(itemsSubtotal, lineSubtotal);
-      // 點數列的整個差額算點數折抵；折讓只算手動改價且沒有點數旗標的列（與後端相同）。
+      // 點數折抵最多扣到 0（min(原價, 360)），折抵後若有手動改價則分開計入折讓（與後端相同）。
       if (pointsApplied) {
-        pointsDiscountAmount = safeAdd(pointsDiscountAmount, priceDifference);
+        const expectedAfterPoints = Math.max(0, originalPrice - 360);
+        const linePoints = (originalPrice - expectedAfterPoints) * item.quantity;
+        const lineManual = (expectedAfterPoints - unitPrice) * item.quantity;
+        pointsDiscountAmount = safeAdd(pointsDiscountAmount, linePoints);
+        if (lineManual !== 0) {
+          discountAmount = safeAdd(discountAmount, lineManual);
+        }
       } else if (isManualPrice) {
-        discountAmount = safeAdd(discountAmount, priceDifference);
+        discountAmount = safeAdd(discountAmount, (originalPrice - unitPrice) * item.quantity);
       }
 
       calculatedItems.push({

@@ -264,7 +264,7 @@ describe('points discount (點數折抵)', () => {
     expect(order.totalAmount).toBe(1140);
   });
 
-  it('counts the whole gap of a manually priced points line as 點數折抵, not 折讓', async () => {
+  it('splits points discount and manual adjustment separately on a repriced points line', async () => {
     const { order } = await new MockCheckoutService().createCheckoutOrder({
       customerId: 'cust-1',
       items: [
@@ -274,9 +274,9 @@ describe('points discount (點數折抵)', () => {
       shippingFee: 0,
       payments: cash(540),
     });
-    expect(order.discountAmount).toBe(50);
-    expect(order.pointsDiscountAmount).toBe(410);
-    expect(order.itemsSubtotal).toBe(1000 - 50 - 410);
+    expect(order.discountAmount).toBe(100);
+    expect(order.pointsDiscountAmount).toBe(360);
+    expect(order.itemsSubtotal).toBe(1000 - 100 - 360);
   });
 
   it('allows quantity > 1 on a points line and rejects a negative price', async () => {

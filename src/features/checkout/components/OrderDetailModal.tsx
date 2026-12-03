@@ -327,16 +327,16 @@ export function OrderDetailModal({
                   <span>+{formatCurrency(order.shippingFee)}</span>
                 </div>
               )}
-              {breakdown.priceAdjustment !== 0 && (
-                <div className="flex justify-between text-rose-400">
-                  <span>價格調整</span>
-                  <span>{formatSignedCurrency(breakdown.priceAdjustment)}</span>
-                </div>
-              )}
               {breakdown.pointsDiscount !== 0 && (
                 <div className="flex justify-between text-violet-300">
                   <span>點數折抵</span>
                   <span>{formatSignedCurrency(-breakdown.pointsDiscount)}</span>
+                </div>
+              )}
+              {breakdown.priceAdjustment !== 0 && (
+                <div className="flex justify-between text-rose-400">
+                  <span>價格調整</span>
+                  <span>{formatSignedCurrency(breakdown.priceAdjustment)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-bold text-cyan-300 pt-2 border-t border-zinc-800">

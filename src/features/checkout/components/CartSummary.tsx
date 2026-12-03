@@ -67,17 +67,17 @@ export function CartSummary({
           </div>
         )}
 
-        {priceAdjustment !== 0 && (
-          <div className="flex justify-between items-center text-amber-400 text-xs">
-            <span>價格調整</span>
-            <span className="font-semibold text-sm">{formatSignedCurrency(priceAdjustment)}</span>
-          </div>
-        )}
-
         {pointsDiscount !== 0 && (
           <div className="flex justify-between items-center text-violet-300 text-xs">
             <span>點數折抵</span>
             <span className="font-semibold text-sm">{formatSignedCurrency(-pointsDiscount)}</span>
+          </div>
+        )}
+
+        {priceAdjustment !== 0 && (
+          <div className="flex justify-between items-center text-amber-400 text-xs">
+            <span>價格調整</span>
+            <span className="font-semibold text-sm">{formatSignedCurrency(priceAdjustment)}</span>
           </div>
         )}
 
