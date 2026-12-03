@@ -47,7 +47,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
     [locations, storeName]
   );
 
-  const [brand, setBrand] = useState('AutoArt');
+  const [brand, setBrand] = useState('');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [barcodeImeWarning, setBarcodeImeWarning] = useState(false);
@@ -69,7 +69,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
     if (open) {
       const seed = initialKeyword.trim();
       const looksLikeSku = seed.length > 0 && !/\s/.test(seed);
-      setBrand('AutoArt');
+      setBrand('');
       setSku(looksLikeSku ? seed : '');
       setBarcode('');
       setBarcodeImeWarning(false);

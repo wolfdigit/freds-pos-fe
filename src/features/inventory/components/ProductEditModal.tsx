@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
+import { BrandCombobox } from './BrandCombobox';
 import type { ModelScale, Product, UpdateProductRequest } from '@/types/product';
 import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -109,12 +110,11 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
             <label htmlFor="edit-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">
               廠牌 / 品牌 <span className="text-rose-400">*</span>
             </label>
-            <Input
+            <BrandCombobox
               id="edit-product-brand"
               value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              placeholder="例如: AutoArt, Spark"
-              required
+              onChange={setBrand}
+              placeholder="從清單選擇或輸入新廠牌"
             />
           </div>
           <div>

@@ -782,7 +782,7 @@ export function ReturnOrderModal({
                             aria-label="退貨數量"
                             value={entry.returnQty}
                             onChange={(e) => handleQtyChange(key, Number(e.target.value) || 1, remaining)}
-                            className="h-6 w-12 border-y border-zinc-700 bg-zinc-900 text-center font-mono font-bold text-rose-100 focus:outline-none"
+                            className="h-6 w-12 border-y border-zinc-700 bg-zinc-900 text-center font-mono font-bold text-rose-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                           <button
                             type="button"

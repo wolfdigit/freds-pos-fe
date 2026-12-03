@@ -292,7 +292,14 @@ export function CheckoutPage() {
 
   return (
     /* 依需求 1：擴大右半邊 (待結帳清單) 為主要操作區 (比例改為 38fr : 62fr) */
-    <div className="grid h-full grid-cols-[38fr_62fr] gap-4">
+    <div
+      className="grid h-full grid-cols-[38fr_62fr] gap-4"
+      onClick={(e) => {
+        if (shouldRefocusFromBlankClick(e.target)) {
+          focusBarcode();
+        }
+      }}
+    >
       {/* 左欄：商品速查與廠牌篩選 */}
       <section className="flex flex-col gap-2.5 overflow-hidden pr-1 h-full min-h-0">
         <ProductSearchBar
@@ -429,7 +436,10 @@ export function CheckoutPage() {
                         onUpdatePrice={(p) => cart.updateItemPrice(lineId, p)}
                         onUpdatePriceReason={(r) => cart.setItemPriceReason(lineId, r)}
                         onSplit={() => {
-                          if (cart.splitItem(lineId)) {
+                          const newLineId = cart.splitItem(lineId);
+                          if (newLineId) {
+                            cart.highlightLine(newLineId);
+                            focusBarcode();
                             showToast(`已從「${item.name}」分出 1 件細項，可單獨改價或改數量`, 'info');
                           }
                         }}
@@ -438,7 +448,10 @@ export function CheckoutPage() {
                           applied: isPointsLine,
                           disabledReason: pointsDisabledReason,
                           onDisabledClick: productPointsLine?.lineId
-                            ? () => cart.highlightLine(productPointsLine.lineId!)
+                            ? () => {
+                                cart.highlightLine(productPointsLine.lineId!);
+                                focusBarcode();
+                              }
                             : undefined,
                           onToggle: (applied) => {
                             cart.setPointsDiscount(lineId, applied);

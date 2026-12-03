@@ -371,6 +371,8 @@ export const useCartStore = create<CartStore>()((set, get) => ({
             i.quantity < 0 &&
             !i.originalOrderId &&
             !i.splitLine &&
+            !i.isManualPrice &&
+            i.unitPrice === product.listPrice &&
             (i.restock ?? true) === restock
         );
         if (existing) {

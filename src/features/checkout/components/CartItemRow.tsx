@@ -345,7 +345,7 @@ export function CartItemRow({
                   e.stopPropagation();
                   pointsDiscount.onDisabledClick?.();
                 }}
-                className={`inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 text-zinc-500 ${
+                className={`inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 text-violet-500 ${
                   pointsDiscount.onDisabledClick ? 'cursor-pointer hover:bg-violet-500/10' : 'cursor-not-allowed'
                 }`}
                 title={
@@ -365,7 +365,7 @@ export function CartItemRow({
             ) : (
               <label
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 cursor-pointer text-violet-200 hover:bg-violet-500/10"
+                className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-violet-500 hover:bg-violet-500/10"
                 title="勾選後分出 1 件、每件單價扣 NT$360（最低 0），之後可改點數列的數量"
               >
                 <input
@@ -380,7 +380,7 @@ export function CartItemRow({
           {preorderPickup && (
             <label
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 cursor-pointer text-sky-200 hover:bg-sky-500/10"
+              className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-sky-500 hover:bg-sky-500/10"
               title="勾選後這一列從門市的預購保留地點扣庫存，不扣門市庫存"
             >
               <input
@@ -484,23 +484,17 @@ export function CartItemRow({
           </div>
         </div>
 
-        {/* 分出細項（單獨改價其中一台）：分岔箭頭 */}
+        {/* 分出細項（單獨改價其中一台） */}
         {onSplit && (
           <button
             type="button"
             onClick={onSplit}
             disabled={item.quantity < 2}
-            className="inline-flex h-8 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-zinc-300 transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 hover:text-amber-300 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80 disabled:hover:text-zinc-300"
+            className="inline-flex h-8 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-sm transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80"
             title={item.quantity < 2 ? '數量 2 件以上才能分出細項' : '分出 1 件成獨立細項（可單獨改價或改數量）'}
             aria-label="分出細項"
           >
-            <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 13.5V8.5" />
-              <path d="M8 8.5 3.5 4" />
-              <path d="M8 8.5 12.5 4" />
-              <path d="M3.5 7V4h3" />
-              <path d="M12.5 7V4h-3" />
-            </svg>
+            🔀
           </button>
         )}
       </div>
@@ -678,8 +672,22 @@ export function ReturnCartItemRow({
             </span>
           )}
         </div>
-        {isUnlinked && isModifiedPrice && onUpdatePriceReason && (
-          <PriceReasonEditor reason={item.priceChangeReason} onChange={onUpdatePriceReason} tone="rose" />
+        {isUnlinked && isModifiedPrice && (
+          <span className="mt-0.5 flex items-center gap-1">
+            <span
+              className="max-w-[9rem] truncate whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-rose-300"
+              title={
+                item.priceChangeReason
+                  ? `改價原因：${item.priceChangeReason}（價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}）`
+                  : '退貨單價減定價'
+              }
+            >
+              {item.priceChangeReason || `價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}`}
+            </span>
+            {onUpdatePriceReason && (
+              <PriceReasonEditor reason={item.priceChangeReason} onChange={onUpdatePriceReason} tone="rose" />
+            )}
+          </span>
         )}
       </div>
 
