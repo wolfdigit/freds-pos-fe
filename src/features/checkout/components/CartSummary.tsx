@@ -62,6 +62,12 @@ export function CartSummary({
               <span>退貨折抵原價</span>
               <span className="font-bold">{formatCurrency(returnOriginalTotal ?? 0)}</span>
             </div>
+            {returnPriceAdjustment !== 0 && (
+              <div className="flex justify-between items-center text-rose-400 text-xs">
+                <span>退貨價格調整</span>
+                <span className="font-semibold text-sm">{formatSignedCurrency(returnPriceAdjustment)}</span>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex justify-between items-center">
@@ -81,13 +87,6 @@ export function CartSummary({
           <div className="flex justify-between items-center text-amber-400 text-xs">
             <span>價格調整</span>
             <span className="font-semibold text-sm">{formatSignedCurrency(priceAdjustment)}</span>
-          </div>
-        )}
-
-        {returnPriceAdjustment !== 0 && (
-          <div className="flex justify-between items-center text-rose-400 text-xs">
-            <span>退貨價格調整</span>
-            <span className="font-semibold text-sm">{formatSignedCurrency(returnPriceAdjustment)}</span>
           </div>
         )}
 

@@ -229,6 +229,12 @@ function ScreenReceipt({ model }: { model: ReceiptModel }) {
             <span>{model.returnOriginalTotalLabel}</span>
           </div>
         ) : null}
+        {model.returnPriceAdjustmentLabel ? (
+          <div className="flex justify-between text-rose-400">
+            <span>退貨價格調整</span>
+            <span>{model.returnPriceAdjustmentLabel}</span>
+          </div>
+        ) : null}
         {model.pointsDiscountLabel ? (
           <div className="flex justify-between text-violet-300">
             <span>點數折抵</span>
@@ -239,12 +245,6 @@ function ScreenReceipt({ model }: { model: ReceiptModel }) {
           <div className="flex justify-between text-amber-400">
             <span>價格調整</span>
             <span>{model.priceAdjustmentLabel}</span>
-          </div>
-        ) : null}
-        {model.returnPriceAdjustmentLabel ? (
-          <div className="flex justify-between text-rose-400">
-            <span>退貨價格調整</span>
-            <span>{model.returnPriceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.shippingLabel ? (
@@ -300,6 +300,12 @@ function PrintReceipt({ model }: { model: ReceiptModel }) {
             <span>{model.returnOriginalTotalLabel}</span>
           </div>
         ) : null}
+        {model.returnPriceAdjustmentLabel ? (
+          <div className="receipt-row">
+            <span>退貨價格調整</span>
+            <span>{model.returnPriceAdjustmentLabel}</span>
+          </div>
+        ) : null}
         {model.pointsDiscountLabel ? (
           <div className="receipt-row">
             <span>點數折抵</span>
@@ -310,12 +316,6 @@ function PrintReceipt({ model }: { model: ReceiptModel }) {
           <div className="receipt-row">
             <span>價格調整</span>
             <span>{model.priceAdjustmentLabel}</span>
-          </div>
-        ) : null}
-        {model.returnPriceAdjustmentLabel ? (
-          <div className="receipt-row">
-            <span>退貨價格調整</span>
-            <span>{model.returnPriceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.shippingLabel ? (
