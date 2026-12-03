@@ -159,7 +159,7 @@ describe('inventory product list auto-load and row numbers', () => {
     const { InventoryPage } = await import('./InventoryPage');
     render(<InventoryPage />);
     expect(await screen.findByText('車-P-001')).toBeInTheDocument();
-    const input = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 條碼 / 廠牌...');
+    const input = screen.getByPlaceholderText('掃描或輸入數字條碼...');
     input.focus();
     act(() => activeObserver().fire());
     await waitFor(() => expect(screen.getByTestId('load-more-footer')).toHaveTextContent('已顯示 100 / 共 120 項'));

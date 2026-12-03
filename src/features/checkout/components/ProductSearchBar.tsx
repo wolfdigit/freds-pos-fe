@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { Input } from '@/components/common/Input';
+import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
 import { cn } from '@/utils/cn';
 
 const BRAND_TABS: string[] = [
@@ -30,32 +30,15 @@ export const ProductSearchBar = forwardRef<HTMLInputElement, ProductSearchBarPro
 ) {
   return (
     <div className="space-y-2.5">
-      <div className="relative">
-        <Input
-          ref={ref}
-          monospace
-          placeholder="掃描條碼 / 貨號 / 品名..."
-          value={keyword}
-          onChange={(e) => onKeywordChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              onEnter?.();
-            }
-          }}
-          className="text-base py-2 pr-10"
-        />
-        {keyword && (
-          <button
-            type="button"
-            onClick={() => onKeywordChange('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 text-sm"
-            title="清空商品搜尋"
-          >
-            ✕
-          </button>
-        )}
-      </div>
+      <BarcodeTextSearchInput
+        ref={ref}
+        value={keyword}
+        onChange={onKeywordChange}
+        onEnter={onEnter}
+        barcodePlaceholder="掃描或輸入數字條碼..."
+        textPlaceholder="輸入品名或貨號搜尋..."
+        inputClassName="text-base py-2"
+      />
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
         {BRAND_TABS.map((b) => (
           <button

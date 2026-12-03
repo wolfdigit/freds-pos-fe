@@ -185,4 +185,25 @@ describe('CreateProductModal featured initial stock locations', () => {
     expect(name).toHaveClass('min-w-0', 'max-w-full', 'truncate');
     expect(name.closest('div')).toHaveClass('min-w-0');
   });
+
+  it('restricts barcode input to digits only, normalizes full-width digits, and warns on non-digit / IME input', async () => {
+    render(<CreateProductModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
+    const barcodeInput = screen.getByLabelText(/國際條碼/) as HTMLInputElement;
+    expect(barcodeInput).toHaveAttribute('inputmode', 'numeric');
+
+    // 輸入夾雜英文或注音符號時，自動過濾為純數字並顯示提示
+    fireEvent.change(barcodeInput, { target: { value: '471abcㄅㄆ123' } });
+    expect(barcodeInput.value).toBe('471123');
+    expect(screen.getByText(/僅允許輸入數字，請切換至英數輸入法/)).toBeInTheDocument();
+
+    // 輸入正常半形數字時，提示自動消失
+    fireEvent.change(barcodeInput, { target: { value: '4711239' } });
+    expect(barcodeInput.value).toBe('4711239');
+    expect(screen.queryByText(/僅允許輸入數字，請切換至英數輸入法/)).not.toBeInTheDocument();
+
+    // 全形數字自動轉半形，同時提示切換英數輸入法
+    fireEvent.change(barcodeInput, { target: { value: '４９８１９３２' } });
+    expect(barcodeInput.value).toBe('4981932');
+    expect(screen.getByText(/僅允許輸入數字，請切換至英數輸入法/)).toBeInTheDocument();
+  });
 });

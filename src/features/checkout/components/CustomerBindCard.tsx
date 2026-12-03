@@ -5,7 +5,7 @@ import { useCartStore } from '@/store/cartStore';
 import { useUiStore } from '@/store/uiStore';
 import { customerService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
-import { getVipTierBadgeColor, type Customer } from '@/types/customer';
+import { getVipTierBadgeClassName, getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { cn } from '@/utils/cn';
 
 interface CustomerBindCardProps {
@@ -100,9 +100,9 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
         className={cn(
           'space-y-3 rounded-lg border p-3.5',
           isBlocked
-            ? 'border-rose-600/80 bg-rose-950/55'
+            ? 'border-rose-600/80 bg-rose-950/55 [html.light_&]:border-[#f43f5e] [html.light_&]:bg-[#ffe4e6]'
             : isWatch
-            ? 'border-amber-600/80 bg-amber-950/50'
+            ? 'border-amber-600/80 bg-amber-950/50 [html.light_&]:border-[#f59e0b] [html.light_&]:bg-[#fef3c7]'
             : 'border-cyan-800/80 bg-cyan-950/30'
         )}
       >
@@ -114,9 +114,9 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
                 className={cn(
                   'text-lg font-bold hover:underline flex items-center gap-1.5 transition-colors text-left',
                   isBlocked
-                    ? 'text-rose-100 hover:text-rose-200'
+                    ? 'text-rose-100 hover:text-rose-200 [html.light_&]:text-[#881337] [html.light_&]:hover:text-[#be123c]'
                     : isWatch
-                    ? 'text-amber-100 hover:text-amber-200'
+                    ? 'text-amber-100 hover:text-amber-200 [html.light_&]:text-[#78350f] [html.light_&]:hover:text-[#b45309]'
                     : 'text-cyan-200 hover:text-cyan-400'
                 )}
                 title="點擊前往客戶會員頁面"
@@ -126,21 +126,30 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
                   className={cn(
                     'text-xs font-normal',
                     isBlocked
-                      ? 'text-rose-300/85'
+                      ? 'text-rose-300/85 [html.light_&]:text-[#9f1239]'
                       : isWatch
-                      ? 'text-amber-300/85'
+                      ? 'text-amber-300/85 [html.light_&]:text-[#92400e]'
                       : 'text-cyan-400/80'
                   )}
                 >
                   查看會員 →
                 </span>
               </button>
-              <Badge color={getVipTierBadgeColor(attachedCustomer.vipTier)}>{attachedCustomer.vipTierName}</Badge>
+              <Badge
+                color={getVipTierBadgeColor(attachedCustomer.vipTier)}
+                className={getVipTierBadgeClassName(attachedCustomer.vipTier)}
+              >
+                {attachedCustomer.vipTierName}
+              </Badge>
             </div>
             <p
               className={cn(
                 'font-mono text-base mt-0.5',
-                isBlocked ? 'text-rose-200/90' : isWatch ? 'text-amber-200/90' : 'text-zinc-300'
+                isBlocked
+                  ? 'text-rose-200/90 [html.light_&]:text-[#9f1239]'
+                  : isWatch
+                  ? 'text-amber-200/90 [html.light_&]:text-[#92400e]'
+                  : 'text-zinc-300'
               )}
             >
               {attachedCustomer.phone}
@@ -217,9 +226,9 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
                     className={cn(
                       'flex cursor-pointer items-center justify-between border-b px-4 py-3 text-base transition-colors',
                       isBlocked
-                        ? 'border-rose-800/70 bg-rose-950/60 hover:bg-rose-900/70'
+                        ? 'border-rose-800/70 bg-rose-950/60 hover:bg-rose-900/70 [html.light_&]:border-[#fda4af] [html.light_&]:bg-[#ffe4e6] [html.light_&]:hover:bg-[#fecdd3]'
                         : isWatch
-                        ? 'border-amber-800/70 bg-amber-950/55 hover:bg-amber-900/65'
+                        ? 'border-amber-800/70 bg-amber-950/55 hover:bg-amber-900/65 [html.light_&]:border-[#fcd34d] [html.light_&]:bg-[#fef3c7] [html.light_&]:hover:bg-[#fde68a]'
                         : 'border-zinc-800 hover:bg-cyan-950/40 hover:text-cyan-200'
                     )}
                   >
@@ -227,7 +236,11 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
                       <span
                         className={cn(
                           'font-bold',
-                          isBlocked ? 'text-rose-100' : isWatch ? 'text-amber-100' : 'text-zinc-100'
+                          isBlocked
+                            ? 'text-rose-100 [html.light_&]:text-[#881337]'
+                            : isWatch
+                            ? 'text-amber-100 [html.light_&]:text-[#78350f]'
+                            : 'text-zinc-100'
                         )}
                       >
                         {cust.name}
@@ -235,14 +248,23 @@ export function CustomerBindCard({ dropdownPosition = 'bottom' }: CustomerBindCa
                       <span
                         className={cn(
                           'font-mono text-sm',
-                          isBlocked ? 'text-rose-200/85' : isWatch ? 'text-amber-200/85' : 'text-zinc-400'
+                          isBlocked
+                            ? 'text-rose-200/85 [html.light_&]:text-[#9f1239]'
+                            : isWatch
+                            ? 'text-amber-200/85 [html.light_&]:text-[#92400e]'
+                            : 'text-zinc-400'
                         )}
                       >
                         {cust.phone}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge color={getVipTierBadgeColor(cust.vipTier)}>{cust.vipTierName}</Badge>
+                      <Badge
+                        color={getVipTierBadgeColor(cust.vipTier)}
+                        className={getVipTierBadgeClassName(cust.vipTier)}
+                      >
+                        {cust.vipTierName}
+                      </Badge>
                     </div>
                   </div>
                 );

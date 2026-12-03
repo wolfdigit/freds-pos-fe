@@ -40,7 +40,7 @@ const plainLine = (productId: string) => lines(productId).find((i) => !i.pointsD
 describe('cart points discount (點數折抵 $360)', () => {
   beforeEach(() => {
     setBoundCartUserId('user-1');
-    useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightedProductId: null });
+    useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightTokens: {} });
   });
 
   it('takes 360 off the unit price and floors it at 0', () => {

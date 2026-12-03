@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
+import { SEARCH_DEBOUNCE_MS } from '@/hooks/useDebouncedValue';
 import { Badge } from '@/components/common/Badge';
 import { Spinner } from '@/components/feedback/Spinner';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
@@ -82,6 +84,10 @@ export function ReturnOrderModal({
 }: ReturnOrderModalProps) {
   // 搜尋條件欄位
   const [productKeyword, setProductKeyword] = useState(prefillKeyword || '');
+  const [productSearchMode, setProductSearchMode] = useState<DualSearchMode>(() =>
+    prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode'
+  );
+  const productDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [startDateTime, setStartDateTime] = useState('');
   const [endDateTime, setEndDateTime] = useState('');
   const [amountInput, setAmountInput] = useState('');
@@ -115,9 +121,24 @@ export function ReturnOrderModal({
     if (open) {
       setIsLoading(true);
       setProductKeyword(prefillKeyword || '');
+      setProductSearchMode(prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode');
       setSelectedItems({});
     }
   }
+
+  const clearProductDebounce = () => {
+    if (productDebounceRef.current !== null) {
+      clearTimeout(productDebounceRef.current);
+      productDebounceRef.current = null;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (productDebounceRef.current !== null) clearTimeout(productDebounceRef.current);
+    },
+    []
+  );
 
   /** 從第一頁重新查詢。篩選全部交給後端，前端只拿一頁。 */
   const runSearch = async (filters: OrderSearchParams) => {
@@ -148,10 +169,11 @@ export function ReturnOrderModal({
     }
   };
 
-  const fetchOrders = () =>
-    runSearch(
+  const fetchOrdersWithProductKeyword = (nextProductKeyword: string) => {
+    clearProductDebounce();
+    return runSearch(
       buildReturnOrderFilters({
-        productKeyword,
+        productKeyword: nextProductKeyword,
         startDateTime,
         endDateTime,
         amountInput,
@@ -160,6 +182,22 @@ export function ReturnOrderModal({
         productId: prefillProductId,
       })
     );
+  };
+
+  const fetchOrders = () => fetchOrdersWithProductKeyword(productKeyword);
+
+  const handleProductKeywordChange = (nextValue: string) => {
+    setProductKeyword(nextValue);
+    clearProductDebounce();
+    if (nextValue.trim() === '') {
+      void fetchOrdersWithProductKeyword('');
+      return;
+    }
+    productDebounceRef.current = setTimeout(() => {
+      productDebounceRef.current = null;
+      void fetchOrdersWithProductKeyword(nextValue);
+    }, SEARCH_DEBOUNCE_MS);
+  };
 
   const loadMore = async () => {
     if (isLoading || isLoadingMore) return;
@@ -189,7 +227,9 @@ export function ReturnOrderModal({
 
   useEffect(() => {
     if (open) {
+      clearProductDebounce();
       setProductKeyword(prefillKeyword || '');
+      setProductSearchMode(prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode');
       setSelectedItems({});
       // 打開時只看最近一頁（或帶入的商品），不再把全部歷史訂單抓回來。
       runSearch(
@@ -324,7 +364,9 @@ export function ReturnOrderModal({
   };
 
   const handleResetFilters = () => {
+    clearProductDebounce();
     setProductKeyword('');
+    setProductSearchMode('barcode');
     setStartDateTime('');
     setEndDateTime('');
     setAmountInput('');
@@ -362,18 +404,21 @@ export function ReturnOrderModal({
       <div className="space-y-3.5 text-base">
         {/* 搜尋條件過濾列 (排版寬敞不重疊，時間區間與金額欄位分立) */}
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
-          {/* 第一排：商品品名/貨號/條碼、原單總金額、銷售單號 */}
+          {/* 第一排：商品條碼/文字搜尋、原單總金額、銷售單號 */}
           <div className="grid grid-cols-12 gap-3 items-end">
             <div className="col-span-12 md:col-span-6">
               <label htmlFor="return-product-keyword" className="mb-1 block text-xs font-semibold text-zinc-300">
-                商品品名 / 貨號 (SKU) / 條碼
+                {productSearchMode === 'text' ? '商品品名 / 貨號 (SKU)' : '商品條碼'}
               </label>
-              <Input
+              <BarcodeTextSearchInput
                 id="return-product-keyword"
-                placeholder="輸入品名、貨號或條碼..."
+                mode={productSearchMode}
+                onModeChange={setProductSearchMode}
+                barcodePlaceholder="掃描或輸入數字條碼..."
+                textPlaceholder="輸入品名或貨號搜尋..."
                 value={productKeyword}
-                onChange={(e) => setProductKeyword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && fetchOrders()}
+                onChange={handleProductKeywordChange}
+                onEnter={() => void fetchOrders()}
               />
             </div>
 
@@ -693,12 +738,12 @@ export function ReturnOrderModal({
                       </div>
 
                       {/* 回庫勾選 */}
-                      <label className="flex items-center gap-1 text-zinc-300 cursor-pointer select-none">
+                      <label className="flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium text-zinc-200 hover:bg-rose-900/30 cursor-pointer select-none transition-colors">
                         <input
                           type="checkbox"
                           checked={entry.restock}
                           onChange={(e) => handleRestockToggle(key, e.target.checked)}
-                          className="rounded border-zinc-700 bg-zinc-900 text-rose-500 focus:ring-rose-400 h-3.5 w-3.5"
+                          className="h-5 w-5 rounded border-zinc-600 bg-zinc-900 text-rose-500 accent-rose-500 focus:ring-rose-400 cursor-pointer"
                         />
                         <span>回補至門市現貨</span>
                       </label>

@@ -92,8 +92,10 @@ describe('per-page CSV export buttons', () => {
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南快閃店')]);
 
     render(<InventoryPage />);
-    const search = await screen.findByPlaceholderText('搜尋貨號 / 車型品名 / 條碼 / 廠牌...');
+    await screen.findByPlaceholderText('掃描或輸入數字條碼...');
     await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const search = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...');
     await user.type(search, 'GT');
     await waitFor(() => expect(productService.searchProductPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'GT' })));
 
@@ -187,6 +189,7 @@ describe('per-page CSV export buttons', () => {
     );
     await screen.findByRole('button', { name: '從 Excel 匯入' });
     await user.selectOptions(screen.getByLabelText('清單篩選'), 'in');
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
     await user.type(screen.getByLabelText('搜尋商品'), 'QA');
     await waitFor(() =>
       expect(service.listStoreProducts).toHaveBeenCalledWith(

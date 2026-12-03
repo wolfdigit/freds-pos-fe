@@ -7,6 +7,7 @@ import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
+import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
 
 interface ProductEditModalProps {
   product: Product | null;
@@ -22,6 +23,8 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
   const [brand, setBrand] = useState('');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
+  const [barcodeImeWarning, setBarcodeImeWarning] = useState(false);
+  const [isBarcodeComposing, setIsBarcodeComposing] = useState(false);
   const [name, setName] = useState('');
   const [scale, setScale] = useState<string>('');
   const [spec, setSpec] = useState('');
@@ -34,7 +37,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
     if (product) {
       setBrand(product.brand || '');
       setSku(product.sku || '');
-      setBarcode(product.barcode || '');
+      setBarcode(sanitizeDigitsOnly(product.barcode || ''));
+      setBarcodeImeWarning(false);
+      setIsBarcodeComposing(false);
       setName(product.name || '');
       setScale(product.scale || '');
       setSpec(product.spec || '');
@@ -52,8 +57,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
       return;
     }
 
-    if (!barcode.trim()) {
-      showToast('請填寫國際條碼 (Barcode)', 'error');
+    const cleanBarcode = sanitizeDigitsOnly(barcode);
+    if (!cleanBarcode) {
+      showToast('請填寫純數字的國際條碼 (Barcode)', 'error');
       return;
     }
 
@@ -67,7 +73,7 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
     try {
       const updates: UpdateProductRequest = {
         sku: sku.trim(),
-        barcode: barcode.trim(),
+        barcode: cleanBarcode,
         brand: brand.trim(),
         name: name.trim(),
         scale: scale || undefined,
@@ -151,11 +157,46 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
             <Input
               id="edit-product-barcode"
               monospace
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              placeholder="國際條碼"
+              onCompositionStart={() => {
+                setIsBarcodeComposing(true);
+                setBarcodeImeWarning(true);
+              }}
+              onCompositionEnd={(e) => {
+                setIsBarcodeComposing(false);
+                setBarcode(sanitizeDigitsOnly(e.currentTarget.value));
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.key === 'Process' || e.keyCode === 229) {
+                  setBarcodeImeWarning(true);
+                } else if (/^[0-9]$/.test(e.key)) {
+                  setBarcodeImeWarning(false);
+                }
+              }}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (isBarcodeComposing) {
+                  setBarcode(raw);
+                  return;
+                }
+                if (hasNonHalfWidthDigits(raw)) {
+                  setBarcodeImeWarning(true);
+                } else if (raw.length > barcode.length) {
+                  setBarcodeImeWarning(false);
+                }
+                setBarcode(sanitizeDigitsOnly(raw));
+              }}
+              onBlur={() => setBarcodeImeWarning(false)}
+              placeholder="掃描或手動輸入數字條碼"
               required
             />
+            {barcodeImeWarning && (
+              <p role="status" className="mt-1 text-xs font-medium text-amber-300">
+                僅允許輸入數字，請切換至英數輸入法後輸入或重新掃描
+              </p>
+            )}
           </div>
         </div>
 

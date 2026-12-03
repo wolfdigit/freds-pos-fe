@@ -16,6 +16,7 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
+import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
 
 interface CreateProductModalProps {
   open: boolean;
@@ -48,6 +49,8 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
   const [brand, setBrand] = useState('AutoArt');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
+  const [barcodeImeWarning, setBarcodeImeWarning] = useState(false);
+  const [isBarcodeComposing, setIsBarcodeComposing] = useState(false);
   const [name, setName] = useState('');
   const [scale, setScale] = useState<string>('');
   const [spec, setSpec] = useState('');
@@ -68,6 +71,8 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
       setBrand('AutoArt');
       setSku(looksLikeSku ? seed : '');
       setBarcode('');
+      setBarcodeImeWarning(false);
+      setIsBarcodeComposing(false);
       setName(seed);
       setScale('');
       setSpec('');
@@ -81,9 +86,10 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
+    const cleanBarcode = sanitizeDigitsOnly(barcode);
     if (!brand.trim()) next.brand = '請填寫商品廠牌';
     if (!sku.trim()) next.sku = '請填寫商品貨號';
-    if (!barcode.trim()) next.barcode = '請填寫國際條碼';
+    if (!cleanBarcode) next.barcode = '請填寫國際條碼';
     if (!name.trim()) next.name = '請填寫商品品名';
     const price = Number(listPrice);
     if (listPrice.trim() === '' || Number.isNaN(price) || price < 0) next.listPrice = '請填寫正確的建議售價';
@@ -94,7 +100,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
     try {
       const payload: CreateProductRequest = {
         sku: sku.trim(),
-        barcode: barcode.trim(),
+        barcode: cleanBarcode,
         brand: brand.trim(),
         name: name.trim(),
         scale: scale || undefined,
@@ -210,10 +216,45 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
             <Input
               id="create-product-barcode"
               monospace
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              placeholder="掃描或手動輸入國際條碼"
+              onCompositionStart={() => {
+                setIsBarcodeComposing(true);
+                setBarcodeImeWarning(true);
+              }}
+              onCompositionEnd={(e) => {
+                setIsBarcodeComposing(false);
+                setBarcode(sanitizeDigitsOnly(e.currentTarget.value));
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.key === 'Process' || e.keyCode === 229) {
+                  setBarcodeImeWarning(true);
+                } else if (/^[0-9]$/.test(e.key)) {
+                  setBarcodeImeWarning(false);
+                }
+              }}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (isBarcodeComposing) {
+                  setBarcode(raw);
+                  return;
+                }
+                if (hasNonHalfWidthDigits(raw)) {
+                  setBarcodeImeWarning(true);
+                } else if (raw.length > barcode.length) {
+                  setBarcodeImeWarning(false);
+                }
+                setBarcode(sanitizeDigitsOnly(raw));
+              }}
+              onBlur={() => setBarcodeImeWarning(false)}
+              placeholder="掃描或手動輸入數字條碼"
             />
+            {barcodeImeWarning && (
+              <p role="status" className="mt-1 text-xs font-medium text-amber-300">
+                僅允許輸入數字，請切換至英數輸入法後輸入或重新掃描
+              </p>
+            )}
             {errors.barcode && <p className="mt-1 text-xs font-medium text-rose-300">{errors.barcode}</p>}
           </div>
         </div>

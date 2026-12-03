@@ -12,6 +12,7 @@ import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams } from '@/types/product';
 import { useLocations } from './hooks/useLocations';
 import { Button } from '@/components/common/Button';
+import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -198,25 +199,16 @@ export function InventoryPage() {
         <>
       {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 w-full max-w-2xl">
-          {/* 1. 關鍵字搜尋框 (含清空按鈕 ✕) */}
-          <div className="relative flex-1 min-w-[240px]">
-            <input
-              type="text"
+        <div className="flex flex-wrap items-start gap-3 w-full max-w-2xl">
+          {/* 1. 條碼 / 文字搜尋切換框 */}
+          <div className="relative flex-1 min-w-[260px]">
+            <BarcodeTextSearchInput
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="搜尋貨號 / 車型品名 / 條碼 / 廠牌..."
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-900 pl-4 pr-10 py-2.5 font-mono text-base text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+              onChange={setKeyword}
+              barcodePlaceholder="掃描或輸入數字條碼..."
+              textPlaceholder="搜尋貨號 / 車型品名 / 廠牌..."
+              inputClassName="rounded-xl py-2.5 text-base"
             />
-            {keyword && (
-              <button
-                onClick={() => setKeyword('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 transition-colors"
-                title="清空搜尋內容"
-              >
-                ✕
-              </button>
-            )}
           </div>
 
           {/* 2. 庫存狀況進階條件過濾器 */}

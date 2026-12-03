@@ -4,6 +4,7 @@ import { StoreProductImportModal } from './StoreProductImportModal';
 import { systemService } from '@/services';
 import type { ISystemService } from '@/services/interfaces/ISystemService';
 import { Button } from '@/components/common/Button';
+import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Modal } from '@/components/common/Modal';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -355,14 +356,15 @@ export function StoreProductListPanel({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          aria-label="搜尋商品"
+      <div className="flex flex-wrap items-start gap-3">
+        <BarcodeTextSearchInput
+          ariaLabel="搜尋商品"
           value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="搜尋貨號 / 品名 / 條碼 / 廠牌..."
-          className="flex-1 min-w-[240px] rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-mono text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
+          onChange={setKeyword}
+          barcodePlaceholder="掃描或輸入數字條碼..."
+          textPlaceholder="搜尋貨號 / 品名 / 廠牌..."
+          className="flex-1 min-w-[260px]"
+          inputClassName="rounded-xl py-2"
         />
         <select
           aria-label="清單篩選"

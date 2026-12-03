@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { Spinner } from '@/components/feedback/Spinner';
 import {
   PRODUCT_PAGE_SIZE,
@@ -82,6 +83,7 @@ export function RestockModal({
   const { locations: apiLocations } = useLocations();
 
   const [barcodeInput, setBarcodeInput] = useState('');
+  const [searchMode, setSearchMode] = useState<DualSearchMode>('barcode');
   const [matchedProducts, setMatchedProducts] = useState<Product[]>([]);
   // 搜尋結果分頁：伺服器端搜尋，一次一頁，捲到清單底部自動接下一頁。
   const [matchedTotal, setMatchedTotal] = useState(0);
@@ -189,6 +191,7 @@ export function RestockModal({
       searchReqIdRef.current += 1;
       setIsSearching(false);
       setBarcodeInput('');
+      setSearchMode('barcode');
       barcodeInputRef.current = '';
       clearMatches();
       setSelectedGroupKey('');
@@ -405,13 +408,6 @@ export function RestockModal({
     }
   };
 
-  const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleProcessBarcode();
-    }
-  };
-
   const handleRemoveBatchItem = (index: number) => {
     setRestockBatch((prev) => prev.filter((_, i) => i !== index));
   };
@@ -488,18 +484,22 @@ export function RestockModal({
         {/* 條碼掃描與 SKU 選擇區 */}
         <div className="rounded-xl border border-cyan-800/40 bg-cyan-950/20 p-4 space-y-3">
           <div className="flex items-start gap-3">
-            <div className="flex-1 relative">
-              <label className="mb-1 block text-xs font-semibold text-cyan-300">
-                1. 掃描或輸入國際條碼 / 貨號 <span className="text-rose-400">*</span>
+            <div className="flex-1 min-w-0 relative">
+              <label htmlFor="restock-barcode-input" className="mb-1 block text-xs font-semibold text-cyan-300">
+                1. {searchMode === 'text' ? '輸入品名或貨號搜尋' : '掃描或輸入數字條碼'} <span className="text-rose-400">*</span>
               </label>
-              <Input
+              <BarcodeTextSearchInput
                 ref={inputRef}
-                monospace
+                id="restock-barcode-input"
+                mode={searchMode}
+                onModeChange={setSearchMode}
                 value={barcodeInput}
-                onChange={(e) => handleBarcodeSearch(e.target.value)}
-                onKeyDown={handleBarcodeKeyDown}
-                placeholder="掃碼槍掃描條碼或輸入貨號..."
-                className="text-lg font-bold border-cyan-500/50"
+                onChange={handleBarcodeSearch}
+                onEnter={() => void handleProcessBarcode()}
+                barcodePlaceholder="掃描或輸入數字條碼..."
+                textPlaceholder="輸入品名或貨號搜尋..."
+                inputClassName="text-lg font-bold border-cyan-500/50"
+                expandedInputClassName="text-lg font-medium font-sans"
               />
             </div>
             <div className="w-44">

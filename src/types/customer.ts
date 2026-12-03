@@ -74,3 +74,14 @@ export function getVipTierBadgeColor(
       return 'zinc';
   }
 }
+
+export function getVipTierBadgeClassName(tier: VipTier | string): string {
+  switch (tier) {
+    case 'watch':
+      return '[html.light_&]:bg-[#fbbf24] [html.light_&]:text-[#451a03] [html.light_&]:border-[#d97706] [html.light_&]:font-bold [html.light_&]:shadow-sm';
+    case 'blocked':
+      return '[html.light_&]:bg-[#e11d48] [html.light_&]:text-white [html.light_&]:border-[#be123c] [html.light_&]:font-bold [html.light_&]:shadow-sm';
+    default:
+      return '';
+  }
+}
