@@ -190,7 +190,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.queryByText('後方倉庫 7')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '庫存狀況' })).toBeInTheDocument();
     expect(screen.queryByText('庫存狀況與位置分佈')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('異動原因')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重設' })).toBeDisabled();
 
@@ -204,7 +204,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '重設' })).toBeEnabled();
 
-    fireEvent.change(screen.getByPlaceholderText('例如：盤點調整、損壞報廢...'), {
+    fireEvent.change(screen.getByPlaceholderText('異動原因（例如：盤點調整、損壞報廢...）'), {
       target: { value: '  盤點調整  ' },
     });
     fireEvent.click(screen.getByRole('button', { name: '儲存庫存異動' }));
@@ -235,7 +235,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.getByRole('spinbutton', { name: '門市現貨 庫存' })).toHaveValue(6);
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重設' })).toBeDisabled();
-    expect(screen.queryByLabelText('異動原因')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因')).toHaveValue('');
     expect(screen.getByText('26 台')).toBeInTheDocument();
     expect(
       useToastStore.getState().toasts.some((toast) => toast.variant === 'success' && toast.message.includes('AA-79122'))
@@ -273,7 +273,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     fireEvent.click(screen.getByRole('button', { name: '重設' }));
     expect(storeInput).toHaveValue(4);
     expect(screen.queryByText('-3')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('異動原因')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因')).toHaveValue('');
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重設' })).toBeDisabled();
     expect(productService.batchAdjustStock).not.toHaveBeenCalled();
@@ -308,7 +308,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     expect(screen.getByText('AA-79199')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '儲存庫存異動' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '重設' })).toBeDisabled();
-    expect(screen.queryByLabelText('異動原因')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因')).toHaveValue('');
   });
 
   it('shows 調撥 only when onTransfer is provided, then closes the detail', async () => {
@@ -334,7 +334,7 @@ describe('ProductDetailModal inventory breakdown', () => {
     );
     expect(screen.getByRole('heading', { name: '庫存狀況' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '編輯商品資訊' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('異動原因')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('異動原因')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /調撥/ }));
     expect(onTransfer).toHaveBeenCalledWith(expect.objectContaining({ id: 'prod-1', sku: 'AA-79122' }));
     expect(onClose).toHaveBeenCalled();

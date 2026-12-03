@@ -575,42 +575,37 @@ export function ProductDetailModal({
         </div>
 
         {allowStockEdit && (
-          <div className="space-y-3">
-            {stockDirty && (
-              <div>
-                <label htmlFor="product-stock-reason" className="mb-1 block text-sm font-medium text-zinc-300">
-                  異動原因
-                </label>
-                <Input
-                  id="product-stock-reason"
-                  value={stockReason}
-                  onChange={(e) => setStockReason(e.target.value)}
-                  placeholder="例如：盤點調整、損壞報廢..."
-                  disabled={isSavingStock}
-                />
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                onClick={handleResetStock}
-                disabled={isSavingStock || !stockDirty}
-              >
-                重設
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                onClick={() => void handleSaveStock()}
-                disabled={!stockDirty}
-                loading={isSavingStock}
-              >
-                儲存庫存異動
-              </Button>
-            </div>
+          <div className="flex items-center gap-2">
+            <Input
+              id="product-stock-reason"
+              aria-label="異動原因"
+              value={stockReason}
+              onChange={(e) => setStockReason(e.target.value)}
+              placeholder="異動原因（例如：盤點調整、損壞報廢...）"
+              disabled={isSavingStock}
+              className="min-w-0 flex-1"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              onClick={handleResetStock}
+              disabled={isSavingStock || !stockDirty}
+              className="shrink-0"
+            >
+              重設
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => void handleSaveStock()}
+              disabled={!stockDirty}
+              loading={isSavingStock}
+              className="shrink-0"
+            >
+              儲存庫存異動
+            </Button>
           </div>
         )}
 
