@@ -188,24 +188,24 @@ export function PaymentModal({
           open={showOverStockConfirm}
           onClose={() => setShowOverStockConfirm(false)}
           title="⚠️ 本門市可售數量不足確認"
-          widthClassName="max-w-xl"
+          widthClassName="max-w-2xl"
         >
-          <div className="space-y-4 text-sm text-zinc-300">
+          <div className="space-y-4 text-base text-zinc-300">
             <p className="text-amber-300 font-semibold">
               以下商品結帳數量超過本門市可售數量。仍可結帳，該正常貨庫存點可能變成負數：
             </p>
-            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 font-mono text-xs">
+            <div className="space-y-2.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3.5 font-mono text-sm">
               {overStockItemsList.map((item, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between border-b border-zinc-800/60 pb-1.5 last:border-0 last:pb-0"
+                  className="flex items-center justify-between gap-3 border-b border-zinc-800/60 pb-2 last:border-0 last:pb-0"
                 >
-                  <span className="font-semibold text-zinc-200 truncate max-w-[240px]">
+                  <span className="font-semibold text-zinc-100 truncate max-w-[280px]">
                     {item.name}
                   </span>
-                  <div className="text-right">
-                    <span className="text-cyan-300">結帳 {item.quantity} 台</span>
-                    <span className="text-zinc-500 ml-2">
+                  <div className="text-right shrink-0">
+                    <span className="text-cyan-300 font-semibold">結帳 {item.quantity} 台</span>
+                    <span className="text-zinc-400 ml-2">
                       (本門市可售: {formatLoginStoreQuantity(item.loginStoreQuantity)} / 退貨庫存: {formatLoginStoreQuantity(item.loginStoreReturnedQuantity)})
                     </span>
                   </div>

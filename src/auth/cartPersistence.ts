@@ -1,5 +1,5 @@
 import { getBoundCartUserId, setBoundCartUserId } from '@/auth/cartOwner';
-import { useCartStore, type CartItem } from '@/store/cartStore';
+import { useCartStore, withLineIds, type CartItem } from '@/store/cartStore';
 import type { Customer } from '@/types/customer';
 
 export const LEGACY_CART_STORAGE_KEY = 'FREDS_POS_CART';
@@ -35,7 +35,7 @@ export function readPersistedCart(userId: string): PersistedCart {
   try {
     const parsed = JSON.parse(raw) as Partial<PersistedCart>;
     return {
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      items: Array.isArray(parsed.items) ? withLineIds(parsed.items) : [],
       attachedCustomer: parsed.attachedCustomer ?? null,
       shippingFee: typeof parsed.shippingFee === 'number' ? parsed.shippingFee : 0,
       orderNote: typeof parsed.orderNote === 'string' ? parsed.orderNote : '',
@@ -91,7 +91,7 @@ export function handleCartStorageEvent(event: StorageEvent): void {
     try {
       const parsed = JSON.parse(event.newValue) as Partial<PersistedCart>;
       replaceMemory({
-        items: Array.isArray(parsed.items) ? parsed.items : [],
+        items: Array.isArray(parsed.items) ? withLineIds(parsed.items) : [],
         attachedCustomer: parsed.attachedCustomer ?? null,
         shippingFee: typeof parsed.shippingFee === 'number' ? parsed.shippingFee : 0,
         orderNote: typeof parsed.orderNote === 'string' ? parsed.orderNote : '',

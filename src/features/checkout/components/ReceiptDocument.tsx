@@ -31,12 +31,18 @@ interface ReceiptModel {
   orderNumber: string;
   createdAtLabel: string;
   lines: ReceiptLine[];
-  /** 商品原價合計。 */
+  /** 有退貨時為「銷售原價」，否則為「商品原價」。 */
+  originalTotalCaption: string;
+  /** 銷售原價（有退貨時）或商品原價合計（無退貨時）。 */
   originalTotalLabel: string;
-  /** 沒勾點數的列的價格調整合計（帶正負號），0 時不顯示。 */
-  priceAdjustmentLabel: string | null;
+  /** 退貨折抵原價（為負），無退貨時為 null。 */
+  returnOriginalTotalLabel: string | null;
   /** 點數折抵合計，0 時不顯示。 */
   pointsDiscountLabel: string | null;
+  /** 銷售列的價格調整合計（帶正負號），0 時不顯示。 */
+  priceAdjustmentLabel: string | null;
+  /** 退貨列的價格調整合計（帶正負號），0 時不顯示。 */
+  returnPriceAdjustmentLabel: string | null;
   shippingLabel: string | null;
   /** 商品數量總計，例如「3 件」、「退貨 1 件」、「3 件／退貨 1 件」。 */
   quantityLabel: string;
@@ -110,8 +116,12 @@ export function receiptQuantityLabel(items: CheckoutOrder['items']): string {
 function buildReceiptModel(order: CheckoutOrder): ReceiptModel {
   const items = order.items ?? [];
   const payments = order.payments ?? [];
-  // 商品原價 + 價格調整 − 點數折抵 = 商品成交小計；點數列的差額只算點數折抵。
+  const salesItems = items.filter((item) => item.quantity > 0);
+  const returnItems = items.filter((item) => item.quantity < 0);
+  const hasReturns = returnItems.length > 0;
   const breakdown = orderAmountBreakdown(items);
+  const salesBreakdown = orderAmountBreakdown(salesItems);
+  const returnBreakdown = orderAmountBreakdown(returnItems);
 
   return {
     orderNumber: order.orderNumber,
@@ -120,9 +130,14 @@ function buildReceiptModel(order: CheckoutOrder): ReceiptModel {
       key: `${item.productId}-${index}`,
       rows: moneyRows(item),
     })),
-    originalTotalLabel: formatCurrency(breakdown.originalTotal),
-    priceAdjustmentLabel: breakdown.priceAdjustment !== 0 ? formatSignedCurrency(breakdown.priceAdjustment) : null,
+    originalTotalCaption: hasReturns ? '銷售原價' : '商品原價',
+    originalTotalLabel: formatCurrency(hasReturns ? salesBreakdown.originalTotal : breakdown.originalTotal),
+    returnOriginalTotalLabel: hasReturns ? formatCurrency(returnBreakdown.originalTotal) : null,
     pointsDiscountLabel: breakdown.pointsDiscount !== 0 ? formatSignedCurrency(-breakdown.pointsDiscount) : null,
+    priceAdjustmentLabel:
+      salesBreakdown.priceAdjustment !== 0 ? formatSignedCurrency(salesBreakdown.priceAdjustment) : null,
+    returnPriceAdjustmentLabel:
+      returnBreakdown.priceAdjustment !== 0 ? formatSignedCurrency(returnBreakdown.priceAdjustment) : null,
     quantityLabel: receiptQuantityLabel(items),
     shippingLabel: order.shippingFee > 0 ? `+${formatCurrency(order.shippingFee)}` : null,
     totalCaption: order.totalAmount < 0 ? '退款總額' : '結帳總額',
@@ -205,19 +220,31 @@ function ScreenReceipt({ model }: { model: ReceiptModel }) {
           <span>{model.quantityLabel}</span>
         </div>
         <div className="flex justify-between text-zinc-300">
-          <span>商品原價</span>
+          <span>{model.originalTotalCaption}</span>
           <span>{model.originalTotalLabel}</span>
         </div>
-        {model.priceAdjustmentLabel ? (
-          <div className="flex justify-between text-zinc-300">
-            <span>價格調整</span>
-            <span>{model.priceAdjustmentLabel}</span>
+        {model.returnOriginalTotalLabel ? (
+          <div className="flex justify-between text-rose-400">
+            <span>退貨折抵原價</span>
+            <span>{model.returnOriginalTotalLabel}</span>
+          </div>
+        ) : null}
+        {model.returnPriceAdjustmentLabel ? (
+          <div className="flex justify-between text-rose-400">
+            <span>退貨價格調整</span>
+            <span>{model.returnPriceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.pointsDiscountLabel ? (
           <div className="flex justify-between text-violet-300">
             <span>點數折抵</span>
             <span>{model.pointsDiscountLabel}</span>
+          </div>
+        ) : null}
+        {model.priceAdjustmentLabel ? (
+          <div className="flex justify-between text-amber-400">
+            <span>價格調整</span>
+            <span>{model.priceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.shippingLabel ? (
@@ -264,19 +291,31 @@ function PrintReceipt({ model }: { model: ReceiptModel }) {
           <span>{model.quantityLabel}</span>
         </div>
         <div className="receipt-row">
-          <span>商品原價</span>
+          <span>{model.originalTotalCaption}</span>
           <span>{model.originalTotalLabel}</span>
         </div>
-        {model.priceAdjustmentLabel ? (
+        {model.returnOriginalTotalLabel ? (
           <div className="receipt-row">
-            <span>價格調整</span>
-            <span>{model.priceAdjustmentLabel}</span>
+            <span>退貨折抵原價</span>
+            <span>{model.returnOriginalTotalLabel}</span>
+          </div>
+        ) : null}
+        {model.returnPriceAdjustmentLabel ? (
+          <div className="receipt-row">
+            <span>退貨價格調整</span>
+            <span>{model.returnPriceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.pointsDiscountLabel ? (
           <div className="receipt-row">
             <span>點數折抵</span>
             <span>{model.pointsDiscountLabel}</span>
+          </div>
+        ) : null}
+        {model.priceAdjustmentLabel ? (
+          <div className="receipt-row">
+            <span>價格調整</span>
+            <span>{model.priceAdjustmentLabel}</span>
           </div>
         ) : null}
         {model.shippingLabel ? (

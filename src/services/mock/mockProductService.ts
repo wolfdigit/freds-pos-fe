@@ -175,6 +175,17 @@ export class MockProductService implements IProductService {
     return productAvailability(product);
   }
 
+  async listBrands(): Promise<string[]> {
+    await simulateDelay();
+    const brands = new Set(
+      getProducts()
+        .filter((product) => product.status !== 'deleted')
+        .map((product) => (product.brand ?? '').trim())
+        .filter(Boolean)
+    );
+    return [...brands].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }
+
   async createProduct(product: CreateProductRequest): Promise<Product> {
     await simulateDelay();
     const products = getProducts();

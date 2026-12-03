@@ -40,16 +40,16 @@ describe('cart 預購取貨', () => {
 
   it('marks and unmarks one sale line', () => {
     cart().addItem(product, 2);
-    cart().setPreorderPickup('p', false, true);
+    cart().setPreorderPickup(cart().items[0].lineId!, true);
     expect(cart().items[0]?.preorderPickup).toBe(true);
-    cart().setPreorderPickup('p', false, false);
+    cart().setPreorderPickup(cart().items[0].lineId!, false);
     expect(cart().items[0]?.preorderPickup).toBeUndefined();
   });
 
   it('works together with the points line: each line keeps its own flag', () => {
     cart().addItem(product, 2);
-    cart().setPointsDiscount('p', true);
-    cart().setPreorderPickup('p', true, true);
+    cart().setPointsDiscount(cart().items[0].lineId!, true);
+    cart().setPreorderPickup(cart().items.find((i) => i.pointsDiscountApplied)!.lineId!, true);
     const points = cart().items.find((i) => i.pointsDiscountApplied);
     const plain = cart().items.find((i) => !i.pointsDiscountApplied);
     expect(points?.preorderPickup).toBe(true);

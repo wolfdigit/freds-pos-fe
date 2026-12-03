@@ -13,6 +13,7 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
+import type { Product } from '@/types/product';
 import type { CheckoutOrder, CheckoutOrderItem, OrderSearchParams } from '@/types/checkout';
 
 /** 每次查詢只抓一頁；捲到清單底部自動載入下一頁。 */
@@ -66,10 +67,14 @@ interface ReturnOrderModalProps {
   onClose: () => void;
   prefillProductId?: string;
   prefillKeyword?: string;
+  /** 從商品清單點進來時的商品；找不到原單時可以直接以這個商品辦理「無原單退貨」。 */
+  prefillProduct?: Product;
 }
 
 interface SelectedReturnItemEntry {
-  order: CheckoutOrder;
+  order?: CheckoutOrder;
+  /** 未關聯原單的退貨商品。有值時 order 為 undefined。 */
+  unlinkedProduct?: Product;
   item: CheckoutOrderItem;
   returnQty: number;
   returnReason: string;
@@ -81,6 +86,7 @@ export function ReturnOrderModal({
   onClose,
   prefillProductId,
   prefillKeyword,
+  prefillProduct,
 }: ReturnOrderModalProps) {
   // 搜尋條件欄位
   const [productKeyword, setProductKeyword] = useState(prefillKeyword || '');
@@ -109,7 +115,7 @@ export function ReturnOrderModal({
   // 複選品項狀態：key 為 `${order.id}_${item.productId || (item as any).id}_${item.sku}`
   const [selectedItems, setSelectedItems] = useState<Record<string, SelectedReturnItemEntry>>({});
 
-  const { importReturnItem, attachedCustomer } = useCartStore();
+  const { importReturnItem, addUnlinkedReturnItem, attachedCustomer } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
 
   const getItemKey = (order: CheckoutOrder, item: CheckoutOrderItem) => {
@@ -344,13 +350,22 @@ export function ReturnOrderModal({
     let successCount = 0;
     for (const entry of selectedList) {
       try {
-        importReturnItem(
-          entry.order,
-          entry.item,
-          entry.returnQty,
-          entry.returnReason,
-          entry.restock
-        );
+        if (entry.unlinkedProduct) {
+          addUnlinkedReturnItem(
+            entry.unlinkedProduct,
+            entry.returnQty,
+            entry.returnReason,
+            entry.restock
+          );
+        } else if (entry.order) {
+          importReturnItem(
+            entry.order,
+            entry.item,
+            entry.returnQty,
+            entry.returnReason,
+            entry.restock
+          );
+        }
         successCount++;
       } catch (err: any) {
         showToast(err.message || `品項【${entry.item.name}】帶入退貨失敗`, 'error');
@@ -393,6 +408,35 @@ export function ReturnOrderModal({
     (sum, [, e]) => sum + e.item.unitPrice * e.returnQty,
     0
   );
+
+  const unlinkedKey = prefillProduct ? `unlinked_${prefillProduct.id}` : '';
+  const handleToggleUnlinkedReturn = () => {
+    if (!prefillProduct) return;
+    if (selectedItems[unlinkedKey]) {
+      handleRemoveSelectedItem(unlinkedKey);
+      return;
+    }
+    setSelectedItems({
+      ...selectedItems,
+      [unlinkedKey]: {
+        unlinkedProduct: prefillProduct,
+        item: {
+          productId: prefillProduct.id,
+          sku: prefillProduct.sku,
+          name: prefillProduct.name,
+          scale: prefillProduct.scale,
+          originalPrice: prefillProduct.listPrice,
+          unitPrice: prefillProduct.listPrice,
+          isManualPrice: false,
+          quantity: 9999,
+          subtotal: prefillProduct.listPrice,
+        },
+        returnQty: 1,
+        returnReason: '門市退換貨（無原單）',
+        restock: true,
+      },
+    });
+  };
 
   return (
     <Modal
@@ -646,6 +690,23 @@ export function ReturnOrderModal({
               unit="張單據"
             />
           )}
+          {prefillProduct && !isLoading && (
+            <div className="flex justify-center pt-1 pb-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={handleToggleUnlinkedReturn}
+                className={
+                  selectedItems[unlinkedKey]
+                    ? 'border-amber-500 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60 font-bold'
+                    : 'font-bold'
+                }
+              >
+                {selectedItems[unlinkedKey] ? '✓ 已選取（不關聯原單）' : '不關聯原單'}
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* 底部已勾選退貨品項清單列表 (依需求 3：改為完整清單呈現) */}
@@ -671,8 +732,9 @@ export function ReturnOrderModal({
             {/* 已選品項詳細列表 */}
             <div className="max-h-48 overflow-y-auto space-y-2 pr-1 divide-y divide-rose-900/30">
               {selectedEntries.map(([key, entry], idx) => {
+                const isUnlinked = Boolean(entry.unlinkedProduct);
                 const returned = entry.item.returnedQuantity ?? 0;
-                const remaining = entry.item.quantity - returned;
+                const remaining = isUnlinked ? 9999 : entry.item.quantity - returned;
                 const subtotal = entry.item.unitPrice * entry.returnQty;
 
                 return (
@@ -681,30 +743,30 @@ export function ReturnOrderModal({
                     <div className="flex-1 min-w-[240px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-mono text-rose-400 font-bold">{idx + 1}.</span>
-                        <span className="rounded bg-zinc-800 px-1.5 py-0.2 font-mono text-[11px] text-zinc-300">
-                          原單: {entry.order.orderNumber}
-                        </span>
+                        {isUnlinked ? (
+                          <span className="rounded bg-amber-900/60 border border-amber-700/60 px-1.5 py-0.2 font-mono text-[11px] font-bold text-amber-200">
+                            不關聯原單
+                          </span>
+                        ) : (
+                          <span className="rounded bg-zinc-800 px-1.5 py-0.2 font-mono text-[11px] text-zinc-300">
+                            原單: {entry.order?.orderNumber}
+                          </span>
+                        )}
                         <span className="font-semibold text-rose-100 text-sm">{entry.item.name}</span>
                       </div>
                       <p className="text-[11px] text-rose-300/70 font-mono mt-0.5">
-                        貨號: {entry.item.sku} · 原售單價: {formatCurrency(entry.item.unitPrice)} · 上限: {remaining} 件
+                        {isUnlinked
+                          ? `貨號: ${entry.item.sku} · 定價: ${formatCurrency(entry.item.unitPrice)}（帶入後可改價）`
+                          : `貨號: ${entry.item.sku} · 原售單價: ${formatCurrency(entry.item.unitPrice)} · 上限: ${remaining} 件`}
                       </p>
                     </div>
 
                     {/* 退貨參數設定：數量、原因、回庫 */}
                     <div className="flex items-center gap-3 flex-wrap shrink-0">
-                      {/* 數量控制 */}
+                      {/* 數量控制（與待結清單一致：輸入框＋上下微調箭頭） */}
                       <div className="flex items-center gap-1">
                         <span className="text-zinc-400 font-medium">退貨數量:</span>
-                        <div className="flex items-center">
-                          <button
-                            type="button"
-                            disabled={entry.returnQty <= 1}
-                            onClick={() => handleQtyChange(key, entry.returnQty - 1, remaining)}
-                            className="h-6 w-6 rounded-l bg-zinc-800 text-zinc-200 hover:bg-zinc-700 disabled:opacity-40 font-bold"
-                          >
-                            -
-                          </button>
+                        <div className="flex items-center rounded-lg border border-rose-800 bg-rose-950 overflow-hidden">
                           <input
                             type="number"
                             min={1}
@@ -712,16 +774,28 @@ export function ReturnOrderModal({
                             aria-label="退貨數量"
                             value={entry.returnQty}
                             onChange={(e) => handleQtyChange(key, Number(e.target.value) || 1, remaining)}
-                            className="h-6 w-12 border-y border-zinc-700 bg-zinc-900 text-center font-mono font-bold text-rose-100 focus:outline-none"
+                            className="w-12 bg-transparent px-1 py-0.5 text-center font-mono text-sm font-bold text-rose-100 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
-                          <button
-                            type="button"
-                            disabled={entry.returnQty >= remaining}
-                            onClick={() => handleQtyChange(key, entry.returnQty + 1, remaining)}
-                            className="h-6 w-6 rounded-r bg-zinc-800 text-zinc-200 hover:bg-zinc-700 disabled:opacity-40 font-bold"
-                          >
-                            +
-                          </button>
+                          <div className="flex flex-col border-l border-rose-900 bg-rose-900/60 shrink-0">
+                            <button
+                              type="button"
+                              disabled={entry.returnQty >= remaining}
+                              onClick={() => handleQtyChange(key, entry.returnQty + 1, remaining)}
+                              className="flex h-4 w-7 items-center justify-center text-[10px] text-rose-200 transition-colors hover:bg-rose-800 disabled:opacity-40"
+                              title="增加退貨數量 (+1)"
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              disabled={entry.returnQty <= 1}
+                              onClick={() => handleQtyChange(key, entry.returnQty - 1, remaining)}
+                              className="flex h-4 w-7 items-center justify-center border-t border-rose-900 text-[10px] text-rose-200 transition-colors hover:bg-rose-800 disabled:opacity-40"
+                              title="減少退貨數量 (-1)"
+                            >
+                              ▼
+                            </button>
+                          </div>
                         </div>
                       </div>
 

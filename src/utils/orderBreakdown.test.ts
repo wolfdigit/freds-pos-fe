@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { orderAmountBreakdown } from './orderBreakdown';
 
 describe('orderAmountBreakdown', () => {
-  it('keeps points lines out of 價格調整 and sums back to the charged subtotal', () => {
+  it('separates points discount from manual adjustment and sums back to the charged subtotal', () => {
     const lines = [
       { originalPrice: 500, unitPrice: 500, quantity: 2 },
       { originalPrice: 500, unitPrice: 450, quantity: 1 },
-      { originalPrice: 500, unitPrice: 90, quantity: 1, pointsDiscountApplied: true },
+      { originalPrice: 400, unitPrice: 0, quantity: 1, pointsDiscountApplied: true },
     ];
     const result = orderAmountBreakdown(lines);
-    expect(result).toEqual({ originalTotal: 2000, priceAdjustment: -50, pointsDiscount: 410, finalTotal: 1540 });
+    expect(result).toEqual({ originalTotal: 1900, priceAdjustment: -90, pointsDiscount: 360, finalTotal: 1450 });
     expect(result.originalTotal + result.priceAdjustment - result.pointsDiscount).toBe(result.finalTotal);
   });
 

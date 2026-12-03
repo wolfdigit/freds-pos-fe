@@ -4,6 +4,7 @@ import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import type { ModelScale, Product, CreateProductRequest } from '@/types/product';
 import { useLocations } from '../hooks/useLocations';
+import { BrandCombobox } from './BrandCombobox';
 import {
   CREATE_PRODUCT_LOCATION_ROLES,
   formatFeaturedLocationRoles,
@@ -46,7 +47,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
     [locations, storeName]
   );
 
-  const [brand, setBrand] = useState('AutoArt');
+  const [brand, setBrand] = useState('');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [barcodeImeWarning, setBarcodeImeWarning] = useState(false);
@@ -68,7 +69,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
     if (open) {
       const seed = initialKeyword.trim();
       const looksLikeSku = seed.length > 0 && !/\s/.test(seed);
-      setBrand('AutoArt');
+      setBrand('');
       setSku(looksLikeSku ? seed : '');
       setBarcode('');
       setBarcodeImeWarning(false);
@@ -168,11 +169,11 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
             <label htmlFor="create-product-brand" className="mb-1 block text-sm font-medium text-zinc-300">
               商品廠牌 (Brand) <span className="text-rose-400">*</span>
             </label>
-            <Input
+            <BrandCombobox
               id="create-product-brand"
               value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              placeholder="例如: AutoArt, Spark, Mini GT"
+              onChange={setBrand}
+              placeholder="從清單選擇或輸入新廠牌"
             />
             {errors.brand && <p className="mt-1 text-xs font-medium text-rose-300">{errors.brand}</p>}
           </div>

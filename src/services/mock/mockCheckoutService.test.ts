@@ -264,7 +264,7 @@ describe('points discount (點數折抵)', () => {
     expect(order.totalAmount).toBe(1140);
   });
 
-  it('counts the whole gap of a manually priced points line as 點數折抵, not 折讓', async () => {
+  it('splits points discount and manual adjustment separately on a repriced points line', async () => {
     const { order } = await new MockCheckoutService().createCheckoutOrder({
       customerId: 'cust-1',
       items: [
@@ -274,21 +274,21 @@ describe('points discount (點數折抵)', () => {
       shippingFee: 0,
       payments: cash(540),
     });
-    expect(order.discountAmount).toBe(50);
-    expect(order.pointsDiscountAmount).toBe(410);
-    expect(order.itemsSubtotal).toBe(1000 - 50 - 410);
+    expect(order.discountAmount).toBe(100);
+    expect(order.pointsDiscountAmount).toBe(360);
+    expect(order.itemsSubtotal).toBe(1000 - 100 - 360);
   });
 
-  it('rejects a points line with quantity other than 1 or a negative price', async () => {
+  it('allows quantity > 1 on a points line and rejects a negative price', async () => {
     const service = new MockCheckoutService();
-    await expect(
-      service.createCheckoutOrder({
-        customerId: 'cust-1',
-        items: [{ productId: 'prod-1', quantity: 2, unitPrice: 140, pointsDiscountApplied: true }],
-        shippingFee: 0,
-        payments: cash(280),
-      })
-    ).rejects.toThrow('點數折抵的品項數量必須為 1');
+    const { order } = await service.createCheckoutOrder({
+      customerId: 'cust-1',
+      items: [{ productId: 'prod-1', quantity: 2, unitPrice: 140, pointsDiscountApplied: true }],
+      shippingFee: 0,
+      payments: cash(280),
+    });
+    expect(order.pointsDiscountAmount).toBe(720);
+    expect(order.totalAmount).toBe(280);
     await expect(
       service.createCheckoutOrder({
         customerId: 'cust-1',
@@ -319,15 +319,15 @@ describe('points discount (點數折抵)', () => {
     expect(refund.totalAmount).toBe(-140);
   });
 
-  it('rejects walk-in customers and a second redemption of the same product', async () => {
+  it('allows walk-in customers to redeem points, and rejects a second redemption of the same product', async () => {
     const service = new MockCheckoutService();
-    await expect(
-      service.createCheckoutOrder({
-        items: [{ productId: 'prod-1', quantity: 1, unitPrice: 140, pointsDiscountApplied: true }],
-        shippingFee: 0,
-        payments: cash(140),
-      })
-    ).rejects.toThrow('散客不能使用點數折抵');
+    const { order } = await service.createCheckoutOrder({
+      items: [{ productId: 'prod-1', quantity: 1, unitPrice: 140, pointsDiscountApplied: true }],
+      shippingFee: 0,
+      payments: cash(140),
+    });
+    expect(order.customerId).toBeUndefined();
+    expect(order.pointsDiscountAmount).toBe(360);
     await expect(
       service.createCheckoutOrder({
         customerId: 'cust-1',

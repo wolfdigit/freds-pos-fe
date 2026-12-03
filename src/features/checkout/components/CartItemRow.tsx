@@ -42,11 +42,87 @@ function useOriginalOrderNumber(item: CartItem): { orderNumber: string; loading:
   return { orderNumber: resolved, loading };
 }
 
+/** 改價原因：小圖示，點開才出現輸入框。 */
+export function PriceReasonEditor({
+  reason,
+  onChange,
+  tone = 'amber',
+}: {
+  reason?: string;
+  onChange: (reason: string) => void;
+  tone?: 'amber' | 'rose';
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(reason ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) setDraft(reason ?? '');
+  }, [reason, open]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  const commit = () => {
+    if (draft.trim() !== (reason ?? '')) onChange(draft);
+    setOpen(false);
+  };
+
+  const hasReason = Boolean(reason);
+  const btnTone =
+    tone === 'rose'
+      ? hasReason
+        ? 'border-rose-500 bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
+        : 'border-rose-600/80 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+      : hasReason
+        ? 'border-amber-500 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+        : 'border-amber-600/80 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20';
+  return (
+    <span className="relative inline-flex items-center" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        aria-label={hasReason ? `改價原因：${reason}` : '加註改價原因'}
+        title={hasReason ? `改價原因：${reason}（點擊修改）` : '加註改價原因'}
+        onClick={() => (open ? commit() : setOpen(true))}
+        className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${btnTone}`}
+      >
+        <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M11.5 2.5a1.5 1.5 0 0 1 2.1 2.1L6 12.2l-3 .8.8-3 7.7-7.5Z" />
+        </svg>
+      </button>
+      {open && (
+        <input
+          ref={inputRef}
+          type="text"
+          aria-label="改價原因"
+          placeholder="改價原因"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+            if (e.key === 'Escape') {
+              setDraft(reason ?? '');
+              setOpen(false);
+            }
+          }}
+          className="absolute right-0 top-5 z-20 w-44 rounded border border-amber-600/80 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 shadow-lg focus:outline-none"
+        />
+      )}
+    </span>
+  );
+}
+
 interface CartItemRowProps {
   item: CartItem;
   index: number;
   onUpdateQuantity: (quantity: number) => void;
   onUpdatePrice: (price: number) => void;
+  /** 改價原因（有改價時顯示小圖示，點開輸入）。 */
+  onUpdatePriceReason?: (reason: string) => void;
+  /** 從這一列分出 1 件細項，用來單獨改價。 */
+  onSplit?: () => void;
   onRemove: () => void;
   onViewDetail?: () => void;
   busy?: boolean;
@@ -55,8 +131,10 @@ interface CartItemRowProps {
   /** 銷售列的「點數折抵 $360」勾選框。退貨列不傳。 */
   pointsDiscount?: {
     applied: boolean;
-    /** 有值時勾選框停用，並顯示這個原因（例如「需綁定會員」）。 */
+    /** 有值時勾選框停用，並顯示這個原因（例如「此商品已有點數折抵項」）。 */
     disabledReason?: string;
+    /** 停用狀態下點擊時呼叫（例如高亮該商品的點數折抵列）。 */
+    onDisabledClick?: () => void;
     onToggle: (applied: boolean) => void;
   };
   /** 銷售列的「預購取貨」勾選框：勾選後這一列從門市的預購保留地點扣庫存。退貨列不傳。 */
@@ -78,19 +156,26 @@ export function CartItemRow({
   onSwitchSku,
   pointsDiscount,
   preorderPickup,
+  onUpdatePriceReason,
+  onSplit,
 }: CartItemRowProps) {
-  // 點數折抵列固定 1 件、單價由勾選決定，不能直接改價、改數量或換貨號。
+  // 點數折抵列單價由勾選決定，不能直接改價或換貨號；數量可以改。
   const isPointsLine = Boolean(item.pointsDiscountApplied);
+  // 合併提示與捲動只給掃描會併入的那一列（不是點數列也不是手動分出的細項）。
+  const isMergeTarget = !isPointsLine && !item.splitLine;
   const rowRef = useRef<HTMLDivElement>(null);
   const [priceInput, setPriceInput] = useState(String(item.unitPrice));
   const [qtyInput, setQtyInput] = useState(String(item.quantity));
-  const highlightToken = useCartStore((s) => (isPointsLine ? undefined : s.highlightTokens[item.productId]));
+  const highlightToken = useCartStore((s) => (isMergeTarget ? s.highlightTokens[item.productId] : undefined));
   const clearHighlightedProduct = useCartStore((s) => s.clearHighlightedProduct);
+  const lineHighlightToken = useCartStore((s) => (item.lineId ? s.highlightLineTokens[item.lineId] : undefined));
+  const clearHighlightedLine = useCartStore((s) => s.clearHighlightedLine);
   const scrollSeq = useCartStore((s) =>
-    !isPointsLine && s.scrollTarget?.productId === item.productId ? s.scrollTarget.seq : undefined
+    isMergeTarget && s.scrollTarget?.productId === item.productId ? s.scrollTarget.seq : undefined
   );
   const clearScrollTarget = useCartStore((s) => s.clearScrollTarget);
   const isHighlighted = highlightToken !== undefined;
+  const isLineHighlighted = lineHighlightToken !== undefined;
 
   useEffect(() => {
     if (scrollSeq === undefined) return;
@@ -107,6 +192,18 @@ export function CartItemRow({
     }, 1000);
     return () => clearTimeout(timer);
   }, [highlightToken, item.productId, clearHighlightedProduct]);
+
+  useEffect(() => {
+    if (lineHighlightToken === undefined || !item.lineId) return;
+    if (typeof rowRef.current?.scrollIntoView === 'function') {
+      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    const lineId = item.lineId;
+    const timer = setTimeout(() => {
+      clearHighlightedLine(lineId, lineHighlightToken);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [lineHighlightToken, item.lineId, clearHighlightedLine]);
 
   useEffect(() => {
     setPriceInput(String(item.unitPrice));
@@ -160,6 +257,8 @@ export function CartItemRow({
       className={`group flex items-center justify-between gap-2.5 border-b py-2 text-base transition-all duration-300 px-2 rounded ${
         isHighlighted
           ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/80 shadow-lg shadow-amber-500/25 animate-pulse'
+          : isLineHighlighted
+          ? 'border-violet-400 bg-violet-500/20 ring-2 ring-violet-400/80 shadow-lg shadow-violet-500/25 animate-pulse'
           : isOverStock
           ? 'border-amber-700/60 bg-amber-950/15 hover:bg-amber-950/25'
           : 'border-zinc-800/70 hover:bg-zinc-800/30'
@@ -234,31 +333,49 @@ export function CartItemRow({
               點數折抵
             </span>
           )}
-          {pointsDiscount && (
-            <label
-              onClick={(e) => e.stopPropagation()}
-              className={`inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 ${
-                pointsDiscount.disabledReason ? 'cursor-not-allowed text-zinc-500' : 'cursor-pointer text-violet-200 hover:bg-violet-500/10'
-              }`}
-              title={pointsDiscount.disabledReason ?? '勾選後此商品 1 件單價扣 NT$360（最低 0）'}
-            >
-              <input
-                type="checkbox"
-                checked={pointsDiscount.applied}
-                disabled={Boolean(pointsDiscount.disabledReason)}
-                onChange={(e) => pointsDiscount.onToggle(e.target.checked)}
-                className="h-3.5 w-3.5 accent-violet-500"
-              />
-              <span>點數折抵 $360</span>
-              {pointsDiscount.disabledReason && (
-                <span className="text-[11px] text-zinc-500">（{pointsDiscount.disabledReason}）</span>
-              )}
-            </label>
-          )}
+          {pointsDiscount &&
+            (pointsDiscount.disabledReason ? (
+              <label
+                onClick={(e) => {
+                  e.stopPropagation();
+                  pointsDiscount.onDisabledClick?.();
+                }}
+                className={`inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 text-violet-500 ${
+                  pointsDiscount.onDisabledClick ? 'cursor-pointer hover:bg-violet-500/10' : 'cursor-not-allowed'
+                }`}
+                title={
+                  pointsDiscount.onDisabledClick
+                    ? `${pointsDiscount.disabledReason}（點擊標示該點數折抵項）`
+                    : pointsDiscount.disabledReason
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled
+                  className="h-3.5 w-3.5 accent-violet-500 pointer-events-none"
+                />
+                <span>（{pointsDiscount.disabledReason}）</span>
+              </label>
+            ) : (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-violet-500 hover:bg-violet-500/10"
+                title="勾選後分出 1 件、每件單價扣 NT$360（最低 0），之後可改點數列的數量"
+              >
+                <input
+                  type="checkbox"
+                  checked={pointsDiscount.applied}
+                  onChange={(e) => pointsDiscount.onToggle(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-violet-500"
+                />
+                <span>點數折抵 $360</span>
+              </label>
+            ))}
           {preorderPickup && (
             <label
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 cursor-pointer text-sky-200 hover:bg-sky-500/10"
+              className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-sky-500 hover:bg-sky-500/10"
               title="勾選後這一列從門市的預購保留地點扣庫存，不扣門市庫存"
             >
               <input
@@ -285,23 +402,31 @@ export function CartItemRow({
           <input
             type="text"
             inputMode="numeric"
-            title={isPointsLine ? '點數折抵列不能直接改價，請先取消勾選' : '直接修改單價'}
-            readOnly={isPointsLine}
+            title="直接修改單價"
             value={priceInput}
             onChange={(e) => setPriceInput(e.target.value.replace(/[^0-9]/g, ''))}
             onBlur={handlePriceBlur}
             onKeyDown={(e) => e.key === 'Enter' && handlePriceBlur()}
             className={`w-20 rounded-lg border bg-zinc-950 px-1.5 py-1 text-right font-mono text-sm font-bold transition-colors focus:border-cyan-500 focus:outline-none ${
-              isModifiedPrice ? 'border-amber-600/80 text-amber-300' : 'border-zinc-700 text-zinc-100'
+              isModifiedPrice || isPointsLine ? 'border-amber-600/80 text-amber-300' : 'border-zinc-700 text-zinc-100'
             }`}
           />
         </div>
-        {isModifiedPrice && !isPointsLine && (
-          <span
-            className="mt-0.5 whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-amber-400"
-            title="成交單價減原價"
-          >
-            價格調整 {formatSignedCurrency(item.unitPrice - item.originalPrice)}
+        {(isModifiedPrice || isPointsLine) && (
+          <span className="mt-0.5 flex items-center gap-1">
+            <span
+              className="max-w-[9rem] truncate whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-amber-400"
+              title={
+                item.priceChangeReason
+                  ? `改價原因：${item.priceChangeReason}（價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}）`
+                  : '成交單價減原價'
+              }
+            >
+              {item.priceChangeReason || `價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}`}
+            </span>
+            {onUpdatePriceReason && (
+              <PriceReasonEditor reason={item.priceChangeReason} onChange={onUpdatePriceReason} />
+            )}
           </span>
         )}
       </div>
@@ -309,15 +434,14 @@ export function CartItemRow({
       {/* 乘號 */}
       <span className="text-zinc-500 text-xs font-bold shrink-0">×</span>
 
-      {/* 數量輸入框與微調 */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* 數量輸入框與微調 + 分出細項按鈕 */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-950 overflow-hidden">
           <input
             type="number"
             step="1"
             min="1"
-            title={isPointsLine ? '點數折抵固定 1 件' : '修改數量'}
-            disabled={isPointsLine}
+            title={isPointsLine ? '修改點數折抵的件數' : '修改數量'}
             value={qtyInput}
             onChange={handleQtyChange}
             onBlur={handleQtyBlur}
@@ -327,7 +451,6 @@ export function CartItemRow({
           <div className="flex flex-col border-l border-zinc-800 bg-zinc-900/80 shrink-0">
             <button
               type="button"
-              disabled={isPointsLine}
               onClick={() => {
                 const next = item.quantity + 1;
                 onUpdateQuantity(next);
@@ -340,7 +463,6 @@ export function CartItemRow({
             </button>
             <button
               type="button"
-              disabled={isPointsLine}
               onClick={() => {
                 if (item.quantity > 1) {
                   const next = item.quantity - 1;
@@ -355,6 +477,20 @@ export function CartItemRow({
             </button>
           </div>
         </div>
+
+        {/* 分出細項（單獨改價其中一台） */}
+        {onSplit && (
+          <button
+            type="button"
+            onClick={onSplit}
+            disabled={item.quantity < 2}
+            className="inline-flex h-9 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-lg leading-none transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80"
+            title={item.quantity < 2 ? '數量 2 件以上才能分出細項' : '分出 1 件成獨立細項（可單獨改價或改數量）'}
+            aria-label="分出細項"
+          >
+            ⤵️
+          </button>
+        )}
       </div>
 
       {/* 小計 */}
@@ -378,11 +514,25 @@ export function ReturnCartItemRow({
   item,
   index,
   onUpdateQuantity,
+  onUpdatePrice,
+  onUpdatePriceReason,
   onRemove,
   onViewDetail,
   busy = false,
 }: CartItemRowProps) {
   const [qtyInput, setQtyInput] = useState(String(Math.abs(item.quantity)));
+  // 無原單退貨可以改單價（沒有原單價格可依）；有原單的依原單價格。
+  const isUnlinked = !item.originalOrderId;
+  const [priceInput, setPriceInput] = useState(String(item.unitPrice));
+  useEffect(() => {
+    setPriceInput(String(item.unitPrice));
+  }, [item.unitPrice]);
+  const handlePriceBlur = () => {
+    const val = Number(priceInput);
+    if (priceInput !== '' && !isNaN(val) && val >= 0 && val !== item.unitPrice) onUpdatePrice(val);
+    else setPriceInput(String(item.unitPrice));
+  };
+  const isModifiedPrice = item.unitPrice !== item.originalPrice;
 
   useEffect(() => {
     setQtyInput(String(Math.abs(item.quantity)));
@@ -484,15 +634,55 @@ export function ReturnCartItemRow({
         </div>
       </div>
 
-      {/* 退貨單價（依需求 3：不可編輯，依照原購買單價格，鎖定唯讀） */}
-      <div className="flex items-center gap-1 shrink-0 px-2">
-        <span className="text-xs text-rose-400/80">$</span>
-        <span
-          className="w-16 text-right font-mono text-sm font-bold text-rose-200 select-all"
-          title="退貨單價依照原購買單價格（不可編輯）"
-        >
-          {item.unitPrice}
-        </span>
+      {/* 退貨單價：有原單依原購買單價格（唯讀）；無原單可手動輸入 */}
+      <div className="flex flex-col items-end shrink-0 px-2">
+        {isUnlinked && isModifiedPrice && (
+          <span className="whitespace-nowrap text-[11px] leading-tight text-zinc-500 line-through">
+            定價 {formatCurrency(item.originalPrice)}
+          </span>
+        )}
+        <div className="flex items-center gap-1">
+          <span className="text-xs text-rose-400/80">$</span>
+          {isUnlinked ? (
+            <input
+              type="text"
+              inputMode="numeric"
+              title="無原單退貨：可修改退貨單價"
+              aria-label="退貨單價"
+              value={priceInput}
+              onChange={(e) => setPriceInput(e.target.value.replace(/[^0-9]/g, ''))}
+              onBlur={handlePriceBlur}
+              onKeyDown={(e) => e.key === 'Enter' && handlePriceBlur()}
+              className={`w-20 rounded-lg border bg-rose-950 px-1.5 py-1 text-right font-mono text-sm font-bold focus:border-rose-400 focus:outline-none ${
+                isModifiedPrice ? 'border-amber-600/80 text-amber-300' : 'border-rose-800 text-rose-200'
+              }`}
+            />
+          ) : (
+            <span
+              className="w-16 text-right font-mono text-sm font-bold text-rose-200 select-all"
+              title="退貨單價依照原購買單價格（不可編輯）"
+            >
+              {item.unitPrice}
+            </span>
+          )}
+        </div>
+        {isUnlinked && isModifiedPrice && (
+          <span className="mt-0.5 flex items-center gap-1">
+            <span
+              className="max-w-[9rem] truncate whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-rose-300"
+              title={
+                item.priceChangeReason
+                  ? `改價原因：${item.priceChangeReason}（價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}）`
+                  : '退貨單價減定價'
+              }
+            >
+              {item.priceChangeReason || `價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}`}
+            </span>
+            {onUpdatePriceReason && (
+              <PriceReasonEditor reason={item.priceChangeReason} onChange={onUpdatePriceReason} tone="rose" />
+            )}
+          </span>
+        )}
       </div>
 
       {/* 乘號 */}

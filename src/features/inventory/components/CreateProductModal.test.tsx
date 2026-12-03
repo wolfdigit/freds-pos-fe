@@ -72,6 +72,7 @@ describe('CreateProductModal featured initial stock locations', () => {
   });
 
   function fillRequiredFields() {
+    fireEvent.change(screen.getByLabelText(/商品廠牌/), { target: { value: 'AutoArt' } });
     fireEvent.change(screen.getByLabelText(/商品貨號/), { target: { value: 'AA-100' } });
     fireEvent.change(screen.getByLabelText(/國際條碼/), { target: { value: '4710000000001' } });
     fireEvent.change(screen.getByLabelText(/商品品名/), { target: { value: 'Skyline R34' } });

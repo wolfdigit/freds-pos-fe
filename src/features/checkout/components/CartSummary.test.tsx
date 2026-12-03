@@ -82,7 +82,7 @@ describe('CartSummary 商品原價 + 價格調整 + 點數折抵', () => {
       salesItemCount: 1,
     });
     expect(rowValue('待結銷售原價')).toBe('NT$ 350');
-    expect(rowValue('↩️ 瑕疵退貨折抵（原價）')).toBe('NT$ -500');
+    expect(rowValue('退貨折抵原價')).toBe('NT$ -500');
     // 350 - 500 + 30 = -120
     expect(rowValue('價格調整')).toBe('+NT$ 30');
     expect(grandTotal()).toBe('NT$ -120');
@@ -113,7 +113,7 @@ describe('CartSummary 商品原價 + 價格調整 + 點數折抵', () => {
       returnItemCount: 1,
       salesItemCount: 0,
     });
-    expect(rowValue('↩️ 瑕疵退貨折抵（原價）')).toBe('NT$ -500');
+    expect(rowValue('退貨折抵原價')).toBe('NT$ -500');
     expect(screen.queryByText('價格調整')).not.toBeInTheDocument();
     expect(rowValue('點數折抵')).toBe('+NT$ 360');
     expect(grandTotal()).toBe('NT$ -140');

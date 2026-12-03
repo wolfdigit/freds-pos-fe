@@ -112,7 +112,7 @@ export interface CreateOrderItemPayload {
   unitPrice?: number;
   isManualPrice?: boolean;
   priceDiffReason?: string;
-  /** 這個商品用會員點數折抵 NT$360。需要綁定會員、帶 unitPrice；同一商品一張單只能一次；退貨列不可用。 */
+  /** 這個商品用點數折抵（每件 NT$360）。不需綁定會員、要帶 unitPrice；同一商品一張單只能一列（數量可大於 1）；退貨列不可用。 */
   pointsDiscountApplied?: boolean;
   /** 預購取貨：從登入門市的預購保留地點扣，不扣門市庫存。只能用在銷售列，可和點數折抵並用。 */
   preorderPickup?: boolean;

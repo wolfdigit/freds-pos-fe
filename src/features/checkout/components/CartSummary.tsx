@@ -8,8 +8,10 @@ interface CartSummaryProps {
   salesOriginalTotal?: number;
   /** 退貨列的原價合計（為負）；有退貨時顯示「瑕疵退貨折抵（原價）」。 */
   returnOriginalTotal?: number;
-  /** 沒有點數旗標的列 Σ（成交單價 − 原價）× 數量。減價為負、加價為正。 */
+  /** 銷售列的價格調整 Σ（成交單價 − 基準價）× 數量。減價為負、加價為正。 */
   priceAdjustment?: number;
+  /** 退貨列的價格調整 Σ（成交單價 − 基準價）× 數量。與銷售價格調整分開列。 */
+  returnPriceAdjustment?: number;
   /** 點數折抵合計（點數列的原價 − 成交價）。不含在價格調整裡。 */
   pointsDiscount?: number;
   shippingFee: number;
@@ -33,6 +35,7 @@ export function CartSummary({
   salesOriginalTotal,
   returnOriginalTotal,
   priceAdjustment = 0,
+  returnPriceAdjustment = 0,
   pointsDiscount = 0,
   shippingFee,
   onShippingFeeChange,
@@ -56,9 +59,15 @@ export function CartSummary({
               <span className="font-semibold text-zinc-200">{formatCurrency(salesOriginalTotal ?? 0)}</span>
             </div>
             <div className="flex justify-between items-center text-xs text-rose-400">
-              <span>↩️ 瑕疵退貨折抵（原價）</span>
+              <span>退貨折抵原價</span>
               <span className="font-bold">{formatCurrency(returnOriginalTotal ?? 0)}</span>
             </div>
+            {returnPriceAdjustment !== 0 && (
+              <div className="flex justify-between items-center text-rose-400 text-xs">
+                <span>退貨價格調整</span>
+                <span className="font-semibold text-sm">{formatSignedCurrency(returnPriceAdjustment)}</span>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex justify-between items-center">
@@ -67,17 +76,17 @@ export function CartSummary({
           </div>
         )}
 
-        {priceAdjustment !== 0 && (
-          <div className="flex justify-between items-center text-amber-400 text-xs">
-            <span>價格調整</span>
-            <span className="font-semibold text-sm">{formatSignedCurrency(priceAdjustment)}</span>
-          </div>
-        )}
-
         {pointsDiscount !== 0 && (
           <div className="flex justify-between items-center text-violet-300 text-xs">
             <span>點數折抵</span>
             <span className="font-semibold text-sm">{formatSignedCurrency(-pointsDiscount)}</span>
+          </div>
+        )}
+
+        {priceAdjustment !== 0 && (
+          <div className="flex justify-between items-center text-amber-400 text-xs">
+            <span>價格調整</span>
+            <span className="font-semibold text-sm">{formatSignedCurrency(priceAdjustment)}</span>
           </div>
         )}
 

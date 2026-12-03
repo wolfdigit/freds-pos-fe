@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { CartItem } from '@/store/cartStore';
 import { CartItemRow } from './CartItemRow';
 
@@ -29,37 +28,53 @@ function renderRow(item: CartItem, pointsDiscount: Parameters<typeof CartItemRow
 }
 
 describe('CartItemRow 點數折抵 $360', () => {
-  it('is disabled with a hint when no member is attached', async () => {
+  it('keeps the disabled checkbox with the reason and triggers onDisabledClick when clicked', () => {
     const onToggle = vi.fn();
-    renderRow(base, { applied: false, disabledReason: '需綁定會員', onToggle });
-    const box = screen.getByRole('checkbox', { name: /點數折抵 \$360/ });
+    const onDisabledClick = vi.fn();
+    renderRow(
+      { ...base, quantity: 2 },
+      { applied: false, disabledReason: '此商品已有點數折抵項', onDisabledClick, onToggle }
+    );
+    const box = screen.getByRole('checkbox', { name: /此商品已有點數折抵項/ });
     expect(box).toBeDisabled();
-    expect(screen.getByText('（需綁定會員）')).toBeInTheDocument();
-    await userEvent.click(box);
+    expect(screen.queryByText(/點數折抵 \$360/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('（此商品已有點數折抵項）'));
+    expect(onDisabledClick).toHaveBeenCalledTimes(1);
     expect(onToggle).not.toHaveBeenCalled();
-    expect(box).not.toBeChecked();
   });
 
-  it('is disabled on the plain line when the product is already redeemed', () => {
-    renderRow({ ...base, quantity: 2 }, { applied: false, disabledReason: '此商品已折抵', onToggle: vi.fn() });
-    expect(screen.getByRole('checkbox', { name: /點數折抵 \$360/ })).toBeDisabled();
-  });
-
-  it('toggles and locks price and quantity on the points line', () => {
+  it('toggles and allows price, reason, and quantity edits on the points line', () => {
     const onToggle = vi.fn();
+    const onUpdateQuantity = vi.fn();
     const { rerender } = renderRow(base, { applied: false, onToggle });
     fireEvent.click(screen.getByRole('checkbox', { name: /點數折抵 \$360/ }));
     expect(onToggle).toHaveBeenCalledWith(true);
 
-    const redeemed: CartItem = { ...base, unitPrice: 140, pointsDiscountApplied: true, pointsBasePrice: 500 };
+    const redeemed: CartItem = {
+      ...base,
+      unitPrice: 140,
+      pointsDiscountApplied: true,
+      pointsBasePrice: 500,
+      priceChangeReason: '點數折抵',
+    };
     rerender(
-      <CartItemRow item={redeemed} index={1} onUpdateQuantity={vi.fn()} onUpdatePrice={vi.fn()} onRemove={vi.fn()}
-        pointsDiscount={{ applied: true, onToggle }} />
+      <CartItemRow
+        item={redeemed}
+        index={1}
+        onUpdateQuantity={onUpdateQuantity}
+        onUpdatePrice={vi.fn()}
+        onUpdatePriceReason={vi.fn()}
+        onRemove={vi.fn()}
+        pointsDiscount={{ applied: true, onToggle }}
+      />
     );
     expect(screen.getByRole('checkbox', { name: /點數折抵 \$360/ })).toBeChecked();
-    expect(screen.queryByText('點數折抵')).not.toBeInTheDocument();
-    expect(screen.getByTitle('點數折抵列不能直接改價，請先取消勾選')).toHaveAttribute('readonly');
-    expect(screen.getByTitle('點數折抵固定 1 件')).toBeDisabled();
+    expect(screen.getByTitle('直接修改單價')).not.toHaveAttribute('readonly');
+    expect(screen.getByLabelText('改價原因：點數折抵')).toBeInTheDocument();
+    const qtyInput = screen.getByTitle('修改點數折抵的件數');
+    expect(qtyInput).not.toBeDisabled();
+    fireEvent.click(screen.getByTitle('增加數量 (+1)'));
+    expect(onUpdateQuantity).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole('checkbox', { name: /點數折抵 \$360/ }));
     expect(onToggle).toHaveBeenLastCalledWith(false);
   });
