@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { CartItem } from '@/store/cartStore';
 import { CartItemRow } from './CartItemRow';
 
@@ -29,20 +28,12 @@ function renderRow(item: CartItem, pointsDiscount: Parameters<typeof CartItemRow
 }
 
 describe('CartItemRow 點數折抵 $360', () => {
-  it('is disabled with a hint when no member is attached', async () => {
+  it('shows only the disabled reason without the checkbox when disabled', () => {
     const onToggle = vi.fn();
-    renderRow(base, { applied: false, disabledReason: '需綁定會員', onToggle });
-    const box = screen.getByRole('checkbox', { name: /點數折抵 \$360/ });
-    expect(box).toBeDisabled();
-    expect(screen.getByText('（需綁定會員）')).toBeInTheDocument();
-    await userEvent.click(box);
-    expect(onToggle).not.toHaveBeenCalled();
-    expect(box).not.toBeChecked();
-  });
-
-  it('is disabled on the plain line when the product is already redeemed', () => {
-    renderRow({ ...base, quantity: 2 }, { applied: false, disabledReason: '此商品已折抵', onToggle: vi.fn() });
-    expect(screen.getByRole('checkbox', { name: /點數折抵 \$360/ })).toBeDisabled();
+    renderRow({ ...base, quantity: 2 }, { applied: false, disabledReason: '此商品已有點數折抵項', onToggle });
+    expect(screen.queryByRole('checkbox', { name: /點數折抵/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/點數折抵 \$360/)).not.toBeInTheDocument();
+    expect(screen.getByText('（此商品已有點數折抵項）')).toBeInTheDocument();
   });
 
   it('toggles, locks price, and allows quantity edits on the points line', () => {

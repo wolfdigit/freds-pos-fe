@@ -70,7 +70,14 @@ export function PriceReasonEditor({
   };
 
   const hasReason = Boolean(reason);
-  const color = tone === 'rose' ? 'text-rose-300' : 'text-amber-300';
+  const btnTone =
+    tone === 'rose'
+      ? hasReason
+        ? 'border-rose-500 bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
+        : 'border-rose-600/80 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+      : hasReason
+        ? 'border-amber-500 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+        : 'border-amber-600/80 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20';
   return (
     <span className="relative inline-flex items-center" onClick={(e) => e.stopPropagation()}>
       <button
@@ -78,11 +85,11 @@ export function PriceReasonEditor({
         aria-label={hasReason ? `改價原因：${reason}` : '加註改價原因'}
         title={hasReason ? `改價原因：${reason}（點擊修改）` : '加註改價原因'}
         onClick={() => (open ? commit() : setOpen(true))}
-        className={`rounded px-0.5 text-xs leading-none transition-opacity ${
-          hasReason ? `${color} opacity-100` : 'text-zinc-500 opacity-70 hover:opacity-100'
-        }`}
+        className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${btnTone}`}
       >
-        {hasReason ? '📝' : '🗒️'}
+        <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M11.5 2.5a1.5 1.5 0 0 1 2.1 2.1L6 12.2l-3 .8.8-3 7.7-7.5Z" />
+        </svg>
       </button>
       {open && (
         <input
@@ -312,27 +319,30 @@ export function CartItemRow({
               點數折抵
             </span>
           )}
-          {pointsDiscount && (
-            <label
-              onClick={(e) => e.stopPropagation()}
-              className={`inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 ${
-                pointsDiscount.disabledReason ? 'cursor-not-allowed text-zinc-500' : 'cursor-pointer text-violet-200 hover:bg-violet-500/10'
-              }`}
-              title={pointsDiscount.disabledReason ?? '勾選後分出 1 件、每件單價扣 NT$360（最低 0），之後可改點數列的數量'}
-            >
-              <input
-                type="checkbox"
-                checked={pointsDiscount.applied}
-                disabled={Boolean(pointsDiscount.disabledReason)}
-                onChange={(e) => pointsDiscount.onToggle(e.target.checked)}
-                className="h-3.5 w-3.5 accent-violet-500"
-              />
-              <span>點數折抵 $360</span>
-              {pointsDiscount.disabledReason && (
-                <span className="text-[11px] text-zinc-500">（{pointsDiscount.disabledReason}）</span>
-              )}
-            </label>
-          )}
+          {pointsDiscount &&
+            (pointsDiscount.disabledReason ? (
+              <span
+                onClick={(e) => e.stopPropagation()}
+                className="text-[11px] text-zinc-500 shrink-0"
+                title={pointsDiscount.disabledReason}
+              >
+                （{pointsDiscount.disabledReason}）
+              </span>
+            ) : (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded px-1 text-xs shrink-0 cursor-pointer text-violet-200 hover:bg-violet-500/10"
+                title="勾選後分出 1 件、每件單價扣 NT$360（最低 0），之後可改點數列的數量"
+              >
+                <input
+                  type="checkbox"
+                  checked={pointsDiscount.applied}
+                  onChange={(e) => pointsDiscount.onToggle(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-violet-500"
+                />
+                <span>點數折抵 $360</span>
+              </label>
+            ))}
           {preorderPickup && (
             <label
               onClick={(e) => e.stopPropagation()}
@@ -374,16 +384,18 @@ export function CartItemRow({
             }`}
           />
         </div>
-        {isModifiedPrice && (
-          <span className="mt-0.5 flex items-center gap-0.5">
-            {!isPointsLine && (
-              <span
-                className="whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-amber-400"
-                title="成交單價減原價"
-              >
-                價格調整 {formatSignedCurrency(item.unitPrice - item.originalPrice)}
-              </span>
-            )}
+        {isModifiedPrice && !isPointsLine && (
+          <span className="mt-0.5 flex items-center gap-1">
+            <span
+              className="max-w-[9rem] truncate whitespace-nowrap font-mono text-[11px] leading-tight font-semibold text-amber-400"
+              title={
+                item.priceChangeReason
+                  ? `改價原因：${item.priceChangeReason}（價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}）`
+                  : '成交單價減原價'
+              }
+            >
+              {item.priceChangeReason || `價格調整 ${formatSignedCurrency(item.unitPrice - item.originalPrice)}`}
+            </span>
             {onUpdatePriceReason && (
               <PriceReasonEditor reason={item.priceChangeReason} onChange={onUpdatePriceReason} />
             )}
@@ -394,8 +406,8 @@ export function CartItemRow({
       {/* 乘號 */}
       <span className="text-zinc-500 text-xs font-bold shrink-0">×</span>
 
-      {/* 數量輸入框與微調 */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* 數量輸入框與微調 + 分出細項按鈕 */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-950 overflow-hidden">
           <input
             type="number"
@@ -437,26 +449,29 @@ export function CartItemRow({
             </button>
           </div>
         </div>
+
+        {/* 分出細項（單獨改價其中一台）：轉折向下箭頭 */}
+        {onSplit && (
+          <button
+            type="button"
+            onClick={onSplit}
+            disabled={item.quantity < 2}
+            className="inline-flex h-8 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900/80 text-zinc-300 transition-colors hover:border-amber-500/80 hover:bg-amber-500/15 hover:text-amber-300 shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:bg-zinc-900/80 disabled:hover:text-zinc-300"
+            title={item.quantity < 2 ? '數量 2 件以上才能分出細項' : '分出 1 件成獨立細項（可單獨改價或改數量）'}
+            aria-label="分出細項"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 3v5a2 2 0 0 0 2 2h6" />
+              <path d="M9.5 7.5 12 10l-2.5 2.5" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* 小計 */}
       <div className="w-20 text-right font-mono text-base font-bold text-cyan-300 shrink-0">
         {formatCurrency(subtotal)}
       </div>
-
-      {/* 分出細項（單獨改價其中一台） */}
-      {onSplit && (
-        <button
-          type="button"
-          onClick={onSplit}
-          disabled={item.quantity < 2}
-          className="text-zinc-500 hover:text-amber-300 p-1 text-sm transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:text-zinc-500"
-          title={item.quantity < 2 ? '數量 2 件以上才能分出細項' : '分出 1 件成獨立細項（可單獨改價或改數量）'}
-          aria-label="分出細項"
-        >
-          ✂️
-        </button>
-      )}
 
       {/* 刪除按鈕 */}
       <button

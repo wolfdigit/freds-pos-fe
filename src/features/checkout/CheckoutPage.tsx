@@ -410,7 +410,7 @@ export function CheckoutPage() {
                   const pointsDisabledReason = isPointsLine
                     ? undefined
                     : productRedeemed
-                      ? '此商品已有點數列'
+                      ? '此商品已有點數折抵項'
                       : undefined;
                   const lineId = item.lineId ?? '';
 
