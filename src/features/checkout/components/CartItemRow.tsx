@@ -328,11 +328,6 @@ export function CartItemRow({
 
           {item.brand && <span>· {item.brand}</span>}
           {item.spec && !hasMultipleSkus && <span className="text-zinc-500">({item.spec})</span>}
-          {item.splitLine && (
-            <span className="rounded border border-amber-500/50 bg-amber-500/10 px-1 text-[11px] font-bold text-amber-200 shrink-0">
-              細項
-            </span>
-          )}
           {isPointsLine && !pointsDiscount?.applied && (
             <span className="rounded border border-violet-500/50 bg-violet-500/15 px-1 text-[11px] font-bold text-violet-200 shrink-0">
               點數折抵

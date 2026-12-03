@@ -64,16 +64,22 @@ function isPlainSaleLine(item: CartItem): boolean {
   return item.quantity > 0 && !item.originalOrderId && !item.pointsDiscountApplied && !item.splitLine;
 }
 
-/** 取消點數折抵：同價的一般列就併回去；否則把這一列還原成勾選前的價格。 */
-function withoutPointsLine(items: CartItem[], pointsLine: CartItem): CartItem[] {
+/** 取消點數折抵：同價的一般列就併回去；否則把這一列還原成勾選前的價格。回傳受影響列的 lineId。 */
+function withoutPointsLine(
+  items: CartItem[],
+  pointsLine: CartItem
+): { items: CartItem[]; targetLineId: string | null } {
   const basePrice = pointsLine.pointsBasePrice ?? pointsLine.originalPrice;
   const plain = items.find(
     (i) => i.productId === pointsLine.productId && isPlainSaleLine(i) && i.unitPrice === basePrice
   );
   if (plain) {
-    return items
-      .filter((i) => i !== pointsLine)
-      .map((i) => (i === plain ? { ...i, quantity: i.quantity + pointsLine.quantity } : i));
+    return {
+      items: items
+        .filter((i) => i !== pointsLine)
+        .map((i) => (i === plain ? { ...i, quantity: i.quantity + pointsLine.quantity } : i)),
+      targetLineId: plain.lineId ?? null,
+    };
   }
   const restored: CartItem = { ...pointsLine, unitPrice: basePrice };
   delete restored.pointsDiscountApplied;
@@ -87,7 +93,10 @@ function withoutPointsLine(items: CartItem[], pointsLine: CartItem): CartItem[] 
   } else {
     delete restored.splitLine;
   }
-  return items.map((i) => (i === pointsLine ? restored : i));
+  return {
+    items: items.map((i) => (i === pointsLine ? restored : i)),
+    targetLineId: restored.lineId ?? null,
+  };
 }
 
 interface CartStore {
@@ -485,8 +494,10 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         const line = items.find((i) => i.lineId === lineId);
         if (!line) return null;
         if (!applied) {
-          if (line.pointsDiscountApplied) set({ items: withoutPointsLine(items, line) });
-          return null;
+          if (!line.pointsDiscountApplied) return null;
+          const result = withoutPointsLine(items, line);
+          set({ items: result.items });
+          return result.targetLineId;
         }
         if (line.pointsDiscountApplied || line.quantity <= 0 || line.originalOrderId) return null;
         // 同一商品只能有一列點數列（數量可改）。
@@ -505,15 +516,15 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           set({ items: items.map((i) => (i === line ? redeemed : i)) });
           return redeemed.lineId ?? null;
         }
-        // 多件時先拆出 1 件折抵，點數列的數量之後可再調整。
-        redeemed.lineId = newLineId();
+        // 多件時點數折抵留在原位置，其餘沒折抵的放在下一條。
+        const remainder: CartItem = { ...line, lineId: newLineId(), quantity: line.quantity - 1 };
         const next: CartItem[] = [];
         for (const i of items) {
-          if (i === line) next.push({ ...i, quantity: i.quantity - 1 }, redeemed);
+          if (i === line) next.push(redeemed, remainder);
           else next.push(i);
         }
         set({ items: next });
-        return redeemed.lineId ?? null;
+        return remainder.lineId ?? null;
       },
 
       setPreorderPickup: (lineId, pickup) => {

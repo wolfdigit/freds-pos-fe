@@ -94,11 +94,11 @@ describe('cart points discount (點數折抵 $360)', () => {
     cart().updateItemPrice(idOf(plainLine('a')), 480, '現場改價');
     expect(pointsLine('a')?.unitPrice).toBe(140);
 
-    // 取消勾選：價格跟一般列不同，還原成獨立細項。
+    // 取消勾選：價格跟一般列不同，原位置還原成獨立細項，一般列在下一條。
     cart().setPointsDiscount(idOf(pointsLine('a')), false);
     expect(lines('a')).toEqual([
-      expect.objectContaining({ quantity: 3, unitPrice: 480 }),
       expect.objectContaining({ quantity: 2, unitPrice: 500, splitLine: true }),
+      expect.objectContaining({ quantity: 3, unitPrice: 480 }),
     ]);
   });
 
