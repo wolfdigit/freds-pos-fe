@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const liveConfig = {
@@ -115,21 +115,32 @@ describe('inventory page stock filters', () => {
     expect(productCalls()).toHaveLength(before);
   });
 
-  it('keeps a product with an unsaved draft visible after switching to a filter it does not match', async () => {
+  it('shows saved stock as read-only text and drops products that do not match the next filter', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     const user = userEvent.setup();
     render(<InventoryPage />);
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
-    const inputs = screen.getAllByRole('spinbutton');
-    await user.clear(inputs[0]);
-    await user.type(inputs[0], '7');
-    expect(await screen.findByText(/已修改/)).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByText(/已修改/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '儲存庫存變更' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '商品庫存管理' }).textContent).not.toContain('未儲存');
 
     await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
     expect(await screen.findByText('車-LOW-1')).toBeInTheDocument();
-    expect(screen.getByText('車-ALL-1')).toBeInTheDocument();
+    expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument();
     expect(screen.queryByText('車-ALL-2')).not.toBeInTheDocument();
-    // 草稿仍算在待儲存的修改裡。
-    expect(screen.getByText(/已修改/).textContent).toContain('1');
+  });
+
+  it('opens stock transfer from the product detail modal', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    const user = userEvent.setup();
+    render(<InventoryPage />);
+    expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
+    await user.click(screen.getByText('車-ALL-1'));
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).getByRole('button', { name: /調撥/ })).toBeInTheDocument();
+    await user.click(within(detail).getByRole('button', { name: /調撥/ }));
+    expect(await screen.findByRole('dialog', { name: /庫存調撥：車-ALL-1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '商品詳細資訊' })).not.toBeInTheDocument();
   });
 });

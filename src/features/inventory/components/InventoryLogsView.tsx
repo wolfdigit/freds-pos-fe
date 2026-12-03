@@ -554,6 +554,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         product={detailProduct}
         onClose={() => setDetailProduct(null)}
         showAddToCart={false}
+        focusStoreName={focusStore}
         onEdit={handleEditProductFromDetail}
       />
 

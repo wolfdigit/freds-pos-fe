@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
-import type { ModelScale, Product, StockLocation, CreateProductRequest } from '@/types/product';
+import type { ModelScale, Product, CreateProductRequest } from '@/types/product';
 import { useLocations } from '../hooks/useLocations';
 import {
   CREATE_PRODUCT_LOCATION_ROLES,
@@ -10,6 +10,7 @@ import {
   resolveFeaturedLocations,
   type FeaturedLocationRole,
 } from '../featuredLocations';
+import { buildInventoryAdjustment, parseNonNegativeInt } from '../stockAdjustment';
 import { productService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -20,7 +21,7 @@ import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput'
 interface CreateProductModalProps {
   open: boolean;
   onClose: () => void;
-  onSuccess: (product: Product, initialDrafts?: Record<StockLocation, number>) => void;
+  onSuccess: (product: Product) => void;
   initialKeyword?: string;
 }
 
@@ -110,19 +111,37 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
 
       const created = await productService.createProduct(payload);
 
-      const initialDrafts: Record<StockLocation, number> = {};
+      const initialDrafts: Record<string, number> = {};
       for (const entry of featuredLocations) {
-        const qty = Math.max(0, Number(initialStocks[entry.location.id]) || 0);
+        const qty = parseNonNegativeInt(initialStocks[entry.location.id] ?? '0');
         if (qty > 0) initialDrafts[entry.location.id] = qty;
       }
       const hasInitialStocks = Object.keys(initialDrafts).length > 0;
 
       if (hasInitialStocks) {
-        showToast('新商品建檔成功！初始庫存已載入編輯列表，請點擊【儲存庫存變更】存檔', 'success');
+        try {
+          const adjustment = buildInventoryAdjustment(
+            { ...created, inventories: [] },
+            initialDrafts,
+            featuredLocations.map((entry) => entry.location)
+          );
+          if (!adjustment) {
+            showToast('商品已建立，但初始庫存儲存失敗，請在商品詳情中調整庫存。', 'error');
+          } else {
+            await productService.batchAdjustStock({
+              adjustments: [adjustment],
+              note: '新增商品初始庫存',
+            });
+            showToast('新商品建檔成功，初始庫存已存檔', 'success');
+          }
+        } catch (stockErr) {
+          console.error(stockErr);
+          showToast('商品已建立，但初始庫存儲存失敗，請在商品詳情中調整庫存。', 'error');
+        }
       } else {
         showToast('新商品建檔成功！', 'success');
       }
-      onSuccess(created, hasInitialStocks ? initialDrafts : undefined);
+      onSuccess(created);
       onClose();
     } catch (err: any) {
       console.error(err);
@@ -296,7 +315,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
         {/* 6. 初始各地點進貨庫存數量 */}
         <div>
           <label className="mb-2 block text-sm font-medium text-cyan-400">
-            初始各地點進貨庫存數量 (建檔後寫入暫存草稿)
+            初始各地點進貨庫存數量 (建檔時直接存檔)
           </label>
           {featuredLocations.length > 0 ? (
             <div

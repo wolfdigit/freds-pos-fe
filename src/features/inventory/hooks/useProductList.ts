@@ -17,7 +17,7 @@ export interface ProductListOptions {
   /** false 時不查詢（例如篩選需要的庫存點不存在）。 */
   enabled?: boolean;
   /**
-   * 不管目前篩選條件都要留在畫面上的商品（例如有未儲存庫存草稿的商品）。
+   * 不管目前篩選條件都要留在畫面上的商品。
    * 不在已載入結果裡的會顯示在最前面。
    */
   keepVisible?: Product[];
@@ -63,7 +63,7 @@ export function useProductList(options: ProductListOptions = {}) {
     { enabled: options.enabled, refreshKey: storeName }
   );
 
-  // 剛建立、還沒出現在已載入頁面裡的商品固定顯示在最前面，讓它的初始庫存草稿看得到、存得到。
+  // 剛建立、還沒出現在已載入頁面裡的商品固定顯示在最前面。
   const [pinned, setPinned] = useState<Product[]>([]);
   useEffect(() => {
     setPinned([]);

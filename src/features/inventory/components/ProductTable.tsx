@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
-import { formatLoginStoreQuantity, type Product, type StockLocation } from '@/types/product';
+import { formatLoginStoreQuantity, type Product } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -11,8 +11,6 @@ import { resolveLocationDisplayName } from '@/utils/locationName';
 interface ProductTableProps {
   products: Product[];
   isLoading: boolean;
-  draftStocks: Record<string, Record<StockLocation, number>>;
-  onStockChange: (productId: string, location: StockLocation, newQty: number) => void;
   onTransfer: (product: Product) => void;
   onSelectProduct: (product: Product) => void;
   /** 地點欄位依這間門市排序（所選門市；全部商品時是登入門市）。 */
@@ -26,15 +24,13 @@ interface ProductTableProps {
   onReachEnd?: () => void;
 }
 
-function getOrigStock(product: Product, location: StockLocation): number {
+function getOrigStock(product: Product, location: string): number {
   return product.inventories.find((row) => row.location === location)?.quantity ?? 0;
 }
 
 export function ProductTable({
   products,
   isLoading,
-  draftStocks,
-  onStockChange,
   onTransfer,
   onSelectProduct,
   focusStoreName = null,
@@ -108,13 +104,10 @@ export function ProductTable({
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
           {products.map((p, index) => {
-            const pDraft = draftStocks[p.id] || {};
-
-            // 動態計算預估總計
-            const totalCalculated = availableLocations.reduce((sum, loc) => {
-              const q = pDraft[loc.key] ?? getOrigStock(p, loc.key);
-              return sum + q;
-            }, 0);
+            const totalCalculated = availableLocations.reduce(
+              (sum, loc) => sum + getOrigStock(p, loc.key),
+              0
+            );
 
             return (
               <tr
@@ -158,47 +151,21 @@ export function ProductTable({
                   {formatCurrency(p.listPrice)}
                 </td>
 
-                {/* 各動態庫存地點直編欄位 */}
+                {/* 各地點庫存（唯讀；調整改在商品詳情裡對單一商品進行） */}
                 {availableLocations.map((loc) => {
-                  const qty = pDraft[loc.key] ?? getOrigStock(p, loc.key);
-                  const origQty = getOrigStock(p, loc.key);
-                  const isModified = qty !== origQty;
-                  const diff = qty - origQty;
-
+                  const qty = getOrigStock(p, loc.key);
                   return (
-                    <td key={loc.key} className="px-4 py-2.5 text-center align-top">
-                      <div className="flex flex-col items-center justify-start h-16 pt-1">
-                        <div className="relative" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="number"
-                            value={qty}
-                            onChange={(e) => {
-                              const parsed = Number(e.target.value);
-                              onStockChange(p.id, loc.key, Number.isFinite(parsed) ? Math.trunc(parsed) : 0);
-                            }}
-                            className={`w-20 rounded-xl border px-2 py-1.5 text-center font-mono text-xl font-bold transition-all ${
-                              qty > origQty
-                                ? 'border-emerald-500 bg-emerald-950/40 text-emerald-300 ring-2 ring-emerald-500'
-                                : qty < origQty
-                                ? 'border-rose-500 bg-rose-950/40 text-rose-300 ring-2 ring-rose-500'
-                                : qty > 0
-                                ? 'border-zinc-700 bg-zinc-900 text-zinc-100 focus:border-cyan-400'
-                                : 'border-zinc-800 bg-zinc-900 text-zinc-500 focus:border-cyan-400'
-                            }`}
-                          />
-                        </div>
-                        <div className="h-5 flex items-center justify-center mt-1">
-                          {isModified && (
-                            <span
-                              className={`text-xs font-mono font-bold ${
-                                diff > 0 ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
-                            >
-                              {diff > 0 ? `+${diff}` : diff}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    <td key={loc.key} className="px-4 py-3.5 text-center">
+                      <span
+                        data-testid="product-stock-qty"
+                        className={`inline-flex min-w-[4.5rem] items-center justify-center rounded-xl border px-2 py-1.5 font-mono text-xl font-bold tabular-nums ${
+                          qty > 0
+                            ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+                            : 'border-zinc-800 bg-zinc-900/80 text-zinc-500'
+                        }`}
+                      >
+                        {qty}
+                      </span>
                     </td>
                   );
                 })}
