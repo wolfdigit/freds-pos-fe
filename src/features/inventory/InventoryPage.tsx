@@ -8,8 +8,10 @@ import { CreateProductModal } from './components/CreateProductModal';
 import { RestockModal } from './components/RestockModal';
 import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
 import { ProductEditModal } from './components/ProductEditModal';
+import { ProductDelistModal, setProductListed } from './components/ProductListingModal';
+import { useToastStore } from '@/components/feedback/toastStore';
 import { InventoryLogsView } from './components/InventoryLogsView';
-import type { Product, ProductSearchParams } from '@/types/product';
+import { isDelistedProduct, type Product, type ProductSearchParams, type ProductStatusFilter } from '@/types/product';
 import { useLocations } from './hooks/useLocations';
 import { Button } from '@/components/common/Button';
 import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
@@ -47,6 +49,12 @@ const STOCK_FILTER_OPTIONS: { value: StockFilterType; label: string }[] = [
 ];
 
 /** 庫存狀況篩選對應的後端參數（上下限含等號，沒有庫存列算 0）。 */
+const STATUS_FILTER_OPTIONS: { value: ProductStatusFilter; label: string }[] = [
+  { value: 'active', label: '上架中' },
+  { value: 'deleted', label: '已下架' },
+  { value: 'all', label: '全部（含已下架）' },
+];
+
 export function stockFilterParams(filter: StockFilterType, warehouseLocationId: string): ProductSearchParams {
   switch (filter) {
     case 'STORE_LOW':
@@ -66,13 +74,17 @@ export function stockFilterParams(filter: StockFilterType, warehouseLocationId: 
 
 export function InventoryPage() {
   const [stockFilter, setStockFilter] = useState<StockFilterType>('ALL');
+  const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>('active');
   const { locations, isLoading: locationsLoading } = useLocations();
   const warehouseLocationId = locations.find((location) => location.name === '後方倉庫')?.id ?? '';
 
   // 庫存狀況篩選交給後端（以已儲存的數量判斷）並分頁。
   const stockFilters = useMemo(
-    () => stockFilterParams(stockFilter, warehouseLocationId),
-    [stockFilter, warehouseLocationId]
+    () => ({
+      ...stockFilterParams(stockFilter, warehouseLocationId),
+      ...(statusFilter === 'active' ? {} : { status: statusFilter }),
+    }),
+    [stockFilter, warehouseLocationId, statusFilter]
   );
   // 「後方倉庫低庫存」要等庫存點讀完；沒有後方倉庫時沒有商品符合（跟以前一樣）。
   const filterReady = stockFilter !== 'WAREHOUSE_LOW' || (!locationsLoading && Boolean(warehouseLocationId));
@@ -117,6 +129,8 @@ export function InventoryPage() {
   const [transferTarget, setTransferTarget] = useState<Product | null>(null);
   const [selectedDetailProduct, setSelectedDetailProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [delistTarget, setDelistTarget] = useState<Product | null>(null);
+  const showToast = useToastStore((s) => s.showToast);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState('');
@@ -142,9 +156,20 @@ export function InventoryPage() {
   };
 
   const handleCreateProductSuccess = (createdProduct: Product) => {
-    // 分頁時新商品不一定在已載入的頁面裡，先固定顯示在最前面。
-    pinProduct(createdProduct);
+    // 分頁時新商品不一定在已載入的頁面裡，先固定顯示在最前面（只看已下架時，新商品不屬於這份清單）。
+    if (statusFilter !== 'deleted') pinProduct(createdProduct);
     reload();
+  };
+
+  // 已下架的商品直接重新上架；上架中的先跳確認再下架。
+  const handleToggleListing = (product: Product) => {
+    if (!isDelistedProduct(product)) {
+      setDelistTarget(product);
+      return;
+    }
+    void setProductListed(product, true, showToast).then((ok) => {
+      if (ok) reload();
+    });
   };
 
   const handleStockSaved = () => {
@@ -199,7 +224,7 @@ export function InventoryPage() {
         <>
       {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-start gap-3 w-full max-w-2xl">
+        <div className="flex flex-wrap items-start gap-3 w-full max-w-3xl">
           {/* 1. 條碼 / 文字搜尋切換框 */}
           <div className="relative flex-1 min-w-[260px]">
             <BarcodeTextSearchInput
@@ -214,11 +239,28 @@ export function InventoryPage() {
           {/* 2. 庫存狀況進階條件過濾器 */}
           <div className="w-64">
             <select
+              aria-label="庫存狀況"
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value as StockFilterType)}
               className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-base font-semibold text-cyan-300 focus:border-cyan-400 focus:outline-none"
             >
               {STOCK_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 3. 上架狀態：上架中、已下架、全部 */}
+          <div className="w-44">
+            <select
+              aria-label="上架狀態"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as ProductStatusFilter)}
+              className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-base font-semibold text-cyan-300 focus:border-cyan-400 focus:outline-none"
+            >
+              {STATUS_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -355,8 +397,12 @@ export function InventoryPage() {
           setTransferTarget(product);
         }}
         onEdit={handleEditProductFromDetail}
+        onToggleListing={handleToggleListing}
         onViewLogs={(p) => navigateToProductLogs({ id: p.id, sku: p.sku, name: p.name })}
       />
+
+      {/* 下架確認彈窗 */}
+      <ProductDelistModal product={delistTarget} onClose={() => setDelistTarget(null)} onSuccess={reload} />
 
       {/* 商品編輯彈窗 */}
       <ProductEditModal

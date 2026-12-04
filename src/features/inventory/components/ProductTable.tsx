@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
-import { formatLoginStoreQuantity, type Product } from '@/types/product';
+import { formatLoginStoreQuantity, isDelistedProduct, type Product } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -141,6 +141,7 @@ export function ProductTable({
                       {p.brand}
                     </span>
                     {p.scale && <Badge color="zinc">{p.scale}</Badge>}
+                    {isDelistedProduct(p) && <Badge color="rose">已下架</Badge>}
                     {p.soldInLoginStore === false && <Badge color="rose">{storeLabel}未販售</Badge>}
                     {p.spec && <span className="text-xs text-zinc-400">{p.spec}</span>}
                   </div>

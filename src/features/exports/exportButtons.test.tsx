@@ -93,7 +93,7 @@ describe('per-page CSV export buttons', () => {
 
     render(<InventoryPage />);
     await screen.findByPlaceholderText('掃描或輸入數字條碼...');
-    await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
+    await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'STORE_LOW');
     await user.click(screen.getByRole('button', { name: '文字搜尋' }));
     const search = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...');
     await user.type(search, 'GT');

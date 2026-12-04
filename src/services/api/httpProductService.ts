@@ -60,6 +60,7 @@ function filterQuery(params: ProductSearchParams): URLSearchParams {
   if (params.brand && params.brand !== 'ALL') query.set('brand', params.brand);
   if (params.inInventoryOnly !== undefined) query.set('inInventoryOnly', String(params.inInventoryOnly));
   if (params.allProducts) query.set('allProducts', 'true');
+  if (params.status && params.status !== 'active') query.set('status', params.status);
   const storeName = params.storeName?.trim();
   if (storeName) query.set('storeName', storeName);
   for (const key of STOCK_FILTER_KEYS) {

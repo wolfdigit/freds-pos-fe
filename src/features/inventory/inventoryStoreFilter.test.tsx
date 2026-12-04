@@ -137,7 +137,7 @@ describe('inventory page store filter', () => {
     expect(screen.getByRole('columnheader', { name: '「台南快閃店」可售' })).toBeInTheDocument();
 
     // 門市低庫存篩選也跟著所選門市。
-    await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
+    await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'STORE_LOW');
     await waitFor(() =>
       expect(productCalls()).toContain(
         `GET /api/v1/products?storeName=${encodeURIComponent('台南快閃店')}&loginStoreQuantityMax=2&page=1&pageSize=50`

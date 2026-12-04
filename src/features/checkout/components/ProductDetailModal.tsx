@@ -5,7 +5,8 @@ import { Input } from '@/components/common/Input';
 import { Spinner } from '@/components/feedback/Spinner';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { formatCurrency } from '@/utils/currency';
-import { formatLoginStoreQuantity, inventoryQuantity, type Product } from '@/types/product';
+import { formatLoginStoreQuantity, inventoryQuantity, isDelistedProduct, type Product } from '@/types/product';
+import { Badge } from '@/components/common/Badge';
 import type { InventoryItemAdjustment } from '@/types/inventory';
 import { productService } from '@/services';
 import { useLocations } from '@/features/inventory/hooks/useLocations';
@@ -41,6 +42,8 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onAddToCart?: (product: Product) => void;
   onEdit?: (product: Product) => void;
+  /** 庫存頁傳入後出現「下架」（已下架的商品是「重新上架」）。呼叫端自己確認並送出。 */
+  onToggleListing?: (product: Product) => void;
   onViewLogs?: (product: Product) => void;
   /** 庫存頁傳入後，庫存狀況標題列出現調撥；結帳頁不傳，按鈕不會出現。 */
   onTransfer?: (product: Product) => void;
@@ -66,6 +69,7 @@ export function ProductDetailModal({
   onClose,
   onAddToCart,
   onEdit,
+  onToggleListing,
   onViewLogs,
   onTransfer,
   showAddToCart = true,
@@ -208,7 +212,12 @@ export function ProductDetailModal({
   const preorderQty = currentProduct.loginStorePreorderQuantity;
   const returnedQty = currentProduct.loginStoreReturnedQuantity;
   const sellableKnown = typeof sellable === 'number';
-  const hasMultipleSkus = siblingProducts.length > 1;
+  // 同條碼清單只有上架中的商品；已下架的商品自己也要在選單裡。
+  const siblingOptions = siblingProducts.some((p) => p.id === currentProduct.id)
+    ? siblingProducts
+    : [currentProduct, ...siblingProducts];
+  const hasMultipleSkus = siblingOptions.length > 1;
+  const delisted = isDelistedProduct(currentProduct);
   const otherInventories = currentProduct.inventories.filter((row) => !featuredIds.has(row.location));
   const featuredGridClass =
     featuredLocations.length === 1
@@ -286,6 +295,7 @@ export function ProductDetailModal({
             <span className="rounded bg-zinc-800/80 px-2 py-0.5 text-xs text-zinc-400 font-mono">
               {currentProduct.scale}
             </span>
+            {delisted && <Badge color="rose">已下架</Badge>}
           </div>
           <h3 className="text-xl font-bold text-zinc-100">{currentProduct.name}</h3>
           {siblingsLoading && (
@@ -313,9 +323,9 @@ export function ProductDetailModal({
               }}
               className="rounded-lg border border-cyan-600/80 bg-zinc-900 px-3 py-1.5 text-sm font-mono font-bold text-cyan-200 focus:border-cyan-400 focus:outline-none"
             >
-              {siblingProducts.map((p) => (
+              {siblingOptions.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.sku}] {p.spec ? `${p.spec} - ` : ''}
+                  [{p.sku}]{isDelistedProduct(p) ? '［已下架］' : ''} {p.spec ? `${p.spec} - ` : ''}
                   {formatCurrency(p.listPrice)}
                 </option>
               ))}
@@ -355,20 +365,40 @@ export function ProductDetailModal({
               {formatCurrency(currentProduct.listPrice)}
             </span>
           </div>
-          {onEdit && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                onEdit(currentProduct);
-                onClose();
-              }}
-              className="shrink-0 text-sm font-semibold text-cyan-300 border-cyan-700/60 hover:bg-cyan-950/40"
-            >
-              編輯商品資訊
-            </Button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {onToggleListing && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  onToggleListing(currentProduct);
+                  onClose();
+                }}
+                className={
+                  delisted
+                    ? 'text-sm font-semibold text-emerald-300 border-emerald-700/60 hover:bg-emerald-950/40'
+                    : 'text-sm font-semibold text-rose-300 border-rose-700/60 hover:bg-rose-950/40'
+                }
+              >
+                {delisted ? '重新上架' : '下架'}
+              </Button>
+            )}
+            {onEdit && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  onEdit(currentProduct);
+                  onClose();
+                }}
+                className="text-sm font-semibold text-cyan-300 border-cyan-700/60 hover:bg-cyan-950/40"
+              >
+                編輯商品資訊
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* 庫存分佈狀況 (依需求 8：主要顯示各位置數量、可現售數量；總庫存為次要資訊) */}

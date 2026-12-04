@@ -9,7 +9,7 @@ import type {
   CreateProductRequest,
   UpdateProductRequest,
 } from '@/types/product';
-import { matchesStockFilters, productAvailability } from '@/types/product';
+import { isDelistedProduct, matchesStockFilters, productAvailability } from '@/types/product';
 import type { StoreDto } from '@/types/system';
 import { storeProductScope } from '@/types/system';
 import type {
@@ -125,7 +125,9 @@ async function matchingProducts(params: ProductSearchParams): Promise<Product[]>
   const products = await presentAll(await scopedProducts(getProducts(), params), params.storeName);
   const keyword = params.keyword?.trim() ?? '';
 
+  const status = params.status ?? 'active';
   return products.filter((product) => {
+    if (status !== 'all' && isDelistedProduct(product) !== (status === 'deleted')) return false;
     if (keyword) {
       const matchesSku = isSkuMatch(keyword, product.sku, product.barcode);
       const matchesName = product.name.toLowerCase().includes(keyword.toLowerCase());
@@ -157,7 +159,10 @@ export class MockProductService implements IProductService {
     if (!code) return [];
     await simulateDelay();
     return presentAll(
-      await scopedProducts(getProducts().filter((product) => product.barcode === code), options),
+      await scopedProducts(
+        getProducts().filter((product) => product.barcode === code && !isDelistedProduct(product)),
+        options
+      ),
       options?.storeName
     );
   }
@@ -236,6 +241,7 @@ export class MockProductService implements IProductService {
     const updated: Product = {
       ...orig,
       ...updates,
+      ...(updates.status ? { deleted: updates.status === 'deleted' } : {}),
       sku: updates.sku ? updates.sku.trim() : orig.sku,
       normalizedSku: updates.sku ? normalizeSku(updates.sku) : orig.normalizedSku,
       inventories: orig.inventories,

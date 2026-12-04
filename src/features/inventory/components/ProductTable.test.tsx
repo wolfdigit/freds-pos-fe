@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { locationService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import type { InventoryLocationDto } from '@/types/inventory';
@@ -79,5 +79,24 @@ describe('ProductTable read-only stock', () => {
 
     fireEvent.click(screen.getAllByTestId('product-stock-qty')[0]);
     expect(onSelectProduct).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', sku: 'AA-1' }));
+  });
+
+  it('marks only delisted products with 已下架', async () => {
+    render(
+      <ProductTable
+        products={[
+          PRODUCT,
+          { ...PRODUCT, id: 'p2', sku: 'AA-2', status: 'deleted', deleted: true },
+          { ...PRODUCT, id: 'p3', sku: 'AA-3', status: 'active', deleted: false },
+        ]}
+        isLoading={false}
+        onSelectProduct={vi.fn()}
+        onTransfer={vi.fn()}
+        focusStoreName="奇可門市"
+      />
+    );
+    await screen.findByRole('columnheader', { name: '門市現貨' });
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).queryByText('已下架') !== null)).toEqual([false, true, false]);
   });
 });
