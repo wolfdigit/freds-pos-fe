@@ -141,6 +141,7 @@ describe('ReportsPage 點數折抵', () => {
     expect(screen.getAllByText('-NT$ 360').length).toBeGreaterThan(0);
 
     const orderRow = screen.getByText('SO-points').closest('tr') as HTMLElement;
+    expect(within(orderRow).getByText('折 NT$ 40')).toBeInTheDocument();
     expect(within(orderRow).getByText('點數折抵 -NT$ 360')).toBeInTheDocument();
 
     const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;

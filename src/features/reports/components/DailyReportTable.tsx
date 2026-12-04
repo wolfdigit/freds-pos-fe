@@ -261,7 +261,7 @@ export function DailyReportTable({
                       </div>
                       {discount > 0 && (
                         <div className="text-sm text-amber-400 font-mono">
-                          省 {formatCurrency(discount)}
+                          折 {formatCurrency(discount)}
                         </div>
                       )}
                       {points !== 0 && (
