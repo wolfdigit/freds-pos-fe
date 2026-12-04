@@ -4,7 +4,7 @@ import type { DailyReportSummary } from '@/types/report';
 import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
-import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
+import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { reportDiscountSplit } from '../hooks/useDailyReport';
 import { OrderDetailModal } from '@/features/checkout/components/OrderDetailModal';
@@ -29,6 +29,15 @@ interface DailyReportTableProps {
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
+
+/**
+ * 日報表的實收金額已含折抵／折讓，所以用正向表示：
+ * 減價顯示 NT$ 40，加價（負折讓）顯示 −NT$ 40，讓 原價 = 實收 + 點數折抵 + 折讓 成立。
+ */
+function reportAddonAmount(amount: number): string {
+  if (Math.round(amount) < 0) return `−${formatCurrency(Math.abs(amount))}`;
+  return formatCurrency(amount);
+}
 
 export function DailyReportTable({
   orders,
@@ -259,14 +268,14 @@ export function DailyReportTable({
                       >
                         {formatCurrency(order.totalAmount)}
                       </div>
-                      {discount > 0 && (
-                        <div className="text-sm text-amber-400 font-mono">
-                          折 {formatCurrency(discount)}
-                        </div>
-                      )}
                       {points !== 0 && (
                         <div className="text-sm text-amber-400 font-mono">
-                          點數折抵 {formatSignedCurrency(-points)}
+                          點數折抵 {reportAddonAmount(points)}
+                        </div>
+                      )}
+                      {discount !== 0 && (
+                        <div className="text-sm text-amber-400 font-mono">
+                          折讓 {reportAddonAmount(discount)}
                         </div>
                       )}
                     </td>
@@ -397,14 +406,14 @@ export function DailyReportTable({
                   <div className="text-2xl font-black font-mono text-cyan-300 mt-0.5">
                     {formatCurrency(summary.totalRevenue)}
                   </div>
-                  {summary.totalDiscountAmount > 0 && (
-                    <div className="text-sm font-mono text-amber-400 font-normal mt-0.5">
-                      折讓: -{formatCurrency(summary.totalDiscountAmount)}
-                    </div>
-                  )}
                   {summary.totalPointsDiscountAmount !== 0 && (
                     <div className="text-sm font-mono text-amber-400 font-normal mt-0.5">
-                      點數折抵: {formatSignedCurrency(-summary.totalPointsDiscountAmount)}
+                      點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}
+                    </div>
+                  )}
+                  {summary.totalDiscountAmount !== 0 && (
+                    <div className="text-sm font-mono text-amber-400 font-normal mt-0.5">
+                      折讓 {reportAddonAmount(summary.totalDiscountAmount)}
                     </div>
                   )}
                 </td>
@@ -466,18 +475,22 @@ function ReportSummaryStrip({ summary, filtered }: ReportSummaryStripProps) {
       <SummaryCell label="訂單數" value={`${summary.totalOrdersCount} 筆`} />
       <SummaryCell label="銷售件數" value={`${summary.totalSoldQuantity} 件`} />
       <SummaryCell
-        label="折讓"
-        value={summary.totalDiscountAmount > 0 ? `-${formatCurrency(summary.totalDiscountAmount)}` : formatCurrency(0)}
-        valueClassName={summary.totalDiscountAmount > 0 ? 'text-amber-300' : 'text-zinc-100'}
-      />
-      <SummaryCell
         label="點數折抵"
         value={
           summary.totalPointsDiscountAmount !== 0
-            ? formatSignedCurrency(-summary.totalPointsDiscountAmount)
+            ? reportAddonAmount(summary.totalPointsDiscountAmount)
             : formatCurrency(0)
         }
         valueClassName={summary.totalPointsDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
+      />
+      <SummaryCell
+        label="折讓"
+        value={
+          summary.totalDiscountAmount !== 0
+            ? reportAddonAmount(summary.totalDiscountAmount)
+            : formatCurrency(0)
+        }
+        valueClassName={summary.totalDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
       />
       <SummaryCell
         label={`退貨${wholeDay}`}
