@@ -4,8 +4,9 @@ import type { DailyReportSummary } from '@/types/report';
 import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
-import { formatCurrency } from '@/utils/currency';
+import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
+import { reportDiscountSplit } from '../hooks/useDailyReport';
 import { OrderDetailModal } from '@/features/checkout/components/OrderDetailModal';
 import { orderStoreName } from '../orderStore';
 import { EditOrderPaymentsModal } from './EditOrderPaymentsModal';
@@ -149,6 +150,7 @@ export function DailyReportTable({
                 const returnItems = order.items.filter((i) => i.quantity < 0);
                 const returnQtyTotal = returnItems.reduce((s, i) => s + Math.abs(i.quantity), 0);
                 const isReturnOrder = returnItems.length > 0;
+                const { discount, points } = reportDiscountSplit(order);
 
                 return (
                   <tr
@@ -257,9 +259,14 @@ export function DailyReportTable({
                       >
                         {formatCurrency(order.totalAmount)}
                       </div>
-                      {order.discountAmount > 0 && (
+                      {discount > 0 && (
                         <div className="text-sm text-amber-400 font-mono">
-                          省 {formatCurrency(order.discountAmount)}
+                          省 {formatCurrency(discount)}
+                        </div>
+                      )}
+                      {points !== 0 && (
+                        <div className="text-sm text-amber-400 font-mono">
+                          點數折抵 {formatSignedCurrency(-points)}
                         </div>
                       )}
                     </td>
@@ -395,6 +402,11 @@ export function DailyReportTable({
                       折讓: -{formatCurrency(summary.totalDiscountAmount)}
                     </div>
                   )}
+                  {summary.totalPointsDiscountAmount !== 0 && (
+                    <div className="text-sm font-mono text-amber-400 font-normal mt-0.5">
+                      點數折抵: {formatSignedCurrency(-summary.totalPointsDiscountAmount)}
+                    </div>
+                  )}
                 </td>
 
                 {/* 操作空白欄 */}
@@ -449,14 +461,23 @@ function SummaryCell({ label, value, sub, valueClassName }: { label: string; val
 function ReportSummaryStrip({ summary, filtered }: ReportSummaryStripProps) {
   const wholeDay = filtered ? '（全天）' : '';
   return (
-    <div className="grid shrink-0 grid-cols-3 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 md:grid-cols-6">
+    <div className="grid shrink-0 grid-cols-3 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 md:grid-cols-4 xl:grid-cols-7">
       <SummaryCell label="營業額" value={formatCurrency(summary.totalRevenue)} valueClassName="text-cyan-300" />
       <SummaryCell label="訂單數" value={`${summary.totalOrdersCount} 筆`} />
       <SummaryCell label="銷售件數" value={`${summary.totalSoldQuantity} 件`} />
       <SummaryCell
-        label="折扣總額"
+        label="折讓"
         value={summary.totalDiscountAmount > 0 ? `-${formatCurrency(summary.totalDiscountAmount)}` : formatCurrency(0)}
         valueClassName={summary.totalDiscountAmount > 0 ? 'text-amber-300' : 'text-zinc-100'}
+      />
+      <SummaryCell
+        label="點數折抵"
+        value={
+          summary.totalPointsDiscountAmount !== 0
+            ? formatSignedCurrency(-summary.totalPointsDiscountAmount)
+            : formatCurrency(0)
+        }
+        valueClassName={summary.totalPointsDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
       />
       <SummaryCell
         label={`退貨${wholeDay}`}
