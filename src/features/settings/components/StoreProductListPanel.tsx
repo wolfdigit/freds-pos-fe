@@ -46,8 +46,8 @@ interface StoreProductListPanelProps {
  * 門市商品清單：選門市、搜尋整個商品目錄（後端分頁）、勾選加入或移出清單、從其他門市複製。
  * 勾選只先記在畫面上（換搜尋、篩選、頁數都保留），按「存檔」才一次送到後端。
  * 所有業務帳號都可以編輯清單與切換販售範圍。沒有依品牌或比例全選。
- * 「販售全部商品」時清單不生效，搜尋、存檔列與商品表先收起來，改顯示空狀態面板。
- * 若還有未存檔勾選（例如剛從「只販售清單商品」切過來），編輯區留著，避免變更被藏住又擋住離開。
+ * 「販售全部商品」時清單不生效：複製、匯入、搜尋、存檔列與商品表都收起來，改顯示空狀態面板。
+ * 若還有未存檔勾選，編輯區留著；複製與匯入卡片仍先收起。複製確認與匯入視窗另外掛著，不會被拆掉。
  */
 export function StoreProductListPanel({
   currentStoreName,
@@ -258,8 +258,10 @@ export function StoreProductListPanel({
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const otherStores = stores.filter((row) => row.name !== storeName);
-  // 範圍還沒讀到，或還有未存檔勾選時，不收起編輯區。
-  const hideListEditor = scopeLoadedFor === storeName && scope === 'all' && !dirty;
+  // 範圍還沒讀到時先留著編輯區與工具卡。販售全部商品時工具卡先收起；
+  // 還有未存檔勾選才把編輯區留著。複製確認與匯入視窗不在這兩塊裡面。
+  const sellAll = scopeLoadedFor === storeName && scope === 'all';
+  const hideListEditor = sellAll && !dirty;
 
   const errorNotice = error ? (
     <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-sm text-rose-200" role="alert">
@@ -316,6 +318,7 @@ export function StoreProductListPanel({
         </div>
       </div>
 
+      {!sellAll && (
       <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2" data-testid="store-product-tools">
         <div className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
           <label className="block min-w-0 text-sm text-zinc-300">
@@ -382,6 +385,7 @@ export function StoreProductListPanel({
           </div>
         </div>
       </div>
+      )}
 
       {hideListEditor ? (
         <>

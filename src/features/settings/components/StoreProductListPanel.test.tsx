@@ -169,10 +169,11 @@ describe('StoreProductListPanel', () => {
     await waitFor(() =>
       expect(mocks.listStoreProducts).toHaveBeenLastCalledWith('奇可門市', expect.objectContaining({ page: 1 }))
     );
-    // 切到販售全部商品的門市後，未存檔勾選已放棄，編輯區收起，不會留下看不見的 dirty。
+    // 切到販售全部商品的門市後，未存檔勾選已放棄，編輯區與工具卡收起，不會留下看不見的 dirty。
     expect(await screen.findByTestId('store-product-sell-all-note')).toBeInTheDocument();
     expect(screen.queryByTestId('store-product-save-bar')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('搜尋商品')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('store-product-tools')).not.toBeInTheDocument();
     await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
     expect(mocks.saveStoreProducts).not.toHaveBeenCalled();
   });
@@ -230,14 +231,12 @@ describe('StoreProductListPanel', () => {
     expect(screen.getByRole('button', { name: '改為只販售清單商品' })).toBeInTheDocument();
     expect(screen.getByText('1', { selector: 'strong' }).closest('span')).toHaveTextContent(/清單內\s*1\s*項/);
     expect(hasUnsavedChanges()).toBe(false);
-
-    const tools = screen.getByTestId('store-product-tools');
-    expect(tools).toHaveClass('grid', 'grid-cols-1', 'md:grid-cols-2');
-    expect(within(tools).getByText(/從其他門市複製清單/)).toBeInTheDocument();
-    expect(within(tools).getByRole('button', { name: '複製' })).toBeInTheDocument();
-    expect(within(tools).getByText('從 Excel 匯入（開新門市）')).toBeInTheDocument();
-    expect(within(tools).getByRole('button', { name: '從 Excel 匯入' })).toBeInTheDocument();
-    expect(within(tools).getByTestId('export-store-products')).toBeInTheDocument();
+    expect(screen.queryByTestId('store-product-tools')).not.toBeInTheDocument();
+    expect(screen.queryByText(/從其他門市複製清單/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '複製' })).not.toBeInTheDocument();
+    expect(screen.queryByText('從 Excel 匯入（開新門市）')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '從 Excel 匯入' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('export-store-products')).not.toBeInTheDocument();
   });
 
   it('shows search, save bar and the product list in list-only mode', async () => {
@@ -256,9 +255,13 @@ describe('StoreProductListPanel', () => {
     expect(screen.getByTestId('store-product-scope')).toHaveTextContent('只販售清單商品');
 
     const tools = screen.getByTestId('store-product-tools');
-    expect(tools).toHaveClass('grid', 'md:grid-cols-2');
+    expect(tools).toHaveClass('grid', 'grid-cols-1', 'md:grid-cols-2');
+    expect(within(tools).getByText(/從其他門市複製清單/)).toBeInTheDocument();
     expect(within(tools).getByLabelText('複製來源門市')).toBeInTheDocument();
+    expect(within(tools).getByRole('button', { name: '複製' })).toBeInTheDocument();
+    expect(within(tools).getByText('從 Excel 匯入（開新門市）')).toBeInTheDocument();
     expect(within(tools).getByRole('button', { name: '從 Excel 匯入' })).toBeInTheDocument();
+    expect(within(tools).getByTestId('export-store-products')).toBeInTheDocument();
   });
 
   it('keeps unsaved ticks visible after switching to sell-all, then hides the editor once discarded', async () => {
@@ -279,13 +282,32 @@ describe('StoreProductListPanel', () => {
     expect(screen.getByLabelText('B 移出清單')).toBeChecked();
     expect(screen.getByLabelText('搜尋商品')).toBeInTheDocument();
     expect(screen.queryByTestId('store-product-sell-all-note')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('store-product-tools')).not.toBeInTheDocument();
     expect(hasUnsavedChanges()).toBe(true);
 
     await user.click(screen.getByRole('button', { name: '放棄變更' }));
     expect(await screen.findByTestId('store-product-sell-all-note')).toBeInTheDocument();
     expect(screen.queryByTestId('store-product-save-bar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('store-product-tools')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('搜尋商品')).not.toBeInTheDocument();
     expect(screen.queryByText('QA-B')).not.toBeInTheDocument();
     await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+  });
+
+  it('keeps an open import dialog when the store switches to sell-all', async () => {
+    const user = userEvent.setup();
+    const { service } = serviceFor();
+    render(<StoreProductListPanel currentStoreName="台南快閃店" service={service} />);
+    await screen.findByText('QA-A');
+    await user.click(screen.getByRole('button', { name: '從 Excel 匯入' }));
+    expect(await screen.findByRole('dialog', { name: /從 Excel 匯入商品清單/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '改為販售全部商品' }));
+    const scopeDialog = await screen.findByRole('dialog', { name: '切換販售範圍' });
+    await user.click(within(scopeDialog).getByRole('button', { name: '確定切換' }));
+
+    await waitFor(() => expect(screen.getByTestId('store-product-scope')).toHaveTextContent('販售全部商品'));
+    expect(screen.getByRole('dialog', { name: /從 Excel 匯入商品清單/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('store-product-tools')).not.toBeInTheDocument();
   });
 });
