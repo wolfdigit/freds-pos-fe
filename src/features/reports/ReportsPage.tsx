@@ -25,6 +25,10 @@ export function ReportsPage() {
     refreshOrders,
     setQuickDate,
     availableDatesWithOrders,
+    page,
+    pageCount,
+    pageTotal,
+    goToPage,
   } = useDailyReport();
 
   const isToday = selectedDate === taipeiToday();
@@ -209,6 +213,10 @@ export function ReportsPage() {
             showStoreColumn={allStores}
             storeNames={storeNames}
             onOrderUpdated={refreshOrders}
+            page={page}
+            pageCount={pageCount}
+            pageTotal={pageTotal}
+            onPageChange={goToPage}
           />
         </div>
       )}

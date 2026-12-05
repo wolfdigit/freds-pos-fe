@@ -10,6 +10,7 @@ import type {
   UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
+import type { DailyReportQuery, DailyReportTotals } from '@/types/report';
 import { httpClient } from './httpClient';
 
 /** Backend rejects pageSize above 100. Callers still receive every matching order. */
@@ -48,6 +49,9 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   setAmount(query, 'maxAmount', params.maxAmount);
   if (params.status && params.status !== 'all') query.set('status', params.status);
   setText(query, 'storeName', params.storeName?.trim());
+  if (params.paymentMethod && params.paymentMethod !== 'all') {
+    query.set('paymentMethod', params.paymentMethod);
+  }
   return query;
 }
 
@@ -133,6 +137,16 @@ export class HttpCheckoutService implements ICheckoutService {
     } catch {
       return null;
     }
+  }
+
+  async getDailyReport(params: DailyReportQuery): Promise<DailyReportTotals> {
+    const query = new URLSearchParams();
+    query.set('businessDate', params.businessDate);
+    setText(query, 'storeName', params.storeName?.trim());
+    if (params.paymentMethod && params.paymentMethod !== 'all') {
+      query.set('paymentMethod', params.paymentMethod);
+    }
+    return httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
   }
 
   async updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder> {

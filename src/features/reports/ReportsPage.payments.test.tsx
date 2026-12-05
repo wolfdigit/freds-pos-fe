@@ -5,6 +5,8 @@ import { useSessionStore } from '@/store/sessionStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
+import { stubDailyReportApis } from './test/stubDailyReportApis';
+import { buildDailyReportSummary } from './hooks/useDailyReport';
 
 const store = (name: string) => ({ name }) as StoreDto;
 
@@ -56,8 +58,22 @@ describe('ReportsPage 更改付款方式', () => {
       ],
     };
     let current = original;
-    const history = vi.spyOn(checkoutService, 'getOrderHistory').mockImplementation(async () => [current]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    const { daily, pages } = stubDailyReportApis([original]);
+    const refreshFromCurrent = async (params: { businessDate: string; paymentMethod?: 'cash' | 'all' | string }) => {
+      const { orders: _orders, ...totals } = buildDailyReportSummary(
+        [current],
+        params.businessDate,
+        (params.paymentMethod as 'all') ?? 'all',
+      );
+      return totals;
+    };
+    daily.mockImplementation(refreshFromCurrent as never);
+    pages.mockImplementation(async (params) => ({
+      items: [current],
+      page: params.page,
+      pageSize: params.pageSize,
+      total: 1,
+    }));
     const update = vi.spyOn(checkoutService, 'updateOrderPayments').mockImplementation(async () => {
       current = edited;
       return edited;
@@ -65,7 +81,7 @@ describe('ReportsPage 更改付款方式', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-a');
-    const calls = history.mock.calls.length;
+    const calls = pages.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     expect(await screen.findByTestId('order-payment-methods')).toHaveTextContent('現金');
     fireEvent.click(await screen.findByRole('button', { name: '更改付款方式' }));
@@ -77,7 +93,7 @@ describe('ReportsPage 更改付款方式', () => {
     expect(await screen.findByTestId('payment-change-history')).toHaveTextContent('現金 → 信用卡');
     expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('信用卡');
     expect(screen.getByTestId('order-payment-methods')).not.toHaveTextContent('現金');
-    await waitFor(() => expect(history.mock.calls.length).toBeGreaterThan(calls));
+    await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(calls));
     expect(screen.queryByTestId('edit-payments-modal')).toBeNull();
     expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
   });
@@ -85,10 +101,10 @@ describe('ReportsPage 更改付款方式', () => {
   it('shows the pill instead of the button when staff opens another store’s order', async () => {
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南門市')]);
-    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    stubDailyReportApis([order('t', '台南門市')]);
 
     render(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '台南門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     expect(await screen.findByText(/銷售時間：/)).toBeInTheDocument();
@@ -99,10 +115,10 @@ describe('ReportsPage 更改付款方式', () => {
   it('shows the button and no pill for admin on another store’s order', async () => {
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'admin' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南門市')]);
-    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('t', '台南門市')]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    stubDailyReportApis([order('t', '台南門市')]);
 
     const { container } = render(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '台南門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     const dialog = await screen.findByRole('dialog');

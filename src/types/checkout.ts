@@ -150,6 +150,8 @@ export interface OrderSearchParams {
    * 找不到門市時後端回 404 STORE_NOT_FOUND。不算限縮條件（見 hasOrderHistoryFilter）。
    */
   storeName?: string;
+  /** 只看含此付款方式的訂單。與日報表付款篩選相同；不送或 all = 不限。 */
+  paymentMethod?: PaymentMethodType | 'all';
 }
 
 /** getRecentOrders 的選項：storeName 只看那間門市（空白 = 全部門市）。 */

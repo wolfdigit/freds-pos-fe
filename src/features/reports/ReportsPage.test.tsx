@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { checkoutService, systemService } from '@/services';
+import { systemService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
+import { stubDailyReportApis } from './test/stubDailyReportApis';
 
 const store = (name: string) => ({ name }) as StoreDto;
 
@@ -38,14 +39,11 @@ describe('ReportsPage store buttons', () => {
   it('lists the login store, other stores, then 所有門市總計, and adds a store column only for all stores', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('台南快閃店'), store('奇可門市')]);
-    const history = vi
-      .spyOn(checkoutService, 'getOrderHistory')
-      .mockImplementation(async (params) =>
-        typeof params === 'object' && params.storeName
-          ? [order('a', params.storeName)]
-          : [order('a', '奇可門市'), order('b', '台南快閃店'), order('c', '台北旗艦店', 'branch-store')]
-      );
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    const { daily } = stubDailyReportApis([
+      order('a', '奇可門市'),
+      order('b', '台南快閃店'),
+      order('c', '台北旗艦店', 'branch-store'),
+    ]);
 
     render(<ReportsPage />);
     const tabs = screen.getByTestId('report-store-tabs');
@@ -62,7 +60,7 @@ describe('ReportsPage store buttons', () => {
 
     fireEvent.click(within(tabs).getByRole('button', { name: '所有門市總計' }));
     await screen.findByText('SO-b');
-    expect(history).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
     // 對不到現有門市的舊訂單門市留空，不顯示 branchName / branchId。
     expect(screen.getAllByTestId('report-order-store').map((cell) => cell.textContent).sort()).toEqual(['', '台南快閃店', '奇可門市']);
@@ -76,8 +74,7 @@ describe('ReportsPage store buttons', () => {
   it('leaves the store blank in the detail popup for an order of an unknown store', async () => {
     useSessionStore.setState({ storeName: '' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
-    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([order('c', '台北旗艦店', 'branch-store')]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    stubDailyReportApis([order('c', '台北旗艦店', 'branch-store')]);
 
     render(<ReportsPage />);
     await screen.findByText('SO-c');
@@ -98,7 +95,7 @@ describe('ReportsPage 點數折抵', () => {
     useSessionStore.setState({ storeName: '' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     const createdAt = new Date().toISOString();
-    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([
+    stubDailyReportApis([
       {
         id: 'p1',
         orderNumber: 'SO-points',
@@ -129,7 +126,6 @@ describe('ReportsPage 點數折抵', () => {
         updatedAt: createdAt,
       } as CheckoutOrder,
     ]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
     render(<ReportsPage />);
     await screen.findByText('SO-points');
@@ -156,7 +152,7 @@ describe('ReportsPage 點數折抵', () => {
     useSessionStore.setState({ storeName: '' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     const createdAt = new Date().toISOString();
-    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([
+    stubDailyReportApis([
       {
         id: 'm1',
         orderNumber: 'SO-markup',
@@ -186,7 +182,6 @@ describe('ReportsPage 點數折抵', () => {
         updatedAt: createdAt,
       } as CheckoutOrder,
     ]);
-    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
     render(<ReportsPage />);
     await screen.findByText('SO-markup');
