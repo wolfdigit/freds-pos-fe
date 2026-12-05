@@ -46,7 +46,7 @@ interface StoreProductListPanelProps {
  * 門市商品清單：選門市、搜尋整個商品目錄（後端分頁）、勾選加入或移出清單、從其他門市複製。
  * 勾選只先記在畫面上（換搜尋、篩選、頁數都保留），按「存檔」才一次送到後端。
  * 所有業務帳號都可以編輯清單與切換販售範圍。沒有依品牌或比例全選。
- * 「販售全部商品」時清單不生效，搜尋、存檔列與商品表先收起來，只留一行說明。
+ * 「販售全部商品」時清單不生效，搜尋、存檔列與商品表先收起來，改顯示空狀態面板。
  * 若還有未存檔勾選（例如剛從「只販售清單商品」切過來），編輯區留著，避免變更被藏住又擋住離開。
  */
 export function StoreProductListPanel({
@@ -386,13 +386,16 @@ export function StoreProductListPanel({
       {hideListEditor ? (
         <>
           {errorNotice}
-          <p
-            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs leading-5 text-zinc-500"
+          <div
+            className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 px-6 py-12 text-center"
             data-testid="store-product-sell-all-note"
             role="status"
           >
-            這間門市販售全部商品，不套用清單。改為「只販售清單商品」後即可編輯清單。
-          </p>
+            <p className="text-lg font-semibold text-zinc-100">這間門市販售全部商品</p>
+            <p className="mt-2 max-w-lg text-sm text-zinc-400">
+              不套用清單。改為「只販售清單商品」後即可編輯清單。
+            </p>
+          </div>
         </>
       ) : (
         <>

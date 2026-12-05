@@ -213,9 +213,10 @@ describe('StoreProductListPanel', () => {
     const { service } = serviceFor();
     render(<StoreProductListPanel currentStoreName="奇可門市" service={service} />);
 
-    expect(await screen.findByTestId('store-product-sell-all-note')).toHaveTextContent(
-      '這間門市販售全部商品，不套用清單。改為「只販售清單商品」後即可編輯清單。'
-    );
+    const note = await screen.findByTestId('store-product-sell-all-note');
+    expect(note).toHaveClass('min-h-64', 'py-12');
+    expect(within(note).getByText('這間門市販售全部商品')).toHaveClass('text-lg', 'font-semibold');
+    expect(within(note).getByText('不套用清單。改為「只販售清單商品」後即可編輯清單。')).toHaveClass('text-sm');
     expect(screen.queryByText(/清單可以先編輯好/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText('搜尋商品')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '文字搜尋' })).not.toBeInTheDocument();
