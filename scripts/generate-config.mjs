@@ -56,6 +56,10 @@ const googleClientId = (
   ''
 ).trim();
 
+const appTitle =
+  (process.env.VITE_APP_TITLE ?? process.env.APP_TITLE ?? '').trim() ||
+  "Fred's POS";
+
 const content = `/**
  * Runtime 運行期設定檔
  * 
@@ -75,9 +79,12 @@ window.__APP_CONFIG__ = {
 
   // Google Identity Services 網頁用戶端 ID。空字串代表登入未設定，業務畫面保持關閉。
   GOOGLE_CLIENT_ID: ${JSON.stringify(googleClientId)},
+
+  // 網頁標題（瀏覽器分頁顯示名稱）
+  APP_TITLE: ${JSON.stringify(appTitle)},
 };
 `;
 
 const targetPath = path.resolve('public/config.js');
 fs.writeFileSync(targetPath, content, 'utf-8');
-console.log(`✅ [Config Generated] USE_MOCK=${isUseMock}, API_BASE_URL=${JSON.stringify(apiBaseUrl)}, API_TIMEOUT_MS=${apiTimeoutMs}, GOOGLE_CLIENT_ID=${googleClientId ? 'set' : 'missing'}`);
+console.log(`✅ [Config Generated] USE_MOCK=${isUseMock}, API_BASE_URL=${JSON.stringify(apiBaseUrl)}, API_TIMEOUT_MS=${apiTimeoutMs}, GOOGLE_CLIENT_ID=${googleClientId ? 'set' : 'missing'}, APP_TITLE=${JSON.stringify(appTitle)}`);

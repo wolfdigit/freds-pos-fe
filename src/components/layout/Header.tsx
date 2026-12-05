@@ -145,7 +145,7 @@ export function Header() {
           title="回主選單"
           className="rounded-sm font-extrabold text-cyan-400 tracking-wider hover:text-cyan-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
-          FRED'S POS
+          {window.__APP_CONFIG__?.APP_TITLE?.trim() || "FRED'S POS"}
         </button>
         <span className="text-zinc-600">|</span>
 
