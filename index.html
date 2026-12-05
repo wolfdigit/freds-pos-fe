@@ -21,6 +21,14 @@
       })();
     </script>
     <script src="/config.js"></script>
+    <script>
+      (function() {
+        var title = window.__APP_CONFIG__ && window.__APP_CONFIG__.APP_TITLE;
+        if (typeof title === 'string' && title.trim()) {
+          document.title = title.trim();
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -6,6 +6,8 @@ export interface AppRuntimeConfig {
   API_TIMEOUT_MS?: number;
   /** Google Identity Services web client id. Empty means login is not configured. */
   GOOGLE_CLIENT_ID?: string;
+  /** Document title shown in the browser tab. */
+  APP_TITLE?: string;
 }
 
 interface GoogleCredentialResponse {

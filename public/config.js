@@ -17,4 +17,7 @@ window.__APP_CONFIG__ = {
 
   // Google Identity Services 網頁用戶端 ID。空字串代表登入未設定，業務畫面保持關閉。
   GOOGLE_CLIENT_ID: "",
+
+  // 網頁標題（瀏覽器分頁顯示名稱）
+  APP_TITLE: "Fred's POS",
 };
