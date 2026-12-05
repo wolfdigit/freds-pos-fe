@@ -73,4 +73,17 @@ describe('settings access', () => {
     const securityScroll = screen.getByTestId('security-accounts-scroll');
     expect(securityScroll).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto');
   });
+
+  it('defaults returned location to 退貨品 when creating a new store', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ userRole: 'admin', oauthUser: admin });
+    render(<SettingsPage />);
+
+    await user.click(await screen.findByRole('button', { name: '門市清單管理' }));
+    const returnedSelect = (await screen.findByLabelText(/退貨庫存點/)) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(returnedSelect.value).toBe('e1a10005-0000-4000-8000-000000000005');
+    });
+    expect(returnedSelect.selectedOptions[0]?.textContent).toBe('退貨品');
+  });
 });

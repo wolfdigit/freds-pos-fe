@@ -151,7 +151,9 @@ export function SettingsPage() {
     if (locations.length === 0) return;
     const firstId = locations[0].id;
     setNormalLocationId((current) => (locations.some((location) => location.id === current) ? current : firstId));
-    setReturnedLocationId((current) => (locations.some((location) => location.id === current) ? current : firstId));
+    // 退貨庫存點預設選系統地點「退貨品」，多數門市會共用它。
+    const returnedDefault = locations.find((location) => location.systemRole === 'defective')?.id ?? firstId;
+    setReturnedLocationId((current) => (locations.some((location) => location.id === current) ? current : returnedDefault));
     // 預購保留預設選系統地點「預購保留」，多數門市會共用它。
     const preorderDefault = locations.find((location) => location.systemRole === 'preorder')?.id ?? firstId;
     setPreorderLocationId((current) => (locations.some((location) => location.id === current) ? current : preorderDefault));
