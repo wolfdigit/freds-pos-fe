@@ -46,6 +46,8 @@ interface StoreProductListPanelProps {
  * 門市商品清單：選門市、搜尋整個商品目錄（後端分頁）、勾選加入或移出清單、從其他門市複製。
  * 勾選只先記在畫面上（換搜尋、篩選、頁數都保留），按「存檔」才一次送到後端。
  * 所有業務帳號都可以編輯清單與切換販售範圍。沒有依品牌或比例全選。
+ * 「販售全部商品」時清單不生效，搜尋、存檔列與商品表先收起來，只留一行說明。
+ * 若還有未存檔勾選（例如剛從「只販售清單商品」切過來），編輯區留著，避免變更被藏住又擋住離開。
  */
 export function StoreProductListPanel({
   currentStoreName,
@@ -56,6 +58,8 @@ export function StoreProductListPanel({
   const [stores, setStores] = useState<StoreDto[]>([]);
   const [storeName, setStoreName] = useState(currentStoreName);
   const [scope, setScope] = useState<StoreProductScope>('all');
+  // 這次回應所屬的門市。換門市後要等新的清單回應，避免沿用上一間的販售範圍。
+  const [scopeLoadedFor, setScopeLoadedFor] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const searchKeyword = useDebouncedValue(keyword);
   const [filter, setFilter] = useState<ListFilter>('all');
@@ -121,6 +125,7 @@ export function StoreProductListPanel({
       setTotal(result.total);
       setListedTotal(result.listedTotal);
       setScope(result.productScope);
+      setScopeLoadedFor(storeName);
     } catch (err) {
       if (requestId === latest.current) setError(errorMessage(err, '無法讀取門市商品清單'));
     } finally {
@@ -174,6 +179,22 @@ export function StoreProductListPanel({
     }
   };
 
+  const applyStore = (name: string) => {
+    const next = stores.find((row) => row.name === name);
+    if (next) {
+      setScope(storeProductScope(next));
+      setScopeLoadedFor(name);
+    } else {
+      setScopeLoadedFor(null);
+    }
+    // 先清掉上一間的列，避免販售全部商品的門市短暫露出別間的清單。
+    setItems([]);
+    setTotal(0);
+    setListedTotal(0);
+    setLoading(true);
+    setStoreName(name);
+  };
+
   const requestStoreChange = (name: string) => {
     if (name === storeName) return;
     if (dirty) {
@@ -181,14 +202,14 @@ export function StoreProductListPanel({
       setConfirm('switchStore');
       return;
     }
-    setStoreName(name);
+    applyStore(name);
   };
 
   const confirmStoreChange = () => {
     if (pendingStore) {
       setStaged(new Map());
       serverInList.current = new Map();
-      setStoreName(pendingStore);
+      applyStore(pendingStore);
     }
     setPendingStore(null);
     setConfirm(null);
@@ -237,6 +258,14 @@ export function StoreProductListPanel({
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const otherStores = stores.filter((row) => row.name !== storeName);
+  // 範圍還沒讀到，或還有未存檔勾選時，不收起編輯區。
+  const hideListEditor = scopeLoadedFor === storeName && scope === 'all' && !dirty;
+
+  const errorNotice = error ? (
+    <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-sm text-rose-200" role="alert">
+      {error}
+    </p>
+  ) : null;
 
   return (
     <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 space-y-5 max-w-4xl" data-testid="store-product-panel">
@@ -287,213 +316,222 @@ export function StoreProductListPanel({
         </div>
       </div>
 
-      {scope === 'all' && (
-        <p className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400" role="status">
-          這間門市目前販售全部商品。清單可以先編輯好，切換為「只販售清單商品」後才生效。
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-        <label className="text-sm text-zinc-300">
-          從其他門市複製清單 <span className="text-rose-400">*</span>
-          <select
-            aria-label="複製來源門市"
-            value={copySource}
-            onChange={(event) => setCopySource(event.target.value)}
-            className="mt-1 block w-56 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100"
-          >
-            <option value="">選擇來源門市</option>
-            {otherStores.map((store) => (
-              <option key={store.name} value={store.name}>
-                {store.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 pb-2 text-sm text-zinc-300">
-          <input type="checkbox" checked={copyReplace} onChange={(event) => setCopyReplace(event.target.checked)} />
-          取代（移除來源沒有的商品）
-        </label>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!copySource || busy || dirty}
-          title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
-          onClick={() => setConfirm('copy')}
-        >
-          複製
-        </Button>
-        {dirty && <span className="pb-2 text-xs text-amber-300">有未存檔的勾選，請先存檔或放棄後再複製</span>}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-zinc-200">從 Excel 匯入（開新門市）</p>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            用 POS 商品建檔 Excel 一次建立商品、加入這間門市的清單，並把庫存量加到門市可售庫存點。匯入前會先預覽。
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportCsvButton
-            path={`/system/stores/${encodeURIComponent(storeName)}/products/export`}
-            params={{
-              keyword: searchKeyword.trim() || undefined,
-              inList: inListParam(filter),
-            }}
-            fallbackFilename="store-products.csv"
-            testId="export-store-products"
-            disabled={!storeName || busy}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!storeName || busy || dirty}
-            title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
-            onClick={() => setImportOpen(true)}
-          >
-            從 Excel 匯入
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-start gap-3">
-        <BarcodeTextSearchInput
-          ariaLabel="搜尋商品"
-          value={keyword}
-          onChange={setKeyword}
-          barcodePlaceholder="掃描或輸入數字條碼..."
-          textPlaceholder="搜尋貨號 / 品名 / 廠牌..."
-          className="flex-1 min-w-[260px]"
-          inputClassName="rounded-xl py-2"
-        />
-        <select
-          aria-label="清單篩選"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value as ListFilter)}
-          className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-cyan-300"
-        >
-          {FILTER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div
-        className={
-          dirty
-            ? 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3'
-            : 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3'
-        }
-        data-testid="store-product-save-bar"
-      >
-        <span className="text-sm text-zinc-300" role="status">
-          {dirty ? (
-            <>
-              未存檔變更 <strong className="font-mono text-amber-300">{staged.size}</strong> 項（加入 {stagedAdd.length}、移出{' '}
-              {stagedRemove.length}），存檔後清單約 {Math.max(0, listedTotal + stagedAdd.length - stagedRemove.length)} 項
-            </>
-          ) : (
-            '沒有未存檔的變更'
-          )}
-          {tooMany && (
-            <span className="ml-2 text-rose-300">一次最多存 {STORE_PRODUCT_BATCH_MAX} 項，請分批存檔</span>
-          )}
-        </span>
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" disabled={!dirty || busy} onClick={discardChanges}>
-            放棄變更
-          </Button>
-          <Button size="sm" variant="primary" disabled={!dirty || busy || tooMany} loading={busy && dirty} onClick={() => void save()}>
-            存檔
-          </Button>
-        </div>
-      </div>
-
-      {error && (
-        <p className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-sm text-rose-200" role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-x-auto">
-        {loading && items.length === 0 ? (
-          <div className="flex justify-center py-8">
-            <Spinner />
+      <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2" data-testid="store-product-tools">
+        <div className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <label className="block min-w-0 text-sm text-zinc-300">
+            從其他門市複製清單 <span className="text-rose-400">*</span>
+            <select
+              aria-label="複製來源門市"
+              value={copySource}
+              onChange={(event) => setCopySource(event.target.value)}
+              className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100"
+            >
+              <option value="">選擇來源門市</option>
+              {otherStores.map((store) => (
+                <option key={store.name} value={store.name}>
+                  {store.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label className="flex items-center gap-2 text-sm text-zinc-300">
+              <input type="checkbox" checked={copyReplace} onChange={(event) => setCopyReplace(event.target.checked)} />
+              取代（移除來源沒有的商品）
+            </label>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!copySource || busy || dirty}
+              title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
+              onClick={() => setConfirm('copy')}
+            >
+              複製
+            </Button>
+            {dirty && <span className="text-xs text-amber-300">有未存檔的勾選，請先存檔或放棄後再複製</span>}
           </div>
-        ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-zinc-500">沒有符合的商品</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-zinc-900 text-xs text-zinc-400">
-              <tr>
-                <th className="w-16 px-3 py-2 text-left">清單</th>
-                <th className="px-3 py-2 text-left">貨號</th>
-                <th className="px-3 py-2 text-left">品名</th>
-                <th className="px-3 py-2 text-left">廠牌</th>
-                <th className="px-3 py-2 text-right">售價</th>
-                <th className="px-3 py-2 text-left">加入</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/80">
-              {items.map((item) => {
-                const inList = effectiveInList(item);
-                const changed = staged.has(item.productId);
-                return (
-                  <tr
-                    key={item.productId}
-                    className={changed ? 'bg-amber-950/30' : inList ? 'bg-cyan-950/20' : undefined}
-                  >
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`${item.sku} ${inList ? '移出清單' : '加入清單'}`}
-                        checked={inList}
-                        disabled={busy}
-                        onChange={() => toggle(item)}
-                        className="h-4 w-4 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-mono text-zinc-200">{item.sku}</td>
-                    <td className="px-3 py-2 text-zinc-100">{item.name}</td>
-                    <td className="px-3 py-2 text-zinc-400">{item.brand}</td>
-                    <td className="px-3 py-2 text-right font-mono text-zinc-300">{formatCurrency(item.listPrice)}</td>
-                    <td className="px-3 py-2 text-xs text-zinc-500">
-                      {changed ? (
-                        <span className="font-bold text-amber-300">{inList ? '待加入（未存檔）' : '待移出（未存檔）'}</span>
-                      ) : item.inList ? (
-                        (item.addedBy ?? '')
-                      ) : (
-                        ''
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </div>
 
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <span>
-          共 {total} 項 · 第 {page} / {pageCount} 頁
-        </span>
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
-            上一頁
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={page >= pageCount || loading}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            下一頁
-          </Button>
+        <div className="flex h-full min-w-0 flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-zinc-200">從 Excel 匯入（開新門市）</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
+              用 POS 商品建檔 Excel 一次建立商品、加入這間門市的清單，並把庫存量加到門市可售庫存點。匯入前會先預覽。
+            </p>
+          </div>
+          <div className="mt-auto flex flex-wrap items-center gap-2">
+            <ExportCsvButton
+              path={`/system/stores/${encodeURIComponent(storeName)}/products/export`}
+              params={{
+                keyword: searchKeyword.trim() || undefined,
+                inList: inListParam(filter),
+              }}
+              fallbackFilename="store-products.csv"
+              testId="export-store-products"
+              disabled={!storeName || busy}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!storeName || busy || dirty}
+              title={dirty ? '請先存檔或放棄未存檔的勾選' : undefined}
+              onClick={() => setImportOpen(true)}
+            >
+              從 Excel 匯入
+            </Button>
+          </div>
         </div>
       </div>
+
+      {hideListEditor ? (
+        <>
+          {errorNotice}
+          <p
+            className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs leading-5 text-zinc-500"
+            data-testid="store-product-sell-all-note"
+            role="status"
+          >
+            這間門市販售全部商品，不套用清單。改為「只販售清單商品」後即可編輯清單。
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start gap-3">
+            <BarcodeTextSearchInput
+              ariaLabel="搜尋商品"
+              value={keyword}
+              onChange={setKeyword}
+              barcodePlaceholder="掃描或輸入數字條碼..."
+              textPlaceholder="搜尋貨號 / 品名 / 廠牌..."
+              className="flex-1 min-w-[260px]"
+              inputClassName="rounded-xl py-2"
+            />
+            <select
+              aria-label="清單篩選"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as ListFilter)}
+              className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-cyan-300"
+            >
+              {FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div
+            className={
+              dirty
+                ? 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3'
+                : 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3'
+            }
+            data-testid="store-product-save-bar"
+          >
+            <span className="text-sm text-zinc-300" role="status">
+              {dirty ? (
+                <>
+                  未存檔變更 <strong className="font-mono text-amber-300">{staged.size}</strong> 項（加入 {stagedAdd.length}、移出{' '}
+                  {stagedRemove.length}），存檔後清單約 {Math.max(0, listedTotal + stagedAdd.length - stagedRemove.length)} 項
+                </>
+              ) : (
+                '沒有未存檔的變更'
+              )}
+              {tooMany && (
+                <span className="ml-2 text-rose-300">一次最多存 {STORE_PRODUCT_BATCH_MAX} 項，請分批存檔</span>
+              )}
+            </span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" disabled={!dirty || busy} onClick={discardChanges}>
+                放棄變更
+              </Button>
+              <Button size="sm" variant="primary" disabled={!dirty || busy || tooMany} loading={busy && dirty} onClick={() => void save()}>
+                存檔
+              </Button>
+            </div>
+          </div>
+
+          {errorNotice}
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-x-auto">
+            {loading && items.length === 0 ? (
+              <div className="flex justify-center py-8">
+                <Spinner />
+              </div>
+            ) : items.length === 0 ? (
+              <p className="py-8 text-center text-sm text-zinc-500">沒有符合的商品</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-zinc-900 text-xs text-zinc-400">
+                  <tr>
+                    <th className="w-16 px-3 py-2 text-left">清單</th>
+                    <th className="px-3 py-2 text-left">貨號</th>
+                    <th className="px-3 py-2 text-left">品名</th>
+                    <th className="px-3 py-2 text-left">廠牌</th>
+                    <th className="px-3 py-2 text-right">售價</th>
+                    <th className="px-3 py-2 text-left">加入</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/80">
+                  {items.map((item) => {
+                    const inList = effectiveInList(item);
+                    const changed = staged.has(item.productId);
+                    return (
+                      <tr
+                        key={item.productId}
+                        className={changed ? 'bg-amber-950/30' : inList ? 'bg-cyan-950/20' : undefined}
+                      >
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`${item.sku} ${inList ? '移出清單' : '加入清單'}`}
+                            checked={inList}
+                            disabled={busy}
+                            onChange={() => toggle(item)}
+                            className="h-4 w-4 cursor-pointer"
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-mono text-zinc-200">{item.sku}</td>
+                        <td className="px-3 py-2 text-zinc-100">{item.name}</td>
+                        <td className="px-3 py-2 text-zinc-400">{item.brand}</td>
+                        <td className="px-3 py-2 text-right font-mono text-zinc-300">{formatCurrency(item.listPrice)}</td>
+                        <td className="px-3 py-2 text-xs text-zinc-500">
+                          {changed ? (
+                            <span className="font-bold text-amber-300">{inList ? '待加入（未存檔）' : '待移出（未存檔）'}</span>
+                          ) : item.inList ? (
+                            (item.addedBy ?? '')
+                          ) : (
+                            ''
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>
+              共 {total} 項 · 第 {page} / {pageCount} 頁
+            </span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+                上一頁
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={page >= pageCount || loading}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                下一頁
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
 
       <Modal
         open={confirm === 'copy'}
