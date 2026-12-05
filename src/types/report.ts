@@ -65,8 +65,10 @@ export interface DailyReportSummary {
   totalRevenue: number;
   /** 銷售品項總件數 (正數品項加總) */
   totalSoldQuantity: number;
-  /** 折扣與折讓總額 */
+  /** 折讓（手動改價）總額，不含點數折抵。減價為正。 */
   totalDiscountAmount: number;
+  /** 點數折抵總額。有點數旗標的列 Σ min(原價, 360) × 數量（扣到 0 為止）；退貨為負。 */
+  totalPointsDiscountAmount: number;
   /** 各付款方式統計分析 */
   paymentStats: PaymentMethodStat[];
   /** 當日結帳訂單清單 (符合篩選) */

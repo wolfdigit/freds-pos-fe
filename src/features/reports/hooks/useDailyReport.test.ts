@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { checkoutService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import { shiftYmd, taipeiToday } from '@/utils/date';
-import { businessDateQuery, useDailyReport } from './useDailyReport';
+import { businessDateQuery, reportDiscountSplit, useDailyReport } from './useDailyReport';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_OPTIONS, paymentMethodLabel } from '@/types/report';
 
 function taipeiDay(offsetDays: number): string {
@@ -132,6 +132,7 @@ describe('useDailyReport', () => {
     expect(s.totalRevenue).toBe(800);
     expect(s.totalSoldQuantity).toBe(3);
     expect(s.totalDiscountAmount).toBe(100);
+    expect(s.totalPointsDiscountAmount).toBe(0);
     expect([s.totalReturnedQuantity, s.totalReturnOrdersCount, s.totalRefundAmount]).toEqual([1, 1, 200]);
     expect([s.cashInflow, s.cashOutflow, s.totalCashAmount]).toEqual([600, 200, 400]);
 
@@ -143,6 +144,44 @@ describe('useDailyReport', () => {
     expect(byType.cash.percentage).toBeCloseTo(40);
     expect(byType.line_pay.percentage).toBeCloseTo(30);
     expect(byType.credit_card_online.percentage).toBeCloseTo(10);
+  });
+
+  it('splits 點數折抵 from 折讓 and nets a returned points line', async () => {
+    const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([
+      {
+        // 400 元點數折抵後再改成 0：點數 360、折讓 40（與後端結帳拆分相同）。
+        id: 'o1', orderNumber: 'SO-1', createdAt: at(10), totalAmount: 0, discountAmount: 40, pointsDiscountAmount: 360,
+        items: [{ originalPrice: 400, unitPrice: 0, quantity: 1, subtotal: 0, pointsDiscountApplied: true }],
+        payments: [{ type: 'cash', name: '現金', amount: 0 }],
+      },
+      {
+        id: 'o2', orderNumber: 'SO-2', createdAt: at(11), totalAmount: 140, discountAmount: 0, pointsDiscountAmount: 360,
+        items: [{ originalPrice: 500, unitPrice: 140, quantity: 1, subtotal: 140, pointsDiscountApplied: true }],
+        payments: [{ type: 'cash', name: '現金', amount: 140 }],
+      },
+      {
+        // 退回上一張的點數折抵列
+        id: 'o3', orderNumber: 'SO-3', createdAt: at(12), totalAmount: -140, discountAmount: 0, pointsDiscountAmount: -360,
+        items: [{ originalPrice: 500, unitPrice: 140, quantity: -1, subtotal: -140, pointsDiscountApplied: true }],
+        payments: [{ type: 'cash', name: '現金', amount: -140 }],
+      },
+      {
+        // 沒有原價時退回訂單上的欄位
+        id: 'o4', orderNumber: 'SO-4', createdAt: at(13), totalAmount: 80, discountAmount: 20, pointsDiscountAmount: 0,
+        items: [{ quantity: 1, subtotal: 80 }],
+        payments: [{ type: 'cash', name: '現金', amount: 80 }],
+      },
+    ] as never);
+    const { result } = renderHook(() => useDailyReport());
+    act(() => result.current.setSelectedDate('2026-08-23'));
+    await waitFor(() => expect(result.current.summary.totalOrdersCount).toBe(4));
+
+    const s = result.current.summary;
+    expect(s.totalDiscountAmount).toBe(60);
+    expect(s.totalPointsDiscountAmount).toBe(360);
+    expect(s.totalRevenue).toBe(80);
   });
 });
 
@@ -235,5 +274,23 @@ describe('payment method labels', () => {
     expect(paymentMethodLabel('credit_card_online', '信用卡(線上)')).toBe('官網刷卡');
     expect(paymentMethodLabel('gift_card', '禮券')).toBe('禮券');
     expect(paymentMethodLabel('gift_card')).toBe('gift_card');
+  });
+});
+
+describe('reportDiscountSplit', () => {
+  it('keeps leftover manual adjustment in 折讓 and caps 點數折抵 at 360 per unit', () => {
+    expect(reportDiscountSplit({
+      discountAmount: 40,
+      pointsDiscountAmount: 400,
+      items: [{ originalPrice: 400, unitPrice: 0, quantity: 1, pointsDiscountApplied: true }],
+    } as never)).toEqual({ discount: 40, points: 360 });
+  });
+
+  it('falls back to stored amounts when line prices have no originalPrice', () => {
+    expect(reportDiscountSplit({
+      discountAmount: 100,
+      pointsDiscountAmount: 360,
+      items: [{ quantity: 1, unitPrice: 140, subtotal: 140 }],
+    } as never)).toEqual({ discount: 100, points: 360 });
   });
 });

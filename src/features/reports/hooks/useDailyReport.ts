@@ -5,6 +5,7 @@ import type { DailyReportSummary, PaymentMethodStat } from '@/types/report';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { isYmd, shiftYmd, taipeiDate, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
+import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { useSessionStore } from '@/store/sessionStore';
 import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } from '../reportStoreFilter';
 
@@ -21,6 +22,23 @@ export function businessDateQuery(date: string): { businessDate: string } | null
 
 function storeParam(storeName: string | undefined): { storeName?: string } {
   return storeName ? { storeName } : {};
+}
+
+/**
+ * 日報表的折讓與點數折抵。有原價時用 orderAmountBreakdown 拆開，
+ * 折讓不含點數折抵（與後端結帳寫入的 discountAmount 相同）。
+ * 測試或舊資料沒有原價時，改用訂單上已算好的欄位。
+ */
+export function reportDiscountSplit(order: CheckoutOrder): { discount: number; points: number } {
+  const breakdown = orderAmountBreakdown(order.items);
+  const canSplit = order.items.some(
+    (item) => typeof item.originalPrice === 'number' && Number.isFinite(item.originalPrice),
+  );
+  if (canSplit) {
+    // priceAdjustment 減價為負；報表折讓與 discountAmount 一樣用正數表示減價。
+    return { discount: -breakdown.priceAdjustment, points: breakdown.pointsDiscount };
+  }
+  return { discount: order.discountAmount, points: order.pointsDiscountAmount ?? 0 };
 }
 
 export function useDailyReport() {
@@ -156,10 +174,13 @@ export function useDailyReport() {
     let totalRevenue = 0;
     let totalSoldQuantity = 0;
     let totalDiscountAmount = 0;
+    let totalPointsDiscountAmount = 0;
 
     for (const order of filteredOrders) {
       totalRevenue = safeAdd(totalRevenue, order.totalAmount);
-      totalDiscountAmount = safeAdd(totalDiscountAmount, order.discountAmount);
+      const { discount, points } = reportDiscountSplit(order);
+      totalDiscountAmount = safeAdd(totalDiscountAmount, discount);
+      totalPointsDiscountAmount = safeAdd(totalPointsDiscountAmount, points);
       for (const item of order.items) {
         if (item.quantity > 0) {
           totalSoldQuantity += item.quantity;
@@ -214,6 +235,7 @@ export function useDailyReport() {
       totalRevenue,
       totalSoldQuantity,
       totalDiscountAmount,
+      totalPointsDiscountAmount,
       paymentStats,
       orders: filteredOrders,
     };
