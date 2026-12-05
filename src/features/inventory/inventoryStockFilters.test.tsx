@@ -84,7 +84,7 @@ describe('inventory page stock filters', () => {
     render(<InventoryPage />);
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
 
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: '庫存狀況' });
     const expected: Array<[string, string]> = [
       ['STORE_LOW', 'loginStoreQuantityMax=2'],
       ['WAREHOUSE_LOW', 'locationId=loc-wh&locationQuantityMax=2'],
@@ -110,7 +110,7 @@ describe('inventory page stock filters', () => {
     render(<InventoryPage />);
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
     const before = productCalls().length;
-    await user.selectOptions(screen.getByRole('combobox'), 'WAREHOUSE_LOW');
+    await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'WAREHOUSE_LOW');
     await waitFor(() => expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument());
     expect(productCalls()).toHaveLength(before);
   });
@@ -125,7 +125,7 @@ describe('inventory page stock filters', () => {
     expect(screen.queryByRole('button', { name: '儲存庫存變更' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '商品庫存管理' }).textContent).not.toContain('未儲存');
 
-    await user.selectOptions(screen.getByRole('combobox'), 'STORE_LOW');
+    await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'STORE_LOW');
     expect(await screen.findByText('車-LOW-1')).toBeInTheDocument();
     expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument();
     expect(screen.queryByText('車-ALL-2')).not.toBeInTheDocument();

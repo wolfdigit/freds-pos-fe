@@ -60,6 +60,21 @@ describe('paged product and stock summary requests', () => {
     ]);
   });
 
+  it('sends status only for the delisted and all views, so the default request stays unchanged', async () => {
+    handler = () => json({ items: [], page: 1, pageSize: 50, total: 0 });
+    const service = new HttpProductService();
+    await service.searchProductPage({ page: 1, pageSize: 50 });
+    await service.searchProductPage({ status: 'active', page: 1, pageSize: 50 });
+    await service.searchProductPage({ status: 'deleted', page: 1, pageSize: 50 });
+    await service.searchProductPage({ status: 'all', page: 1, pageSize: 50 });
+    expect(calls).toEqual([
+      'GET /api/v1/products?page=1&pageSize=50',
+      'GET /api/v1/products?page=1&pageSize=50',
+      'GET /api/v1/products?status=deleted&page=1&pageSize=50',
+      'GET /api/v1/products?status=all&page=1&pageSize=50',
+    ]);
+  });
+
   it('sends page and pageSize with the filters and reads the paged body', async () => {
     handler = () => json({ items: [row('p3')], page: 2, pageSize: 2, total: 3 });
     const result = await new HttpProductService().searchProductPage({

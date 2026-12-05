@@ -72,8 +72,13 @@ export function productAvailability(
   return 'available';
 }
 
+/** 商品清單的上架狀態篩選：active 上架中（預設）、deleted 已下架、all 全部。 */
+export type ProductStatusFilter = 'active' | 'deleted' | 'all';
+
 export interface ProductSearchParams {
   keyword?: string;
+  /** 不帶 = 只列上架中的商品。 */
+  status?: ProductStatusFilter;
   scale?: ModelScale | 'ALL' | string;
   brand?: string | 'ALL';
   /** 只留 totalInventory > 0 的商品。 */
@@ -186,6 +191,8 @@ export interface UpdateProductRequest {
   imageUrl?: string;
   listPrice?: number;
   note?: string;
+  /** deleted = 下架，active = 重新上架。 */
+  status?: 'active' | 'deleted';
 }
 
 export function inventoryQuantity(product: Pick<Product, 'inventories'> | null | undefined, locationId: string): number {
