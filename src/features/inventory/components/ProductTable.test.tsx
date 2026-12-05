@@ -98,5 +98,10 @@ describe('ProductTable read-only stock', () => {
     await screen.findByRole('columnheader', { name: '門市現貨' });
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).queryByText('已下架') !== null)).toEqual([false, true, false]);
+    expect(screen.queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    const badge = within(rows[1]).getByText('已下架');
+    expect(badge).toHaveClass('bg-rose-950', 'text-rose-300');
+    expect(badge.tagName).toBe('SPAN');
   });
 });

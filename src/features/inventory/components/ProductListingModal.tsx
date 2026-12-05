@@ -33,10 +33,12 @@ interface ProductDelistModalProps {
   product: Product | null;
   onClose: () => void;
   onSuccess: () => void;
+  /** 疊在編輯商品視窗上時要高過它。 */
+  zIndexClassName?: string;
 }
 
 /** 下架前的確認視窗。 */
-export function ProductDelistModal({ product, onClose, onSuccess }: ProductDelistModalProps) {
+export function ProductDelistModal({ product, onClose, onSuccess, zIndexClassName }: ProductDelistModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inFlight = useRef(false);
@@ -59,7 +61,7 @@ export function ProductDelistModal({ product, onClose, onSuccess }: ProductDelis
   };
 
   return (
-    <Modal open onClose={onClose} title="下架商品">
+    <Modal open onClose={onClose} title="下架商品" zIndexClassName={zIndexClassName}>
       <div className="space-y-4 text-base text-zinc-200">
         <p>
           確定要下架 <span className="font-mono font-bold text-cyan-300">{product.sku}</span> {product.name}？

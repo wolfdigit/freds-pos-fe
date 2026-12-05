@@ -42,8 +42,11 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onAddToCart?: (product: Product) => void;
   onEdit?: (product: Product) => void;
-  /** 庫存頁傳入後出現「下架」（已下架的商品是「重新上架」）。呼叫端自己確認並送出。 */
-  onToggleListing?: (product: Product) => void;
+  /**
+   * 庫存頁傳入後，已下架商品在原本「下架／重新上架」按鈕的位置顯示紅色「已下架」。
+   * 上架中的商品這個位置留空。上下架改在編輯商品資訊裡操作。結帳頁不傳。
+   */
+  showDelistedMarker?: boolean;
   onViewLogs?: (product: Product) => void;
   /** 庫存頁傳入後，庫存狀況標題列出現調撥；結帳頁不傳，按鈕不會出現。 */
   onTransfer?: (product: Product) => void;
@@ -69,7 +72,7 @@ export function ProductDetailModal({
   onClose,
   onAddToCart,
   onEdit,
-  onToggleListing,
+  showDelistedMarker = false,
   onViewLogs,
   onTransfer,
   showAddToCart = true,
@@ -366,23 +369,12 @@ export function ProductDetailModal({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {onToggleListing && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  onToggleListing(currentProduct);
-                  onClose();
-                }}
-                className={
-                  delisted
-                    ? 'text-sm font-semibold text-emerald-300 border-emerald-700/60 hover:bg-emerald-950/40'
-                    : 'text-sm font-semibold text-rose-300 border-rose-700/60 hover:bg-rose-950/40'
-                }
-              >
-                {delisted ? '重新上架' : '下架'}
-              </Button>
+            {showDelistedMarker && delisted && (
+              <span data-testid="delisted-marker" className="inline-flex">
+                <Badge color="rose" className="px-3 py-1.5 text-sm font-semibold">
+                  已下架
+                </Badge>
+              </span>
             )}
             {onEdit && (
               <Button
