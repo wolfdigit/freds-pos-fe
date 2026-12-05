@@ -13,6 +13,7 @@ import { useToastStore } from '@/components/feedback/toastStore';
 import { useThemeStore } from '@/store/themeStore';
 import { switchLoginStore, useAuthStore } from '@/store/authStore';
 import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
+import { clearBrowserStorage, confirmLogoutClearStorage } from '@/auth/confirmLogout';
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -123,10 +124,14 @@ export function Header() {
       return;
     }
     if (!confirmDiscardUnsavedChanges()) return;
+    if (!confirmLogoutClearStorage()) return;
     setLoggingOut(true);
     void logout()
       .then(() => {
-        const message = useAuthStore.getState().errorMessage;
+        const { phase, errorMessage: message } = useAuthStore.getState();
+        if (phase === 'anonymous') {
+          clearBrowserStorage();
+        }
         if (message) showToast(message, 'error');
       })
       .finally(() => setLoggingOut(false));

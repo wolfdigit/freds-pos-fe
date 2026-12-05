@@ -4,6 +4,7 @@ import { errorMessage } from '@/auth/businessError';
 import { storeSwitchNotice } from '@/auth/storeSwitch';
 import { readPersistedCart } from '@/auth/cartPersistence';
 import { loadLoginStores } from '@/auth/storePrefetch';
+import { clearBrowserStorage, confirmLogoutClearStorage } from '@/auth/confirmLogout';
 import { locationService, systemService } from '@/services';
 import type { InventoryLocationDto } from '@/types/inventory';
 import { Button } from '@/components/common/Button';
@@ -27,6 +28,7 @@ export function StoreSelectScreen() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const [normalLocationId, setNormalLocationId] = useState('');
   const [returnedLocationId, setReturnedLocationId] = useState('');
+  const [preorderLocationId, setPreorderLocationId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pendingStore, setPendingStore] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -62,13 +64,16 @@ export function StoreSelectScreen() {
       .then((rows) => {
         setLocations(rows);
         const firstId = rows[0]?.id ?? '';
+        const defaultPreorderId = rows.find((row) => row.systemRole === 'preorder')?.id ?? firstId;
         setNormalLocationId((current) => (rows.some((row) => row.id === current) ? current : firstId));
         setReturnedLocationId((current) => (rows.some((row) => row.id === current) ? current : firstId));
+        setPreorderLocationId((current) => (rows.some((row) => row.id === current) ? current : defaultPreorderId));
       })
       .catch((err: unknown) => {
         setLocations([]);
         setNormalLocationId('');
         setReturnedLocationId('');
+        setPreorderLocationId('');
         setLocationError(errorMessage(err, '無法讀取庫存點'));
       })
       .finally(() => setLocationsLoading(false));
@@ -100,8 +105,8 @@ export function StoreSelectScreen() {
   const createFirstStore = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = newStoreName.trim();
-    if (!name || !normalLocationId || !returnedLocationId) {
-      setError('請填寫門市名稱，並選擇正常貨與退貨庫存點');
+    if (!name || !normalLocationId || !returnedLocationId || !preorderLocationId) {
+      setError('請填寫門市名稱，並選擇正常貨、退貨與預購保留庫存點');
       return;
     }
     if (busyRef.current || loggingOut) return;
@@ -115,6 +120,7 @@ export function StoreSelectScreen() {
         name,
         inventoryLocationId: normalLocationId,
         returnedInventoryLocationId: returnedLocationId,
+        preorderInventoryLocationId: preorderLocationId,
       });
       try {
         await selectStore(name);
@@ -204,7 +210,20 @@ export function StoreSelectScreen() {
                       ))}
                     </select>
                   </label>
-                  <p className="text-xs text-zinc-500">兩個可以選同一個庫存點。</p>
+                  <label className="block text-sm text-zinc-300" htmlFor="first-store-preorder">
+                    預購保留庫存點 <span className="text-rose-400">*</span>
+                    <select
+                      id="first-store-preorder"
+                      value={preorderLocationId}
+                      onChange={(event) => setPreorderLocationId(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2"
+                    >
+                      {locations.map((location) => (
+                        <option key={`preorder-${location.id}`} value={location.id}>{location.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-xs text-zinc-500">三個可以選同一個庫存點。</p>
                 </>
               )}
               <Button
@@ -266,8 +285,17 @@ export function StoreSelectScreen() {
             disabled={submitting}
             onClick={() => {
               if (loggingOut || submitting) return;
+              if (!confirmLogoutClearStorage()) return;
               setLoggingOut(true);
-              void logout().finally(() => setLoggingOut(false));
+              void logout()
+                .then(() => {
+                  const { phase, errorMessage: message } = useAuthStore.getState();
+                  if (phase === 'anonymous') {
+                    clearBrowserStorage();
+                  }
+                  if (message) showToast(message, 'error');
+                })
+                .finally(() => setLoggingOut(false));
             }}
           >
             {loggingOut ? '登出中...' : '登出'}
