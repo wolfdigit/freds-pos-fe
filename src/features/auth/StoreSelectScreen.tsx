@@ -64,9 +64,10 @@ export function StoreSelectScreen() {
       .then((rows) => {
         setLocations(rows);
         const firstId = rows[0]?.id ?? '';
+        const defaultReturnedId = rows.find((row) => row.systemRole === 'defective')?.id ?? firstId;
         const defaultPreorderId = rows.find((row) => row.systemRole === 'preorder')?.id ?? firstId;
         setNormalLocationId((current) => (rows.some((row) => row.id === current) ? current : firstId));
-        setReturnedLocationId((current) => (rows.some((row) => row.id === current) ? current : firstId));
+        setReturnedLocationId((current) => (rows.some((row) => row.id === current) ? current : defaultReturnedId));
         setPreorderLocationId((current) => (rows.some((row) => row.id === current) ? current : defaultPreorderId));
       })
       .catch((err: unknown) => {
