@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { BrandCombobox } from './BrandCombobox';
-import type { ModelScale, Product, UpdateProductRequest } from '@/types/product';
+import { isDelistedProduct, type ModelScale, type Product, type UpdateProductRequest } from '@/types/product';
 import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
 import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
+import { ProductDelistModal, setProductListed } from './ProductListingModal';
 
 interface ProductEditModalProps {
   product: Product | null;
@@ -33,6 +34,18 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
   const [note, setNote] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // null 代表跟著商品目前的狀態；下架／重新上架成功後改寫，視窗不必關掉就能看到新狀態。
+  const [listingOverride, setListingOverride] = useState<boolean | null>(null);
+  const [confirmingDelist, setConfirmingDelist] = useState(false);
+  const [isRelisting, setIsRelisting] = useState(false);
+  const relistLock = useRef(false);
+  // 確認下架的視窗也聽 Esc。這段為 true 時，編輯視窗自己的關閉要讓給確認視窗。
+  const delistGuard = useRef(false);
+
+  const requestClose = useCallback(() => {
+    if (delistGuard.current) return;
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (product) {
@@ -48,6 +61,46 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
       setNote(product.note || '');
     }
   }, [product]);
+
+  useEffect(() => {
+    setListingOverride(null);
+    setConfirmingDelist(false);
+    delistGuard.current = false;
+  }, [product?.id, product?.status, product?.deleted]);
+
+  const listed = listingOverride ?? (product ? !isDelistedProduct(product) : true);
+
+  const handleRelist = async () => {
+    if (!product || relistLock.current) return;
+    relistLock.current = true;
+    setIsRelisting(true);
+    try {
+      if (await setProductListed(product, true, showToast)) {
+        setListingOverride(true);
+        onSuccess();
+      }
+    } finally {
+      relistLock.current = false;
+      setIsRelisting(false);
+    }
+  };
+
+  const handleListingClick = () => {
+    if (listed) {
+      delistGuard.current = true;
+      setConfirmingDelist(true);
+      return;
+    }
+    void handleRelist();
+  };
+
+  const closeDelistConfirm = () => {
+    setConfirmingDelist(false);
+    // 同一個 Esc 還會輪到編輯視窗的監聽；等這輪結束再放開，避免兩個視窗一起關。
+    queueMicrotask(() => {
+      delistGuard.current = false;
+    });
+  };
 
   if (!product) return null;
 
@@ -101,9 +154,42 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
     }
   };
 
+  const busy = isSubmitting || isRelisting;
+
   return (
-    <Modal open={!!product} onClose={onClose} title={`編輯商品資訊：${product.sku}`}>
-      <form onSubmit={handleSubmit} className="space-y-4 text-base">
+    <>
+    <Modal
+      open={!!product}
+      onClose={requestClose}
+      title={`編輯商品資訊：${product.sku}`}
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant={listed ? 'danger' : 'secondary'}
+            onClick={handleListingClick}
+            disabled={busy}
+            loading={isRelisting}
+            className={
+              listed
+                ? 'font-semibold'
+                : 'font-semibold text-emerald-300 border-emerald-700/60 hover:bg-emerald-950/40'
+            }
+          >
+            {listed ? '下架' : '重新上架'}
+          </Button>
+          <div className="flex gap-3">
+            <Button type="button" variant="ghost" onClick={requestClose} disabled={busy}>
+              取消
+            </Button>
+            <Button type="submit" form="edit-product-form" variant="primary" loading={isSubmitting} disabled={isRelisting}>
+              {isSubmitting ? '儲存中...' : '確認更新'}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <form id="edit-product-form" onSubmit={handleSubmit} className="space-y-4 text-base">
         {/* 廠牌與比例 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -251,15 +337,17 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
           />
         </div>
 
-        <div className="flex justify-end gap-3 pt-2">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
-            取消
-          </Button>
-          <Button type="submit" variant="primary" loading={isSubmitting}>
-            {isSubmitting ? '儲存中...' : '確認更新'}
-          </Button>
-        </div>
       </form>
     </Modal>
+    <ProductDelistModal
+      product={confirmingDelist ? product : null}
+      zIndexClassName="z-[60]"
+      onClose={closeDelistConfirm}
+      onSuccess={() => {
+        setListingOverride(false);
+        onSuccess();
+      }}
+    />
+    </>
   );
 }

@@ -8,10 +8,8 @@ import { CreateProductModal } from './components/CreateProductModal';
 import { RestockModal } from './components/RestockModal';
 import { ProductDetailModal } from '@/features/checkout/components/ProductDetailModal';
 import { ProductEditModal } from './components/ProductEditModal';
-import { ProductDelistModal, setProductListed } from './components/ProductListingModal';
-import { useToastStore } from '@/components/feedback/toastStore';
 import { InventoryLogsView } from './components/InventoryLogsView';
-import { isDelistedProduct, type Product, type ProductSearchParams, type ProductStatusFilter } from '@/types/product';
+import type { Product, ProductSearchParams, ProductStatusFilter } from '@/types/product';
 import { useLocations } from './hooks/useLocations';
 import { Button } from '@/components/common/Button';
 import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
@@ -129,8 +127,6 @@ export function InventoryPage() {
   const [transferTarget, setTransferTarget] = useState<Product | null>(null);
   const [selectedDetailProduct, setSelectedDetailProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [delistTarget, setDelistTarget] = useState<Product | null>(null);
-  const showToast = useToastStore((s) => s.showToast);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState('');
@@ -159,17 +155,6 @@ export function InventoryPage() {
     // 分頁時新商品不一定在已載入的頁面裡，先固定顯示在最前面（只看已下架時，新商品不屬於這份清單）。
     if (statusFilter !== 'deleted') pinProduct(createdProduct);
     reload();
-  };
-
-  // 已下架的商品直接重新上架；上架中的先跳確認再下架。
-  const handleToggleListing = (product: Product) => {
-    if (!isDelistedProduct(product)) {
-      setDelistTarget(product);
-      return;
-    }
-    void setProductListed(product, true, showToast).then((ok) => {
-      if (ok) reload();
-    });
   };
 
   const handleStockSaved = () => {
@@ -397,12 +382,9 @@ export function InventoryPage() {
           setTransferTarget(product);
         }}
         onEdit={handleEditProductFromDetail}
-        onToggleListing={handleToggleListing}
+        showDelistedMarker
         onViewLogs={(p) => navigateToProductLogs({ id: p.id, sku: p.sku, name: p.name })}
       />
-
-      {/* 下架確認彈窗 */}
-      <ProductDelistModal product={delistTarget} onClose={() => setDelistTarget(null)} onSuccess={reload} />
 
       {/* 商品編輯彈窗 */}
       <ProductEditModal

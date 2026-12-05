@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { locationService, productService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
@@ -468,5 +468,60 @@ describe('ProductDetailModal inventory breakdown', () => {
     const firstInput = await screen.findByRole('spinbutton', { name: '門市現貨 庫存' });
     expect(screen.getAllByRole('spinbutton')[0]).toBe(firstInput);
     expect(firstStockLocationName()).toBe('門市現貨');
+  });
+
+  it('keeps the old listing-button spot empty for active products and shows a red 已下架 marker only when delisted', async () => {
+    const { rerender } = render(
+      <ProductDetailModal
+        open
+        product={SAMPLE_PRODUCT}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        showDelistedMarker
+        showAddToCart={false}
+      />
+    );
+
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByTestId('delisted-marker')).not.toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: '編輯商品資訊' })).toBeInTheDocument();
+
+    rerender(
+      <ProductDetailModal
+        open
+        product={{ ...SAMPLE_PRODUCT, status: 'deleted', deleted: true }}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+        showDelistedMarker
+        showAddToCart={false}
+      />
+    );
+
+    const marker = within(detail).getByTestId('delisted-marker');
+    expect(marker).toHaveTextContent('已下架');
+    expect(marker.querySelector('span')).toHaveClass('bg-rose-950', 'text-rose-300');
+    expect(marker.querySelector('button')).toBeNull();
+    expect(within(detail).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+  });
+
+  it('does not add a listing marker on the read-only detail used by checkout', async () => {
+    render(
+      <ProductDetailModal
+        open
+        product={{ ...SAMPLE_PRODUCT, status: 'deleted', deleted: true }}
+        onClose={vi.fn()}
+      />
+    );
+
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).queryByTestId('delisted-marker')).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '編輯商品資訊' })).not.toBeInTheDocument();
+    // 標題列原本就有的狀態標籤維持不變。
+    expect(within(detail).getByText('已下架')).toBeInTheDocument();
   });
 });

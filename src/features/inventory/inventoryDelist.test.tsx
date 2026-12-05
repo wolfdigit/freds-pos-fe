@@ -115,42 +115,67 @@ describe('inventory page delist and relist', () => {
     expect(productGets().map((c) => c.path)).toContain('/api/v1/products?status=all&page=1&pageSize=50');
   });
 
-  it('delists a product only after the confirmation and then reloads the list', async () => {
+  it('delists a product from the edit modal only after confirmation, then reloads the list', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     const user = userEvent.setup();
     render(<InventoryPage />);
     await user.click(await screen.findByText('車-LIVE-1'));
-    await user.click(await screen.findByRole('button', { name: '下架' }));
+
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByTestId('delisted-marker')).not.toBeInTheDocument();
+    await user.click(within(detail).getByRole('button', { name: '編輯商品資訊' }));
+
+    const edit = await screen.findByRole('dialog', { name: '編輯商品資訊：LIVE-1' });
+    expect(within(edit).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    await user.click(within(edit).getByRole('button', { name: '下架' }));
 
     expect(puts()).toHaveLength(0);
-    expect(await screen.findByText(/確定要下架/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    const confirm = await screen.findByRole('dialog', { name: '下架商品' });
+    expect(within(confirm).getByText(/確定要下架/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: '取消' }));
     expect(puts()).toHaveLength(0);
+    expect(screen.queryByRole('dialog', { name: '下架商品' })).not.toBeInTheDocument();
+    expect(edit).toBeInTheDocument();
 
-    await user.click(screen.getByText('車-LIVE-1'));
-    await user.click(await screen.findByRole('button', { name: '下架' }));
-    await user.click(await screen.findByRole('button', { name: '確認下架' }));
+    await user.click(within(edit).getByRole('button', { name: '下架' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '下架商品' })).getByRole('button', { name: '確認下架' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0].path).toBe('/api/v1/products/LIVE-1');
     expect(puts()[0].body).toEqual({ status: 'deleted' });
     await waitFor(() => expect(screen.queryByText('車-LIVE-1')).not.toBeInTheDocument());
+    expect(within(edit).getByRole('button', { name: '重新上架' })).toBeInTheDocument();
+    expect(within(edit).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
   });
 
-  it('relists a delisted product in one click without a confirmation', async () => {
+  it('relists a delisted product from the edit modal without a confirmation', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     const user = userEvent.setup();
     render(<InventoryPage />);
     await screen.findByText('車-LIVE-1');
     await user.selectOptions(screen.getByRole('combobox', { name: '上架狀態' }), 'deleted');
     await user.click(await screen.findByText('車-GONE-1'));
-    expect(screen.queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: '重新上架' }));
+
+    const detail = await screen.findByRole('dialog', { name: '商品詳細資訊' });
+    expect(within(detail).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole('button', { name: '重新上架' })).not.toBeInTheDocument();
+    const marker = within(detail).getByTestId('delisted-marker');
+    expect(marker).toHaveTextContent('已下架');
+    expect(marker.querySelector('span')).toHaveClass('text-rose-300');
+    await user.click(within(detail).getByRole('button', { name: '編輯商品資訊' }));
+
+    const edit = await screen.findByRole('dialog', { name: '編輯商品資訊：GONE-1' });
+    expect(within(edit).queryByRole('button', { name: '下架' })).not.toBeInTheDocument();
+    await user.click(within(edit).getByRole('button', { name: '重新上架' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0].path).toBe('/api/v1/products/GONE-1');
     expect(puts()[0].body).toEqual({ status: 'active' });
     await waitFor(() => expect(screen.queryByText('車-GONE-1')).not.toBeInTheDocument());
+    expect(within(edit).getByRole('button', { name: '下架' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '下架商品' })).not.toBeInTheDocument();
   });
 
   it('exports with the selected status', async () => {

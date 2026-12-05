@@ -32,7 +32,6 @@ import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { MockCustomerService } from './mockCustomerService';
 import { soldInStore } from './storeProductCatalog';
-import { buildDailyReportSummary } from '@/features/reports/hooks/useDailyReport';
 
 const customerService = new MockCustomerService();
 
@@ -434,6 +433,8 @@ export class MockCheckoutService implements ICheckoutService {
       businessDate: params.businessDate,
       storeName: params.storeName,
     });
+    // 動態載入，避免 mock 結帳服務在模組初始化時拉回 services（isMockService 還沒賦值）。
+    const { buildDailyReportSummary } = await import('@/features/reports/hooks/useDailyReport');
     const { orders: _orders, ...totals } = buildDailyReportSummary(
       dayOrders,
       params.businessDate,
