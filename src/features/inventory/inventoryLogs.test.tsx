@@ -536,7 +536,7 @@ describe('inventory logs large document item list', () => {
     expect(scroller).not.toHaveAttribute('data-autoload-root');
 
     const page = screen.getByTestId('inventory-logs-view').parentElement;
-    expect(page).toHaveClass('space-y-4');
+    expect(page).toHaveClass('space-y-3');
     expect(page?.className ?? '').not.toMatch(/\b(?:h-full|min-h-0|overflow-hidden|overflow-y-auto|overflow-y-hidden)\b/);
     expect(screen.getByTestId('main-scroll')).toHaveAttribute('data-autoload-root');
   });

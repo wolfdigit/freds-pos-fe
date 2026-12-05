@@ -87,19 +87,19 @@ export function ProductTable({
       <table className="w-full text-left text-base border-collapse">
         <thead className="sticky top-0 z-20 bg-zinc-900 text-sm font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 shadow-md">
           <tr>
-            <th className="w-12 bg-zinc-900 py-3.5 pl-4 pr-1 text-right" scope="col">#</th>
-            <th className="px-4 py-3.5 min-w-[160px] bg-zinc-900">商品貨號 (SKU) / 條碼</th>
-            <th className="px-4 py-3.5 min-w-[280px] bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
-            <th className="px-4 py-3.5 text-right bg-zinc-900">門市定價 (MSRP)</th>
+            <th className="w-12 whitespace-nowrap bg-zinc-900 py-4 pl-4 pr-1 text-right" scope="col">#</th>
+            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap bg-zinc-900">商品貨號 (SKU) / 條碼</th>
+            <th className="px-4 py-4 min-w-[280px] whitespace-nowrap bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
+            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap text-right bg-zinc-900">門市定價 (MSRP)</th>
             {availableLocations.map((loc) => (
-              <th key={loc.key} className="px-4 py-3.5 text-center min-w-[120px] bg-zinc-900">
+              <th key={loc.key} className="px-4 py-4 text-center min-w-[120px] whitespace-nowrap bg-zinc-900">
                 {loc.name}
               </th>
             ))}
-            <th className="px-4 py-3.5 text-center min-w-[110px] bg-zinc-900">{storeLabel}可售</th>
-            <th className="px-4 py-3.5 text-center min-w-[110px] bg-zinc-900">{storeLabel}退貨</th>
-            <th className="px-4 py-3.5 text-right font-bold bg-zinc-900">全據點合計</th>
-            <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-3.5 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
+            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}可售</th>
+            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}退貨</th>
+            <th className="px-4 py-4 text-right whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
+            <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
@@ -148,7 +148,7 @@ export function ProductTable({
                 </td>
 
                 {/* 建議售價 (MSRP / 門市定價) */}
-                <td className="px-4 py-3.5 text-right font-mono text-xl font-bold text-zinc-100">
+                <td className="px-4 py-3.5 min-w-[160px] whitespace-nowrap text-right font-mono text-xl font-bold tabular-nums text-zinc-100">
                   {formatCurrency(p.listPrice)}
                 </td>
 

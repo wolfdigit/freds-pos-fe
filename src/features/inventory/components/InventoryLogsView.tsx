@@ -226,6 +226,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
             path="/inventory/logs/export"
             params={logExportParams(queryParams)}
             fallbackFilename="inventory-logs.csv"
+            label="匯出"
             testId="export-inventory-logs"
             className="px-3 py-2 text-sm"
           />

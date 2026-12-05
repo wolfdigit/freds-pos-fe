@@ -144,7 +144,7 @@ describe('inventory page store filter', () => {
       )
     );
 
-    await user.click(screen.getByRole('button', { name: '快速條碼進貨' }));
+    await user.click(screen.getByRole('button', { name: '條碼進貨' }));
     expect(await screen.findByTestId('restock-other-store-warning')).toHaveTextContent(
       '注意：目前進貨門市「台南快閃店」不是登入門市「奇可門市」'
     );
@@ -165,7 +165,7 @@ describe('inventory page store filter', () => {
     expect(headers()[0]).toBe('奇可現貨');
     expect(screen.getByText('本門市未販售')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '快速條碼進貨' }));
+    await user.click(screen.getByRole('button', { name: '條碼進貨' }));
     const dialog = await screen.findByRole('dialog');
     expect(screen.queryByTestId('restock-other-store-warning')).not.toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getAllByRole('combobox')[0]).toHaveValue('loc-main'));
