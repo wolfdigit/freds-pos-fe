@@ -26,6 +26,10 @@ interface DailyReportTableProps {
   storeNames?: ReadonlySet<string>;
   /** 更改付款方式後重新載入報表。 */
   onOrderUpdated?: () => void | Promise<void>;
+  page?: number;
+  pageCount?: number;
+  pageTotal?: number;
+  onPageChange?: (page: number) => void;
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
@@ -49,6 +53,10 @@ export function DailyReportTable({
   showStoreColumn = false,
   storeNames = NO_STORES,
   onOrderUpdated,
+  page = 1,
+  pageCount = 1,
+  pageTotal = 0,
+  onPageChange,
 }: DailyReportTableProps) {
   // 底部加總列的說明欄跨到「品項摘要」為止；多一欄門市時多跨一欄。
   const labelSpan = showStoreColumn ? 5 : 4;
@@ -425,6 +433,20 @@ export function DailyReportTable({
               </tr>
             </tfoot>
           </table>
+        </div>
+      )}
+
+      {onPageChange && pageTotal > 0 && (
+        <div className="flex items-center justify-end gap-3 px-3 py-2 text-sm text-zinc-300" data-testid="daily-report-pager">
+          <span className="font-mono text-xs text-zinc-400">
+            共 {pageTotal} 筆 · 第 {page} / {pageCount} 頁
+          </span>
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+            上一頁
+          </Button>
+          <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>
+            下一頁
+          </Button>
         </div>
       )}
 

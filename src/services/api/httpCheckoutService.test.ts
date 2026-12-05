@@ -334,3 +334,73 @@ describe('HttpCheckoutService.updateOrderPayments', () => {
     ]);
   });
 });
+
+describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
+  const calls: string[] = [];
+
+  beforeEach(() => {
+    calls.length = 0;
+    localStorage.clear();
+    window.__APP_CONFIG__ = {
+      USE_MOCK: false,
+      API_BASE_URL: 'http://pos.test/api/v1',
+      GOOGLE_CLIENT_ID: 'test-client',
+    };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requests the daily totals and a paged order list, including paymentMethod', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        calls.push(`${url.pathname}${url.search}`);
+        if (url.pathname.endsWith('/checkout/reports/daily')) {
+          return json({
+            date: '2026-06-13',
+            totalRevenue: 100,
+            totalOrdersCount: 2,
+            totalCashAmount: 100,
+            cashInflow: 100,
+            cashOutflow: 0,
+            totalReturnedQuantity: 0,
+            totalReturnOrdersCount: 0,
+            totalRefundAmount: 0,
+            totalSoldQuantity: 1,
+            totalDiscountAmount: 0,
+            totalPointsDiscountAmount: 0,
+            paymentStats: [],
+          });
+        }
+        return json({ items: [order('p1', '2026-06-13T02:00:00.000Z')], page: 2, pageSize: 50, total: 51 });
+      }),
+    );
+
+    const service = new HttpCheckoutService();
+    const totals = await service.getDailyReport({
+      businessDate: '2026-06-13',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+    });
+    const list = await service.searchOrderPage({
+      businessDate: '2026-06-13',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+      page: 2,
+      pageSize: 50,
+    });
+
+    expect(totals.totalRevenue).toBe(100);
+    expect(totals.totalOrdersCount).toBe(2);
+    expect(list.total).toBe(51);
+    expect(list.items.map((row) => row.id)).toEqual(['p1']);
+    expect(calls).toEqual([
+      '/api/v1/checkout/reports/daily?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash',
+      '/api/v1/checkout/orders?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&page=2&pageSize=50',
+    ]);
+  });
+});
+

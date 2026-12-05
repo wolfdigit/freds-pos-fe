@@ -32,6 +32,7 @@ import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { MockCustomerService } from './mockCustomerService';
 import { soldInStore } from './storeProductCatalog';
+import { buildDailyReportSummary } from '@/features/reports/hooks/useDailyReport';
 
 const customerService = new MockCustomerService();
 
@@ -383,6 +384,7 @@ export class MockCheckoutService implements ICheckoutService {
       const storeName = params.storeName?.trim();
       if (storeName && o.branchId !== storeName) return false;
       if (params.businessDate && taipeiDate(o.createdAt) !== params.businessDate) return false;
+      if (params.paymentMethod && params.paymentMethod !== 'all' && !o.payments.some((p) => p.type === params.paymentMethod)) return false;
       if (params.startDate && o.createdAt < params.startDate) return false;
       if (params.endDate) {
         // If endDate has time (e.g. YYYY-MM-DDTHH:mm), compare directly, otherwise append end of day
@@ -423,6 +425,21 @@ export class MockCheckoutService implements ICheckoutService {
     });
 
 
+  }
+
+  async getDailyReport(params: import('@/types/report').DailyReportQuery): Promise<import('@/types/report').DailyReportTotals> {
+    await simulateDelay();
+    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    const dayOrders = this.filterOrders({
+      businessDate: params.businessDate,
+      storeName: params.storeName,
+    });
+    const { orders: _orders, ...totals } = buildDailyReportSummary(
+      dayOrders,
+      params.businessDate,
+      params.paymentMethod ?? 'all',
+    );
+    return totals;
   }
 
   async getOrderById(orderId: string): Promise<CheckoutOrder | null> {

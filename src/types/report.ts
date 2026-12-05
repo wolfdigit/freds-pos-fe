@@ -71,6 +71,16 @@ export interface DailyReportSummary {
   totalPointsDiscountAmount: number;
   /** 各付款方式統計分析 */
   paymentStats: PaymentMethodStat[];
-  /** 當日結帳訂單清單 (符合篩選) */
+  /** 當日結帳訂單清單 (符合篩選)。畫面改為分頁後，這裡只放目前這一頁。 */
   orders: CheckoutOrder[];
+}
+
+/** GET /checkout/reports/daily 的加總，不含訂單明細。 */
+export type DailyReportTotals = Omit<DailyReportSummary, 'orders'>;
+
+/** GET /checkout/reports/daily 的查詢條件。 */
+export interface DailyReportQuery {
+  businessDate: string;
+  storeName?: string;
+  paymentMethod?: PaymentMethodType | 'all';
 }
