@@ -51,6 +51,7 @@ export function CustomerListPanel({
             path="/customers/export"
             params={{ keyword: (appliedKeyword ?? keyword).trim() || undefined }}
             fallbackFilename="customers.csv"
+            label="匯出"
             testId="export-customers"
             className="px-3 py-1.5 text-sm"
           />

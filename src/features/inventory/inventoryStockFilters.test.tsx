@@ -85,11 +85,22 @@ describe('inventory page stock filters', () => {
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
 
     const select = screen.getByRole('combobox', { name: '庫存狀況' });
+    const optionValues = Array.from(select.querySelectorAll('option')).map((opt) => opt.value);
+    expect(optionValues).toEqual([
+      'ALL',
+      'STORE_LOW',
+      'STORE_OUT',
+      'STORE_HAS_STOCK',
+      'TOTAL_LOW',
+      'TOTAL_OUT',
+      'HAS_STOCK',
+    ]);
     const expected: Array<[string, string]> = [
       ['STORE_LOW', 'loginStoreQuantityMax=2'],
-      ['WAREHOUSE_LOW', 'locationId=loc-wh&locationQuantityMax=2'],
       ['STORE_OUT', 'loginStoreQuantityMin=0&loginStoreQuantityMax=0'],
+      ['TOTAL_LOW', 'totalInventoryMax=2'],
       ['TOTAL_OUT', 'totalInventoryMin=0&totalInventoryMax=0'],
+      ['STORE_HAS_STOCK', 'loginStoreQuantityMin=1'],
       ['HAS_STOCK', 'inInventoryOnly=true'],
     ];
     for (const [value, query] of expected) {
@@ -101,18 +112,6 @@ describe('inventory page stock filters', () => {
     expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
     // 沒有任何一次不分頁的 /products。
     expect(productCalls().every((call) => call.includes('page=1&pageSize=50'))).toBe(true);
-  });
-
-  it('shows nothing for warehouse low stock when there is no 後方倉庫, without a request', async () => {
-    locations = [locations[0]];
-    const { InventoryPage } = await import('./InventoryPage');
-    const user = userEvent.setup();
-    render(<InventoryPage />);
-    expect(await screen.findByText('車-ALL-1')).toBeInTheDocument();
-    const before = productCalls().length;
-    await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'WAREHOUSE_LOW');
-    await waitFor(() => expect(screen.queryByText('車-ALL-1')).not.toBeInTheDocument());
-    expect(productCalls()).toHaveLength(before);
   });
 
   it('shows saved stock as read-only text and drops products that do not match the next filter', async () => {
