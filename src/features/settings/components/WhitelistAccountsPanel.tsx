@@ -310,16 +310,27 @@ export function WhitelistAccountsPanel({
                     placeholder="附註"
                     className="w-auto min-w-[12rem] max-w-full flex-[2_1_0%]"
                   />
-                  <Button
-                    type="button"
-                    variant="primary"
-                    loading={pendingAction === `save:${account.email}`}
-                    disabled={pendingAction !== null && pendingAction !== `save:${account.email}`}
-                    onClick={() => void saveAccount(account)}
-                    className="shrink-0"
-                  >
-                    {pendingAction === `save:${account.email}` ? '儲存中...' : '儲存'}
-                  </Button>
+                  <div className="flex max-w-full flex-wrap items-stretch gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={pendingAction !== null}
+                      onClick={() => setEditingEmail(null)}
+                      className="shrink-0"
+                    >
+                      取消
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      loading={pendingAction === `save:${account.email}`}
+                      disabled={pendingAction !== null && pendingAction !== `save:${account.email}`}
+                      onClick={() => void saveAccount(account)}
+                      className="shrink-0"
+                    >
+                      {pendingAction === `save:${account.email}` ? '儲存中...' : '儲存'}
+                    </Button>
+                  </div>
                 </div>
               )}
             </li>
