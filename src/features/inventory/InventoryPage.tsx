@@ -173,28 +173,26 @@ export function InventoryPage() {
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
     <div className={inventorySubTab === 'logs' ? 'space-y-3 text-base' : 'flex h-full min-h-0 flex-col gap-3 text-base'}>
-      {/* 頂部子頁籤切換：[商品庫存管理] / [庫存異動紀錄] */}
+      {/* 子頁切換。樣式比照日報表／月報表的小開關（PR #85，尚未合併，先在這裡複製 class，之後可抽成共用元件）。 */}
       <div
-        className="flex items-end gap-1 border-b border-zinc-800"
+        className="flex shrink-0 items-center gap-1 self-start rounded-lg border border-zinc-700 bg-zinc-950 p-0.5"
         data-testid="inventory-subtabs"
       >
         <button
           type="button"
           onClick={() => setInventorySubTab('products')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'products'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
-            }`}
+          className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+            inventorySubTab === 'products' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+          }`}
         >
           商品庫存管理
         </button>
         <button
           type="button"
           onClick={() => setInventorySubTab('logs')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'logs'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
-            }`}
+          className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+            inventorySubTab === 'logs' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+          }`}
         >
           庫存異動紀錄
         </button>

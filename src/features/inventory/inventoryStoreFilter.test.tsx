@@ -114,6 +114,11 @@ describe('inventory page store filter', () => {
     );
     expect(within(tabs).getByText('全商品門市')).toBeInTheDocument();
     expect(within(tabs).getByText('限定商品門市')).toBeInTheDocument();
+    const subtabs = screen.getByTestId('inventory-subtabs');
+    expect(subtabs.className).toContain('rounded-lg');
+    expect(subtabs.className).toContain('p-0.5');
+    expect(within(subtabs).getByRole('button', { name: '商品庫存管理' }).className).toContain('px-2 py-0.5 text-xs');
+    expect(within(subtabs).getByRole('button', { name: '庫存異動紀錄' }).className).toContain('text-zinc-300');
     expect(screen.queryByText('全部品牌')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('顯示全部商品')).not.toBeInTheDocument();
     expect(screen.queryByTestId('store-product-scope-hint')).not.toBeInTheDocument();
