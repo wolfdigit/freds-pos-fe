@@ -11,6 +11,7 @@ import {
   logExportParams,
   useInventoryLogs,
   type DatePreset,
+  type LogStoreFilter,
 } from '../hooks/useInventoryLogs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
@@ -91,6 +92,86 @@ function sourceBadge(log: InventoryLog): { label: string; className: string } {
 
 interface InventoryLogsViewProps {
   enabled: boolean;
+}
+
+function logScopeCopy(filter: LogStoreFilter): string {
+  return filter.kind === 'all'
+    ? '顯示全部據點的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）'
+    : `顯示涉及「${filter.storeName}」綁定庫存點（可售／退貨／預購保留）的異動紀錄`;
+}
+
+/** 門市篩選旁的說明。滑過或點擊打開，點外面或 Esc 關閉；打開時不把焦點移進彈層。 */
+function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll: () => void }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hovering = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative shrink-0"
+      onMouseEnter={() => {
+        hovering.current = true;
+        setOpen(true);
+      }}
+      onMouseLeave={() => {
+        hovering.current = false;
+        setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="庫存異動範圍說明"
+        aria-expanded={open}
+        aria-controls={open ? 'inventory-logs-scope-popover' : undefined}
+        onClick={() => setOpen((current) => (hovering.current ? true : !current))}
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-zinc-500 text-[11px] font-bold italic leading-none text-zinc-300 hover:border-cyan-400 hover:text-cyan-200"
+      >
+        i
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-30 pt-1">
+          <div
+            id="inventory-logs-scope-popover"
+            role="dialog"
+            aria-label="庫存異動範圍說明"
+            data-testid="inventory-logs-scope-hint"
+            className="w-80 rounded-lg border border-cyan-800/50 bg-zinc-950 px-3 py-2 text-left text-sm text-cyan-100 shadow-xl"
+          >
+            <p>{logScopeCopy(filter)}</p>
+            {filter.kind === 'store' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onShowAll();
+                  setOpen(false);
+                }}
+                className="mt-1 text-xs font-semibold text-cyan-300 underline hover:text-cyan-200"
+              >
+                切至「全部據點」查看純倉庫間調撥 →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
@@ -212,15 +293,18 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     <div className="space-y-4 text-base" data-testid="inventory-logs-view">
       {/* 1. 門市範圍頁籤（與商品頁、日報表一致：有登入門市時預設篩選目前登入門市） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <StoreFilterTabs
-          testId="inventory-logs-store-tabs"
-          tabs={storeButtons}
-          activeKey={logStoreKey(storeFilter)}
-          onSelect={(key) => {
-            const btn = storeButtons.find((row) => row.key === key);
-            if (btn) setStoreFilter(btn.filter);
-          }}
-        />
+        <div className="flex min-w-0 items-center gap-1.5">
+          <StoreFilterTabs
+            testId="inventory-logs-store-tabs"
+            tabs={storeButtons}
+            activeKey={logStoreKey(storeFilter)}
+            onSelect={(key) => {
+              const btn = storeButtons.find((row) => row.key === key);
+              if (btn) setStoreFilter(btn.filter);
+            }}
+          />
+          <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
+        </div>
         <div className="flex items-center gap-2">
           <ExportCsvButton
             path="/inventory/logs/export"
@@ -240,28 +324,6 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
             {isLoading ? '重新整理中...' : '重新整理'}
           </Button>
         </div>
-      </div>
-
-      {/* 門市範圍說明列 */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-800/40 bg-cyan-950/20 px-3.5 py-2 text-sm text-cyan-100"
-        role="status"
-        data-testid="inventory-logs-scope-hint"
-      >
-        <span className="font-semibold">
-          {storeFilter.kind === 'all'
-            ? '顯示全部據點的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）'
-            : `顯示涉及「${storeFilter.storeName}」綁定庫存點（可售／退貨／預購保留）的異動紀錄`}
-        </span>
-        {storeFilter.kind === 'store' && (
-          <button
-            type="button"
-            onClick={() => setStoreFilter({ kind: 'all' })}
-            className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 underline"
-          >
-            切至「全部據點」查看純倉庫間調撥 →
-          </button>
-        )}
       </div>
 
       {/* 2. 多維度篩選控制面板 */}

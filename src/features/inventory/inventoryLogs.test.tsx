@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InventoryLocationDto } from '@/types/inventory';
 
@@ -379,6 +379,44 @@ describe('inventory logs subtab and filters', () => {
       '預購保留',
       '退貨品',
     ]);
+  });
+
+  it('replaces the scope strip with an info button that keeps the same copy and link', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    const info = screen.getByRole('button', { name: '庫存異動範圍說明' });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    const tabs = screen.getByTestId('inventory-logs-store-tabs');
+    expect(info.parentElement?.parentElement).toBe(tabs.parentElement);
+
+    const barcode = screen.getByPlaceholderText('掃描或輸入數字條碼...');
+    barcode.focus();
+    await user.hover(info);
+    expect(document.activeElement).toBe(barcode);
+    const popover = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
+    expect(popover).toHaveTextContent('顯示涉及「奇可門市」綁定庫存點（可售／退貨／預購保留）的異動紀錄');
+    expect(popover).toHaveTextContent('切至「全部據點」查看純倉庫間調撥 →');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(barcode);
+
+    fireEvent.click(info);
+    fireEvent.click(screen.getByRole('button', { name: '切至「全部據點」查看純倉庫間調撥 →' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull());
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+
+    fireEvent.click(info);
+    const allCopy = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
+    expect(allCopy).toHaveTextContent('顯示全部據點的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）');
+    expect(allCopy).not.toHaveTextContent('切至「全部據點」');
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
   });
 });
 
