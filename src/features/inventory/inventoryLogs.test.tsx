@@ -209,6 +209,7 @@ describe('inventory logs subtab and filters', () => {
 
     await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
     expect(window.location.hash).toBe('#/inventory/logs');
+    expect(screen.getByRole('heading', { level: 1, name: '庫存異動紀錄' })).toHaveClass('text-lg', 'font-bold', 'tracking-tight');
 
     await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
     expect(logQueries[0].get('storeName')).toBe('奇可門市');

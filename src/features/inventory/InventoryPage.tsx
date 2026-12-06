@@ -173,29 +173,34 @@ export function InventoryPage() {
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
     <div className={inventorySubTab === 'logs' ? 'space-y-3 text-base' : 'flex h-full min-h-0 flex-col gap-3 text-base'}>
-      {/* 子頁切換。樣式比照日報表／月報表的小開關（PR #85，尚未合併，先在這裡複製 class，之後可抽成共用元件）。 */}
-      <div
-        className="flex shrink-0 items-center gap-1 self-start rounded-lg border border-zinc-700 bg-zinc-950 p-0.5"
-        data-testid="inventory-subtabs"
-      >
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('products')}
-          className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-            inventorySubTab === 'products' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
-          }`}
+      {/* 標題與子頁開關同一列。樣式比照日報表／月報表標題旁的開關（PR #85，尚未合併，先複製 class，之後可抽成共用元件）。 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+        <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          {inventorySubTab === 'logs' ? '庫存異動紀錄' : '商品庫存管理'}
+        </h1>
+        <div
+          className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5"
+          data-testid="inventory-subtabs"
         >
-          商品庫存管理
-        </button>
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('logs')}
-          className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-            inventorySubTab === 'logs' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
-          }`}
-        >
-          庫存異動紀錄
-        </button>
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('products')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'products' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            商品庫存管理
+          </button>
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('logs')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'logs' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            庫存異動紀錄
+          </button>
+        </div>
       </div>
 
       {inventorySubTab === 'logs' ? (

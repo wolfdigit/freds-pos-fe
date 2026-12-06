@@ -114,6 +114,9 @@ describe('inventory page store filter', () => {
     );
     expect(within(tabs).getByText('全商品門市')).toBeInTheDocument();
     expect(within(tabs).getByText('限定商品門市')).toBeInTheDocument();
+    const title = screen.getByRole('heading', { level: 1, name: '商品庫存管理' });
+    expect(title.className).toContain('text-lg font-bold tracking-tight text-zinc-100');
+    expect(title.nextElementSibling).toBe(screen.getByTestId('inventory-subtabs'));
     const subtabs = screen.getByTestId('inventory-subtabs');
     expect(subtabs.className).toContain('rounded-lg');
     expect(subtabs.className).toContain('p-0.5');
