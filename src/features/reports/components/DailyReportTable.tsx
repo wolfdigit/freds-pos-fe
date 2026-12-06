@@ -104,7 +104,7 @@ export function DailyReportTable({
   };
 
   return (
-    <div className="flex min-h-[20rem] flex-1 basis-0 flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70 shadow-xl">
+    <div className="flex min-h-[20rem] min-w-0 flex-1 basis-0 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-800/80 bg-zinc-950/40 px-3 py-1">
         <div className="flex items-center gap-2">
           <span className="text-sm font-bold text-zinc-100">結帳與退換貨明細清單</span>

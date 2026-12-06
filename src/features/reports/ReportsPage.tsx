@@ -45,9 +45,7 @@ export function ReportsPage() {
   );
 
   return (
-    // 高度固定在視窗內容區（並吃回一點上下留白），明細才會在自己的區域捲動。
-    // 明細卡有 min-height：視窗再矮時卡片溢出，改由外層整頁捲動，不會被壓成 0。
-    <div className="-my-2 flex h-[calc(100%+1rem)] min-h-0 flex-col gap-1.5">
+    <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
       {/* 頂部功能列與重新整理按鈕 */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
