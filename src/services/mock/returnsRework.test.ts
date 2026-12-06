@@ -24,10 +24,11 @@ describe('mock 跨日／跨月退款（示範資料）', () => {
   it('日報另列今天辦理的跨日退貨（綁原單與補登），不進當天加總', async () => {
     const service = new MockCheckoutService();
     const daily = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '奇可門市' });
-    expect(daily.crossPeriodRefunds?.count).toBe(2);
-    expect(daily.crossPeriodRefunds?.refundAmount).toBe(350 + 470);
+    expect(daily.crossPeriodRefunds?.count).toBe(3);
+    // 一般退貨 350 + 補登 470 + 點數折抵列退貨 |小計| 110。
+    expect(daily.crossPeriodRefunds?.refundAmount).toBe(350 + 470 + 110);
     expect(daily.crossPeriodRefunds?.paymentStats).toEqual([
-      expect.objectContaining({ type: 'cash', totalAmount: -820, count: 2 }),
+      expect.objectContaining({ type: 'cash', totalAmount: -930, count: 3 }),
     ]);
 
     const list = await service.searchOrderPage({
@@ -37,9 +38,12 @@ describe('mock 跨日／跨月退款（示範資料）', () => {
       page: 1,
       pageSize: 50,
     });
-    expect(list.total).toBe(2);
-    expect(list.items.map((o) => o.businessDate).sort()).toEqual(['2026-11-10', '2026-12-01']);
+    expect(list.total).toBe(3);
+    expect(list.items.map((o) => o.businessDate).sort()).toEqual(['2026-11-10', '2026-12-01', '2026-12-03']);
     expect(list.items.every((o) => o.kind === 'return')).toBe(true);
+    const pointsReturn = list.items.find((o) => o.id === 'so-demo-2026-12-07-points-return') as CheckoutOrder;
+    expect(pointsReturn.businessDate).toBe('2026-12-03');
+    expect(reportDiscountSplit(pointsReturn)).toEqual({ discount: 0, points: -360 });
 
     // 綁原單的退貨歸屬原單那天
     const original = await service.searchOrderPage({ businessDate: '2026-12-01', storeName: '奇可門市', page: 1, pageSize: 100 });
@@ -69,14 +73,45 @@ describe('mock 跨日／跨月退款（示範資料）', () => {
     const page = await service.searchOrderPage({ businessDate: '2026-12-07', storeName: '奇可門市', page: 1, pageSize: 100 });
     const exchange = page.items.find((o) => o.id === 'so-demo-2026-12-07-exchange') as CheckoutOrder;
     expect(exchange.kind).toBe('exchange');
-    expect(exchange.totalAmount).toBe(-20);
+    expect(exchange.totalAmount).toBe(-90);
     expect(exchange.payments[0]?.type).toBe('bank_transfer_ctbc');
-    expect(reportDiscountSplit(exchange)).toEqual({ discount: 370, points: 0 });
+    expect(exchange.items.some((item) => item.quantity < 0 && item.pointsDiscountApplied)).toBe(true);
+    // 換回列有點數旗標，但報表點數不扣；折讓 = |小計| 440。
+    expect(reportDiscountSplit(exchange)).toEqual({ discount: 440, points: 0 });
 
     const daily = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '奇可門市' });
     // 今天沒有歸屬今天的退貨單：換貨的負數量列不算退貨
     expect(daily.totalReturnOrdersCount).toBe(0);
     expect(daily.totalReturnedQuantity).toBe(0);
+  });
+
+  it('預設門市的今天與本月報表都有點數折抵，跨日退貨的負點數歸屬原單日', async () => {
+    const service = new MockCheckoutService();
+    const daily = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '奇可門市' });
+    // 今天三筆銷售：350 + 360 + 360。跨日退貨的 −360 不進今天加總。
+    expect(daily.totalPointsDiscountAmount).toBe(1070);
+
+    const todayPage = await service.searchOrderPage({
+      businessDate: '2026-12-07',
+      storeName: '奇可門市',
+      page: 1,
+      pageSize: 50,
+    });
+    const todayPointsSales = todayPage.items.filter(
+      (o) => o.kind === 'sale' && o.items.some((item) => item.pointsDiscountApplied),
+    );
+    expect(todayPointsSales.length).toBeGreaterThanOrEqual(3);
+    expect(todayPointsSales.every((o) => reportDiscountSplit(o).points > 0)).toBe(true);
+
+    const originalDay = await service.getDailyReport({ businessDate: '2026-12-03', storeName: '奇可門市' });
+    // 原單 +360（示範）+360（跨日退貨原單）+360（換貨原單）−360（跨日退回）= 720。
+    expect(originalDay.totalPointsDiscountAmount).toBe(720);
+
+    const monthly = await service.getMonthlyReport({ month: '2026-12', storeName: '奇可門市' });
+    expect(monthly.totalPointsDiscountAmount).toBeGreaterThan(0);
+    expect(monthly.totalPointsDiscountAmount).toBe(
+      daily.totalPointsDiscountAmount + originalDay.totalPointsDiscountAmount,
+    );
   });
 });
 

@@ -111,8 +111,8 @@ describe('mock checkout monthly summary and filters', () => {
     expect(totals.month).toBe('2026-12');
     expect(totals.totalOrdersCount).toBeGreaterThanOrEqual(4);
     expect(totals.totalPointsDiscountAmount).toBeGreaterThan(0);
-    // 加價 70（負折讓）＋換貨換回的原貨價 370（折讓）。
-    expect(totals.totalDiscountAmount).toBe(-70 + 370);
+    // 加價 70（負折讓）＋換貨換回點數折抵後小計 440（折讓）。
+    expect(totals.totalDiscountAmount).toBe(-70 + 440);
     expect(totals.totalReturnedQuantity).toBeGreaterThan(0);
     expect(totals.totalReturnOrdersCount).toBeGreaterThan(0);
 
@@ -183,7 +183,7 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('11');
+    expect(CURRENT_SCHEMA_VERSION).toBe('12');
   });
 });
 
