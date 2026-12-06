@@ -50,7 +50,10 @@ describe('whitelist panel', () => {
 
     const service = serviceWith([adminAccount, staffAccount]);
     rerender(<WhitelistAccountsPanel actorEmail="owner@example.com" actorRole="admin" service={service} />);
-    expect(await screen.findByText(/clerk@example.com/)).toBeInTheDocument();
+    const emailLine = await screen.findByText(/clerk@example.com/);
+    expect(emailLine).toBeInTheDocument();
+    expect(emailLine).toHaveClass('select-text');
+    expect(screen.getByText('店員')).toHaveClass('select-text');
 
     const deleteButtons = screen.getAllByRole('button', { name: '刪除' });
     expect(deleteButtons[0]).toBeDisabled();
