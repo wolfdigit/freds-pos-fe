@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { AutoLoadSentinel, AUTO_LOAD_ROOT_ATTR, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { DailyReportSummary } from '@/types/report';
 import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
+import { Spinner } from '@/components/feedback/Spinner';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { reportDiscountSplit } from '../hooks/useDailyReport';
@@ -26,12 +28,13 @@ interface DailyReportTableProps {
   showStoreColumn?: boolean;
   /** 現有門市名稱；訂單 branchId 對不到時門市留空。 */
   storeNames?: ReadonlySet<string>;
-  /** 更改付款方式後重新載入報表。 */
+  /** 更改付款方式後重新載入報表（已載入的明細會保留）。 */
   onOrderUpdated?: () => void | Promise<void>;
-  page?: number;
-  pageCount?: number;
   pageTotal?: number;
-  onPageChange?: (page: number) => void;
+  hasMore?: boolean;
+  isLoadingMore?: boolean;
+  loadMoreFailed?: boolean;
+  onLoadMore?: () => void;
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
@@ -56,10 +59,11 @@ export function DailyReportTable({
   showStoreColumn = false,
   storeNames = NO_STORES,
   onOrderUpdated,
-  page = 1,
-  pageCount = 1,
   pageTotal = 0,
-  onPageChange,
+  hasMore = false,
+  isLoadingMore = false,
+  loadMoreFailed = false,
+  onLoadMore,
 }: DailyReportTableProps) {
   // 底部加總列的說明欄跨到「品項摘要」為止；多一欄門市時多跨一欄。
   const labelSpan = showStoreColumn ? 5 : 4;
@@ -109,29 +113,21 @@ export function DailyReportTable({
   return (
     <div className="flex min-h-[20rem] min-w-0 flex-1 basis-0 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-800/80 bg-zinc-950/40 px-3 py-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-zinc-100">結帳與退換貨明細清單</span>
           <span className="rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-300">
-            {orders.length} 筆紀錄
+            共 {pageTotal} 筆紀錄
           </span>
+          {pageTotal > 0 && orders.length < pageTotal && (
+            <span className="font-mono text-xs text-zinc-400" data-testid="report-load-progress">
+              已載入 {orders.length} / {pageTotal} 筆
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="font-mono text-xs text-zinc-400">
             {periodKind === 'month' ? '報表月份：' : '報表日期：'}<span className="font-semibold text-zinc-200">{selectedDate}</span>
           </div>
-          {onPageChange && pageTotal > 0 && (
-            <div className="flex items-center gap-1.5 text-xs text-zinc-300" data-testid="daily-report-pager">
-              <span className="font-mono text-xs text-zinc-400">
-                共 {pageTotal} 筆 · 第 {page} / {pageCount} 頁
-              </span>
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="px-2 py-0.5 text-xs">
-                上一頁
-              </Button>
-              <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} className="px-2 py-0.5 text-xs">
-                下一頁
-              </Button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -167,7 +163,7 @@ export function DailyReportTable({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-auto" data-testid="daily-report-scroll">
+        <div className="min-h-0 flex-1 overflow-auto" data-testid="daily-report-scroll" {...{ [AUTO_LOAD_ROOT_ATTR]: '' }}>
           <table className="w-full table-fixed border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950 text-xs font-semibold uppercase text-zinc-400 shadow-sm">
               <tr>
@@ -323,6 +319,40 @@ export function DailyReportTable({
               })}
             </tbody>
           </table>
+          {hasMore && isLoadingMore && (
+            <div className="flex items-center justify-center gap-1.5 py-2 text-xs text-zinc-400" role="status" data-testid="auto-load-status">
+              <Spinner size="sm" />
+              載入中…
+            </div>
+          )}
+          {hasMore && loadMoreFailed && !isLoadingMore && (
+            <div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-300" role="alert">
+              載入失敗
+              <Button
+                variant="secondary"
+                size="sm"
+                className="px-2 py-0.5 text-xs"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onLoadMore?.()}
+              >
+                重試
+              </Button>
+            </div>
+          )}
+          {hasMore && !supportsAutoLoad() && !isLoadingMore && !loadMoreFailed && (
+            <div className="flex items-center justify-center py-2">
+              <Button variant="secondary" size="sm" className="px-2 py-0.5 text-xs" onClick={() => onLoadMore?.()}>
+                載入更多
+              </Button>
+            </div>
+          )}
+          {onLoadMore && (
+            <AutoLoadSentinel
+              enabled={hasMore && !isLoadingMore && !loadMoreFailed}
+              onReach={onLoadMore}
+              watchKey={orders.length}
+            />
+          )}
         </div>
         {/* 付款加總與當日結算貼在內容區底部；明細不夠高時，空白留在最後一列和這裡之間。 */}
         <div className="shrink-0 bg-zinc-950 shadow-[0_-2px_4px_rgba(0,0,0,0.45)]">

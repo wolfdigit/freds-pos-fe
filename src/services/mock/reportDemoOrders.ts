@@ -67,6 +67,7 @@ function order(params: {
   id: string;
   ymd: string;
   hour?: number;
+  minute?: number;
   store: (typeof STORES)[number];
   items: CheckoutOrderItem[];
   paymentType: PaymentMethodType;
@@ -75,7 +76,7 @@ function order(params: {
   note?: string;
   status?: CheckoutOrder['status'];
 }): CheckoutOrder {
-  const createdAt = taipeiIso(params.ymd, params.hour ?? 12);
+  const createdAt = taipeiIso(params.ymd, params.hour ?? 12, params.minute ?? 0);
   const itemsSubtotal = params.items.reduce((sum, item) => sum + item.subtotal, 0);
   const pointsDiscountAmount = params.items.reduce((sum, item) => {
     if (!item.pointsDiscountApplied) return sum;
@@ -251,6 +252,33 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         note: '示範退貨',
       }),
     );
+
+    // 讓台北「今天」與當月的明細超過一頁（50 筆），以便 mock 模式驗證自動載入。
+    const fillDay = currentDays[currentDays.length - 1] ?? '';
+    const fillPayments: PaymentMethodType[] = [
+      'cash',
+      'line_pay',
+      'credit_card_physical',
+      'credit_card_online',
+      'bank_transfer_ctbc',
+      'bank_transfer_ubot',
+      'cod',
+    ];
+    for (let i = 0; i < 55; i += 1) {
+      add(
+        fillDay,
+        order({
+          id: `so-demo-${fillDay}-fill-${String(i + 1).padStart(2, '0')}`,
+          ymd: fillDay,
+          hour: 9 + (i % 9),
+          minute: (i * 7) % 60,
+          store: STORES[i % 2],
+          items: [saleItem(PRODUCTS[i % 3])],
+          paymentType: fillPayments[i % fillPayments.length],
+          customer: 'retail',
+        }),
+      );
+    }
   }
 
   if (previousDays.length > 0) {

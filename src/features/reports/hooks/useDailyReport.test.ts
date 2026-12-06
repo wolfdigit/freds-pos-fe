@@ -265,16 +265,16 @@ describe('useDailyReport store filter', () => {
   });
 });
 
-describe('useDailyReport pagination', () => {
+describe('useDailyReport infinite scroll', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('pages the order list but keeps day totals from the summary API', async () => {
-    const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
-    const orders = Array.from({ length: 51 }, (_, index) => ({
+  const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
+  const manyOrders = () =>
+    Array.from({ length: 51 }, (_, index) => ({
       id: `o${index + 1}`,
       orderNumber: `SO-${index + 1}`,
       createdAt: at(10),
@@ -283,18 +283,22 @@ describe('useDailyReport pagination', () => {
       items: [{ quantity: 1, subtotal: 100 }],
       payments: [{ type: 'cash', name: '現金', amount: 100 }],
     }));
-    const { pages } = stubDailyReportApis(orders);
+
+  it('appends the next page and keeps day totals from the summary API', async () => {
+    const { pages } = stubDailyReportApis(manyOrders());
     const { result } = renderHook(() => useDailyReport());
     act(() => result.current.setSelectedDate('2026-08-23'));
     await waitFor(() => expect(result.current.summary.totalOrdersCount).toBe(51));
     expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE);
-    expect(result.current.page).toBe(1);
-    expect(result.current.pageCount).toBe(2);
+    expect(result.current.hasMore).toBe(true);
+    expect(result.current.pageTotal).toBe(51);
     expect(result.current.summary.totalRevenue).toBe(5100);
 
-    act(() => result.current.goToPage(2));
-    await waitFor(() => expect(result.current.page).toBe(2));
-    expect(result.current.summary.orders).toHaveLength(1);
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.summary.orders).toHaveLength(51);
+    expect(result.current.hasMore).toBe(false);
     expect(result.current.summary.totalOrdersCount).toBe(51);
     expect(result.current.summary.totalRevenue).toBe(5100);
     expect(pages).toHaveBeenLastCalledWith({
@@ -302,6 +306,55 @@ describe('useDailyReport pagination', () => {
       page: 2,
       pageSize: DAILY_REPORT_PAGE_SIZE,
     });
+  });
+
+  it('resets to the first page when the date filter changes and ignores a stale next page', async () => {
+    const { pages } = stubDailyReportApis(manyOrders());
+    let releasePage2: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      releasePage2 = resolve;
+    });
+    const originalPages = pages.getMockImplementation()!;
+    pages.mockImplementation(async (params) => {
+      if (params.page === 2) await pending;
+      return originalPages(params);
+    });
+
+    const { result } = renderHook(() => useDailyReport());
+    act(() => result.current.setSelectedDate('2026-08-23'));
+    await waitFor(() => expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE));
+
+    let loadMoreDone: Promise<void> | undefined;
+    act(() => {
+      loadMoreDone = result.current.loadMore();
+    });
+    act(() => result.current.setSelectedDate('2026-08-22'));
+    releasePage2?.();
+    await loadMoreDone;
+    await waitFor(() =>
+      expect(pages).toHaveBeenCalledWith(expect.objectContaining({ businessDate: '2026-08-22', page: 1 })),
+    );
+    expect(result.current.summary.orders.map((order) => order.id)).not.toContain('o51');
+    expect(result.current.summary.orders.length).toBeLessThanOrEqual(DAILY_REPORT_PAGE_SIZE);
+  });
+
+  it('re-fetches the already-loaded range after a quiet refresh, without dropping rows', async () => {
+    const { pages, daily } = stubDailyReportApis(manyOrders());
+    const { result } = renderHook(() => useDailyReport());
+    act(() => result.current.setSelectedDate('2026-08-23'));
+    await waitFor(() => expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.summary.orders).toHaveLength(51);
+    const listCalls = pages.mock.calls.length;
+    const dailyCalls = daily.mock.calls.length;
+    await act(async () => {
+      await result.current.refreshOrders();
+    });
+    expect(daily.mock.calls.length).toBeGreaterThan(dailyCalls);
+    expect(pages.mock.calls.length).toBeGreaterThanOrEqual(listCalls + 2);
+    expect(result.current.summary.orders).toHaveLength(51);
   });
 });
 

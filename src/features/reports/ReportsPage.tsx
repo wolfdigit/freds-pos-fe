@@ -32,10 +32,11 @@ export function ReportsPage() {
     setQuickMonth,
     availableDatesWithOrders,
     periodLabel,
-    page,
-    pageCount,
     pageTotal,
-    goToPage,
+    hasMore,
+    isLoadingMore,
+    loadMoreFailed,
+    loadMore,
   } = useDailyReport();
 
   const isMonthly = reportTab === 'monthly';
@@ -270,10 +271,11 @@ export function ReportsPage() {
             showStoreColumn={allStores}
             storeNames={storeNames}
             onOrderUpdated={refreshOrders}
-            page={page}
-            pageCount={pageCount}
             pageTotal={pageTotal}
-            onPageChange={goToPage}
+            hasMore={hasMore}
+            isLoadingMore={isLoadingMore}
+            loadMoreFailed={loadMoreFailed}
+            onLoadMore={loadMore}
           />
         </div>
       )}
