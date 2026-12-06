@@ -14,7 +14,7 @@ import type {
   UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
-import { getProducts, setProducts, getOrders, setOrders, getStoredStores, simulateDelay } from './storageHelper';
+import { getProducts, setProducts, getOrders, setOrders, getStoredStores, simulateDelay, simulateOrderPageDelay } from './storageHelper';
 import {
   MOVEMENTS_STORAGE_KEY,
   addQuantity,
@@ -342,7 +342,7 @@ export class MockCheckoutService implements ICheckoutService {
 
   async searchOrderPage(params: OrderPageParams): Promise<CheckoutOrderPage> {
     const { page, pageSize, ...filters } = params;
-    await simulateDelay();
+    await simulateOrderPageDelay();
     if (filters.storeName?.trim()) assertStoreExists(filters.storeName.trim());
     const matched = this.filterOrders(filters)
       .slice()

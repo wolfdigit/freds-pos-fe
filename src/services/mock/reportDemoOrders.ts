@@ -6,7 +6,25 @@ import { monthBounds, shiftYearMonth, shiftYmd, taipeiMonth, taipeiToday } from 
 const DEMO_CUSTOMERS = [
   { name: '陳示範', phone: '0911000001' },
   { name: '林測試', phone: '0922000002' },
+  { name: '黃試用', phone: '0933000003' },
+  { name: '吳測資', phone: '0944000004' },
+  { name: '趙範例', phone: '0955000005' },
 ] as const;
+
+const FILL_PAYMENTS: PaymentMethodType[] = [
+  'cash',
+  'line_pay',
+  'credit_card_physical',
+  'credit_card_online',
+  'bank_transfer_ctbc',
+  'bank_transfer_ubot',
+  'cod',
+];
+
+/** 每個門市在「今天」的補充筆數，預設門市篩選下日報也超過 3 頁（pageSize 50）。 */
+export const REPORT_DEMO_TODAY_PER_STORE = 130;
+/** 每個門市在上月的補充筆數，預設門市篩選下上月月報也超過 3 頁。 */
+export const REPORT_DEMO_PREVIOUS_MONTH_PER_STORE = 130;
 
 const STORES = [
   { branchId: '奇可門市', branchName: '奇可門市' },
@@ -121,9 +139,15 @@ function order(params: {
   };
 }
 
+const STORE_CODE: Record<(typeof STORES)[number]['branchId'], string> = {
+  奇可門市: 'qk',
+  線上網購: 'web',
+};
+
 /**
  * 依台北「現在」動態產生當月與上月示範訂單，讓 mock 模式的月報有資料可看。
- * 跨門市、多種付款，並包含點數折抵、加價、退貨。
+ * 跨門市、七種付款，並包含點數折抵、加價、退貨。
+ * 今天與上月每個門市都補足至少 130 筆，讓預設門市篩選下日報、當月與上月月報都能捲動載入多頁。
  */
 export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
   const today = taipeiToday(now);
@@ -253,32 +277,19 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
 
-    // 讓台北「今天」與當月的明細超過一頁（50 筆），以便 mock 模式驗證自動載入。
-    const fillDay = currentDays[currentDays.length - 1] ?? '';
-    const fillPayments: PaymentMethodType[] = [
-      'cash',
-      'line_pay',
-      'credit_card_physical',
-      'credit_card_online',
-      'bank_transfer_ctbc',
-      'bank_transfer_ubot',
-      'cod',
-    ];
-    for (let i = 0; i < 55; i += 1) {
-      add(
-        fillDay,
-        order({
-          id: `so-demo-${fillDay}-fill-${String(i + 1).padStart(2, '0')}`,
-          ymd: fillDay,
-          hour: 9 + (i % 9),
-          minute: (i * 7) % 60,
-          store: STORES[i % 2],
-          items: [saleItem(PRODUCTS[i % 3])],
-          paymentType: fillPayments[i % fillPayments.length],
-          customer: 'retail',
-        }),
-      );
-    }
+    const todayYmd = currentDays[currentDays.length - 1] ?? '';
+    addVolumeOrders(add, {
+      tag: 'today',
+      days: todayYmd ? [todayYmd] : [],
+      perStore: REPORT_DEMO_TODAY_PER_STORE,
+    });
+    const earlierDays = currentDays.slice(0, -1);
+    // 把部分當月單分散到今天以外的營業日，月報不會全部擠在同一天。
+    addVolumeOrders(add, {
+      tag: 'cur',
+      days: earlierDays,
+      perStore: earlierDays.length > 0 ? Math.max(70, earlierDays.length * 12) : 0,
+    });
   }
 
   if (previousDays.length > 0) {
@@ -346,5 +357,39 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
     );
   }
 
+  if (previousDays.length > 0) {
+    addVolumeOrders(add, {
+      tag: 'prev',
+      days: previousDays,
+      perStore: REPORT_DEMO_PREVIOUS_MONTH_PER_STORE,
+    });
+  }
+
   return orders;
+}
+
+function addVolumeOrders(
+  add: (ymd: string, built: CheckoutOrder) => void,
+  params: { tag: string; days: string[]; perStore: number },
+): void {
+  if (params.days.length === 0 || params.perStore <= 0) return;
+  for (const store of STORES) {
+    const code = STORE_CODE[store.branchId];
+    for (let i = 0; i < params.perStore; i += 1) {
+      const ymd = params.days[i % params.days.length] ?? params.days[0];
+      add(
+        ymd,
+        order({
+          id: `so-demo-${params.tag}-${code}-${String(i + 1).padStart(3, '0')}`,
+          ymd,
+          hour: 9 + (i % 10),
+          minute: (i * 3) % 60,
+          store,
+          items: [saleItem(PRODUCTS[i % PRODUCTS.length])],
+          paymentType: FILL_PAYMENTS[i % FILL_PAYMENTS.length],
+          customer: i % 6 === 0 ? DEMO_CUSTOMERS[i % DEMO_CUSTOMERS.length] : 'retail',
+        }),
+      );
+    }
+  }
 }
