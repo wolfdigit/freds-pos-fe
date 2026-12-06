@@ -285,33 +285,52 @@ export function WhitelistAccountsPanel({
                 </div>
               </div>
               {editing && (
-                <div className="grid gap-2 md:grid-cols-4">
+                <div className="flex flex-wrap items-stretch gap-2">
                   <Input
                     aria-label={`${account.email} 顯示名稱`}
                     value={editName}
                     onChange={(event) => setEditName(event.target.value)}
                     placeholder="顯示名稱"
+                    className="w-auto min-w-[8rem] max-w-full flex-[1_1_0%]"
                   />
-                  <Input aria-label={`${account.email} 附註`} value={editNote} onChange={(event) => setEditNote(event.target.value)} />
                   <select
                     aria-label={`${account.email} 角色`}
                     value={editRole}
                     disabled={isSelf}
                     onChange={(event) => setEditRole(event.target.value === 'admin' ? 'admin' : 'staff')}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm disabled:opacity-50"
+                    className="w-28 shrink-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm disabled:opacity-50"
                   >
                     <option value="staff">staff</option>
                     <option value="admin">admin</option>
                   </select>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    loading={pendingAction === `save:${account.email}`}
-                    disabled={pendingAction !== null && pendingAction !== `save:${account.email}`}
-                    onClick={() => void saveAccount(account)}
-                  >
-                    {pendingAction === `save:${account.email}` ? '儲存中...' : '儲存'}
-                  </Button>
+                  <Input
+                    aria-label={`${account.email} 附註`}
+                    value={editNote}
+                    onChange={(event) => setEditNote(event.target.value)}
+                    placeholder="附註"
+                    className="w-auto min-w-[12rem] max-w-full flex-[2_1_0%]"
+                  />
+                  <div className="flex max-w-full flex-wrap items-stretch gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={pendingAction !== null}
+                      onClick={() => setEditingEmail(null)}
+                      className="shrink-0"
+                    >
+                      取消
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      loading={pendingAction === `save:${account.email}`}
+                      disabled={pendingAction !== null && pendingAction !== `save:${account.email}`}
+                      onClick={() => void saveAccount(account)}
+                      className="shrink-0"
+                    >
+                      {pendingAction === `save:${account.email}` ? '儲存中...' : '儲存'}
+                    </Button>
+                  </div>
                 </div>
               )}
             </li>
