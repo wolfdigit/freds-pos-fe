@@ -181,7 +181,7 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('9');
+    expect(CURRENT_SCHEMA_VERSION).toBe('10');
   });
 });
 

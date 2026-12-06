@@ -82,24 +82,24 @@ export function ProductTable({
     <div
       data-autoload-root
       data-testid="product-table-scroll"
-      className="max-h-full min-h-[280px] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
+      className="min-h-0 flex-1 overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
     >
       <table className="w-full text-left text-base border-collapse">
         <thead className="sticky top-0 z-20 bg-zinc-900 text-sm font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 shadow-md">
           <tr>
-            <th className="w-12 whitespace-nowrap bg-zinc-900 py-4 pl-4 pr-1 text-right" scope="col">#</th>
-            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap bg-zinc-900">商品貨號 (SKU) / 條碼</th>
-            <th className="px-4 py-4 min-w-[280px] whitespace-nowrap bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
-            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap text-right bg-zinc-900">門市定價 (MSRP)</th>
+            <th className="w-12 whitespace-nowrap bg-zinc-900 py-2 pl-4 pr-1 text-right" scope="col">#</th>
+            <th className="px-4 py-2 min-w-[160px] whitespace-nowrap bg-zinc-900">商品貨號 (SKU) / 條碼</th>
+            <th className="px-4 py-2 min-w-[280px] whitespace-nowrap bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
+            <th className="px-4 py-2 min-w-[160px] whitespace-nowrap text-right bg-zinc-900">門市定價 (MSRP)</th>
             {availableLocations.map((loc) => (
-              <th key={loc.key} className="px-4 py-4 text-center min-w-[120px] whitespace-nowrap bg-zinc-900">
+              <th key={loc.key} className="px-4 py-2 text-center min-w-[120px] whitespace-nowrap bg-zinc-900">
                 {loc.name}
               </th>
             ))}
-            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}可售</th>
-            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}退貨</th>
-            <th className="px-4 py-4 text-right whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
-            <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
+            <th className="px-4 py-2 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}可售</th>
+            <th className="px-4 py-2 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}退貨</th>
+            <th className="px-4 py-2 text-right whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
+            <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-2 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">

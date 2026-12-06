@@ -7,6 +7,7 @@ import {
   INITIAL_STORES,
 } from './mockDataSeed';
 import { buildReportDemoOrders } from './reportDemoOrders';
+import { buildInventoryDemoRecords } from './inventoryDemoMovements';
 import type { Product } from '@/types/product';
 import type { Customer } from '@/types/customer';
 import type { CheckoutOrder } from '@/types/checkout';
@@ -32,7 +33,7 @@ export const STORAGE_KEYS = {
 
 // 每次修改 seed 資料結構（型別新增/移除欄位）時，遞增此版本號，
 // 讓已存在瀏覽器中的舊資料自動失效並重新寫入 seed，避免開發期間手動清 localStorage。
-export const CURRENT_SCHEMA_VERSION = '9';
+export const CURRENT_SCHEMA_VERSION = '10';
 
 /** 模擬非同步網路延遲，讓 Loading / Skeleton 呈現更真實 */
 export function simulateDelay(minMs = 80, maxMs = 180): Promise<void> {
@@ -85,8 +86,9 @@ function seedAll(): void {
   writeRaw(STORAGE_KEYS.ORDERS, [...INITIAL_ORDERS, ...buildReportDemoOrders()]);
   writeRaw(STORAGE_KEYS.STORES, INITIAL_STORES);
   writeRaw(LOCATIONS_STORAGE_KEY, locations);
-  localStorage.removeItem(RECEIPTS_STORAGE_KEY);
-  localStorage.removeItem(MOVEMENTS_STORAGE_KEY);
+  const inventoryDemo = buildInventoryDemoRecords();
+  writeRaw(RECEIPTS_STORAGE_KEY, inventoryDemo.receipts);
+  writeRaw(MOVEMENTS_STORAGE_KEY, inventoryDemo.movements);
   localStorage.removeItem(STORAGE_KEYS.STOCK_LOGS);
   localStorage.removeItem(STORE_PRODUCTS_STORAGE_KEY);
   writeRaw(STORAGE_KEYS.INITIALIZED, true);

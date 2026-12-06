@@ -95,7 +95,7 @@ export function InventoryLogItemsTable({
   return (
     <div className="border-t border-zinc-800/80 bg-zinc-950/50">
       <div className="relative">
-        {/* 只橫向捲動。垂直交給整頁：內層 overflow-auto + overscroll-contain 會在滑鼠停在品項上時吃掉滾輪，頁面捲軸失效，也會多出第二條垂直捲軸。 */}
+        {/* 只橫向捲動。垂直交給外層清單：內層 overflow-y-auto 會把滾輪留在品項表，清單捲軸就不會動。 */}
         <div
           ref={scrollRef}
           data-testid="inventory-log-items-scroll"
@@ -106,7 +106,7 @@ export function InventoryLogItemsTable({
               <tr className="border-b border-zinc-800/80 text-xs text-zinc-400">
                 <th
                   scope="col"
-                  className="sticky top-0 z-30 min-w-[9.5rem] max-w-[11rem] sm:left-0 sm:max-w-none sm:min-w-[16rem] bg-zinc-900 px-3 py-2 text-left font-semibold sm:shadow-[2px_0_0_0_rgba(39,39,42,0.8)]"
+                  className="sticky top-0 z-30 min-w-[9.5rem] max-w-[11rem] sm:left-0 sm:max-w-none sm:min-w-[16rem] bg-zinc-900 px-3 py-1 text-left font-semibold sm:shadow-[2px_0_0_0_rgba(39,39,42,0.8)]"
                 >
                   品項
                 </th>
@@ -115,7 +115,7 @@ export function InventoryLogItemsTable({
                     key={column.id}
                     scope="col"
                     data-testid="inventory-log-location-col"
-                    className="sticky top-0 z-20 w-[7.25rem] min-w-[7.25rem] border-l border-zinc-800/80 bg-zinc-900 px-2 py-2 text-center text-sm font-bold text-zinc-100 whitespace-nowrap"
+                    className="sticky top-0 z-20 w-[7.25rem] min-w-[7.25rem] border-l border-zinc-800/80 bg-zinc-900 px-2 py-1 text-center text-xs font-bold text-zinc-100 whitespace-nowrap"
                   >
                     {column.icon ? <span className="mr-1">{column.icon}</span> : null}
                     {column.name}

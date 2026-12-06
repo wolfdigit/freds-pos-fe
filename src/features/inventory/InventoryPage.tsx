@@ -23,9 +23,9 @@ import {
   findStore,
   focusStoreName,
   sameStoreFilter,
-  selectedStoreScope,
   storeFilterButtons,
   storeFilterScope,
+  storeFilterTabGroups,
   type InventoryStoreFilter,
 } from './storeFilter';
 
@@ -86,7 +86,7 @@ export function InventoryPage() {
     }),
     [stockFilter, statusFilter]
   );
-  // 表頭門市按鈕：登入門市、全部商品、其他門市。所選門市決定商品清單、地點欄位順序、
+  // 表頭門市按鈕：全部商品，再加上全商品門市與限定商品門市。所選門市決定商品清單、地點欄位順序、
   // 可售／退貨欄位、未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
   const { stores } = useStoreChoices();
@@ -95,9 +95,9 @@ export function InventoryPage() {
     setStoreFilter(defaultStoreFilter(loginStoreName));
   }, [loginStoreName]);
   const storeButtons = useMemo(() => storeFilterButtons(stores, loginStoreName), [stores, loginStoreName]);
+  const storeTabLayout = useMemo(() => storeFilterTabGroups(storeButtons, stores), [storeButtons, stores]);
   const productScope = useMemo(() => storeFilterScope(storeFilter, loginStoreName), [storeFilter, loginStoreName]);
   const focusStore = focusStoreName(storeFilter, loginStoreName);
-  const selectedScope = selectedStoreScope(storeFilter, stores);
   const otherStoreSelected = storeFilter.kind === 'store' && storeFilter.storeName !== loginStoreName;
   const storeLabel = otherStoreSelected && focusStore ? `「${focusStore}」` : '本門市';
   // 進貨預設進到所選門市（全部商品時是登入門市）的可售地點。
@@ -172,32 +172,35 @@ export function InventoryPage() {
 
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
-    <div className={inventorySubTab === 'logs' ? 'space-y-3 text-base' : 'flex h-full min-h-0 flex-col gap-3 text-base'}>
-      {/* 頂部子頁籤切換：[商品庫存管理] / [庫存異動紀錄] */}
-      <div
-        className="flex items-end gap-1 border-b border-zinc-800"
-        data-testid="inventory-subtabs"
-      >
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('products')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'products'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
-            }`}
+    <div className="flex h-full min-h-0 flex-col gap-3 text-base">
+      {/* 標題與子頁開關同一列。樣式比照日報表／月報表標題旁的開關（PR #85，尚未合併，先複製 class，之後可抽成共用元件）。 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+        <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          {inventorySubTab === 'logs' ? '庫存異動紀錄' : '商品庫存管理'}
+        </h1>
+        <div
+          className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5"
+          data-testid="inventory-subtabs"
         >
-          商品庫存管理
-        </button>
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('logs')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'logs'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('products')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'products' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
             }`}
-        >
-          庫存異動紀錄
-        </button>
+          >
+            商品庫存管理
+          </button>
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('logs')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'logs' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            庫存異動紀錄
+          </button>
+        </div>
       </div>
 
       {inventorySubTab === 'logs' ? (
@@ -295,10 +298,12 @@ export function InventoryPage() {
             </div>
           </div>
 
-          {/* 門市篩選 (Store Tabs)：登入門市、全部商品、其他門市 */}
+          {/* 門市篩選：全部商品，以及依販售範圍分成的兩組門市 */}
           <StoreFilterTabs
             testId="inventory-store-tabs"
-            tabs={storeButtons}
+            compact
+            tabs={storeTabLayout.loose}
+            groups={storeTabLayout.groups}
             activeKey={storeButtons.find((button) => sameStoreFilter(button.filter, storeFilter))?.key ?? ''}
             onSelect={(key) => {
               const button = storeButtons.find((row) => row.key === key);
@@ -306,25 +311,8 @@ export function InventoryPage() {
             }}
           />
 
-          <div
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-sm text-amber-100"
-            role="status"
-            data-testid="store-product-scope-hint"
-          >
-            <span className="font-bold">
-              {storeFilter.kind === 'all'
-                ? '顯示全部商品（含門市未販售）'
-                : selectedScope === 'all'
-                  ? '此門市販售全部商品'
-                  : selectedScope === 'list'
-                    ? `僅顯示「${storeFilter.storeName}」的可售商品`
-                    : `門市「${storeFilter.storeName}」的商品`}
-            </span>
-            <span className="text-xs text-amber-200/80">各據點欄位與總庫存仍是全部據點的數量。</span>
-          </div>
-
-          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存） */}
-          <div className="flex min-h-[280px] flex-1 flex-col">
+          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存）。剩餘高度給表格，短視窗時由表格捲動。 */}
+          <div className="flex min-h-0 flex-1 flex-col">
             <ProductTable
               products={products}
               isLoading={isLoading}
@@ -345,6 +333,7 @@ export function InventoryPage() {
               autoLoad={autoLoad}
               sentinel={false}
               loadMoreFailed={Boolean(loadMoreError)}
+              compact
             />
           )}
 

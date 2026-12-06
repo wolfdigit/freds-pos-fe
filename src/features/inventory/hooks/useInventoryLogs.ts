@@ -20,7 +20,7 @@ export interface LogStoreButton {
   filter: LogStoreFilter;
 }
 
-/** 預設與商品頁、日報表一致：有登入門市時預設看該門市的綁定庫存點；未選門市（管理員）時看全部據點。 */
+/** 預設與商品頁、日報表一致：有登入門市時預設看該門市的綁定庫存點；未選門市（管理員）時看所有門市。 */
 export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
   const name = loginStoreName.trim();
   return name ? { kind: 'store', storeName: name } : ALL_LOCATIONS_LOG_FILTER;
@@ -28,11 +28,12 @@ export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
 
 export function logStoreButtons(stores: readonly StoreDto[], loginStoreName: string): LogStoreButton[] {
   const login = loginStoreName.trim();
-  const buttons: LogStoreButton[] = [];
+  const buttons: LogStoreButton[] = [
+    { key: 'all', label: '所有門市', filter: ALL_LOCATIONS_LOG_FILTER },
+  ];
   if (login) {
     buttons.push({ key: `store:${login}`, label: login, filter: { kind: 'store', storeName: login } });
   }
-  buttons.push({ key: 'all', label: '全部據點', filter: ALL_LOCATIONS_LOG_FILTER });
   const others = [...new Set(stores.map((s) => s.name))]
     .filter((name) => name && name !== login)
     .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
@@ -48,7 +49,7 @@ export function logStoreKey(filter: LogStoreFilter): string {
 
 /**
  * 據點下拉選項：選單一門市時，只列該門市 3 個綁定庫存點（與後端 storeName 篩選同一組），
- * 順序為可售、預購保留、退貨；重複 id 只保留最先出現的。選「全部據點」時維持傳入順序（全部地點）。
+ * 順序為可售、預購保留、退貨；重複 id 只保留最先出現的。選「所有門市」時維持傳入順序（全部地點）。
  * 公司總倉等系統地點不會因為系統角色而自動列入，只有被該門市綁定才會出現。
  */
 export function locationsForLogStoreFilter(
