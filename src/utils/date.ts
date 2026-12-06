@@ -141,3 +141,36 @@ export function shiftYmd(ymd: string, days: number): string {
   const probe = new Date(Date.UTC(y, m - 1, d + days));
   return `${probe.getUTCFullYear()}-${pad(probe.getUTCMonth() + 1)}-${pad(probe.getUTCDate())}`;
 }
+
+
+/** 現在的台北營業月份（YYYY-MM）。 */
+export function taipeiMonth(now: Date = new Date()): string {
+  return taipeiToday(now).slice(0, 7);
+}
+
+/** 是否為有效的 YYYY-MM 日曆月。 */
+export function isYearMonth(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12;
+}
+
+/** YYYY-MM 加減月數（純日曆運算）；格式不對回空字串。 */
+export function shiftYearMonth(yearMonth: string, months: number): string {
+  if (!isYearMonth(yearMonth)) return '';
+  const [year, month] = yearMonth.split('-').map(Number);
+  const probe = new Date(Date.UTC(year, month - 1 + months, 1));
+  return `${probe.getUTCFullYear()}-${pad(probe.getUTCMonth() + 1)}`;
+}
+
+/** 該月第一天與最後一天（含），皆為 YYYY-MM-DD。格式不對回 null。 */
+export function monthBounds(yearMonth: string): { from: string; to: string } | null {
+  if (!isYearMonth(yearMonth)) return null;
+  const [year, month] = yearMonth.split('-').map(Number);
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    from: `${year}-${pad(month)}-01`,
+    to: `${year}-${pad(month)}-${pad(last)}`,
+  };
+}

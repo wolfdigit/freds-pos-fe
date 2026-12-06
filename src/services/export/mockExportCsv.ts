@@ -78,6 +78,7 @@ export function mockExportCsv(path: string): string {
 
   if (pathname === '/checkout/orders/export') return csv('orders');
   if (pathname === '/checkout/reports/daily/export') return csv('daily');
+  // 月報 CSV 欄位與日報相同，僅日期欄改成 YYYY-MM；假資料回同一份表頭即可。
   if (pathname === '/products/export') return csv('products');
   if (pathname === '/inventory/logs/export') return csv('inventoryLogs');
   if (pathname === '/customers/export') return csv('customers');

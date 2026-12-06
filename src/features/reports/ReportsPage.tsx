@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { businessDateQuery, useDailyReport } from './hooks/useDailyReport';
+import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
-import { taipeiToday } from '@/utils/date';
+import { taipeiMonth, taipeiToday } from '@/utils/date';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { reportStoreButtons, reportStoreKey, reportStoreName } from './reportStoreFilter';
@@ -15,8 +15,12 @@ export function ReportsPage() {
     storeFilter,
     setStoreFilter,
     loginStoreName,
+    reportTab,
+    setReportTab,
     selectedDate,
     setSelectedDate,
+    selectedMonth,
+    setSelectedMonth,
     selectedPaymentMethod,
     setSelectedPaymentMethod,
     summary,
@@ -24,24 +28,28 @@ export function ReportsPage() {
     reload,
     refreshOrders,
     setQuickDate,
+    setQuickMonth,
     availableDatesWithOrders,
+    periodLabel,
     page,
     pageCount,
     pageTotal,
     goToPage,
   } = useDailyReport();
 
+  const isMonthly = reportTab === 'monthly';
   const isToday = selectedDate === taipeiToday();
+  const isCurrentMonth = selectedMonth === taipeiMonth();
   const { stores } = useStoreChoices();
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
   const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);
   const allStores = storeFilter.kind === 'all';
   const orderExportParams = useMemo(
     () => ({
-      ...(businessDateQuery(selectedDate) ?? {}),
+      ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
       storeName: reportStoreName(storeFilter),
     }),
-    [selectedDate, storeFilter]
+    [isMonthly, selectedDate, selectedMonth, storeFilter]
   );
 
   return (
@@ -50,8 +58,28 @@ export function ReportsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            營運日報表
+            {isMonthly ? '營運月報表' : '營運日報表'}
           </h1>
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
+            <button
+              type="button"
+              onClick={() => setReportTab('daily')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                !isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              日報表
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('monthly')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              月報表
+            </button>
+          </div>
           <span className="rounded-full bg-cyan-500/10 px-2 py-0.5 text-xs font-semibold text-cyan-300 border border-cyan-500/20">
             結帳紀錄與收支加總
           </span>
@@ -70,14 +98,25 @@ export function ReportsPage() {
             testId="export-orders"
             className="flex items-center gap-1 text-xs px-2.5 py-1"
           />
-          <ExportCsvButton
-            label="匯出日報"
-            path="/checkout/reports/daily/export"
-            params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
-            fallbackFilename="daily-report.csv"
-            testId="export-daily-report"
-            className="flex items-center gap-1 text-xs px-2.5 py-1"
-          />
+          {isMonthly ? (
+            <ExportCsvButton
+              label="匯出月報"
+              path="/checkout/reports/monthly/export"
+              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              fallbackFilename="monthly-report.csv"
+              testId="export-monthly-report"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : (
+            <ExportCsvButton
+              label="匯出日報"
+              path="/checkout/reports/daily/export"
+              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              fallbackFilename="daily-report.csv"
+              testId="export-daily-report"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -107,43 +146,75 @@ export function ReportsPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
-              結算日期：
-            </span>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-            />
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setQuickDate('today')}
-                className={`rounded-lg px-2 py-0.5 text-xs font-medium transition-colors ${
-                  isToday
-                    ? 'bg-cyan-500 text-zinc-950 font-bold'
-                    : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                }`}
-              >
-                今天
-              </button>
-              <button
-                onClick={() => setQuickDate('yesterday')}
-                className="rounded-lg bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300 hover:bg-zinc-700 transition-colors"
-              >
-                昨天
-              </button>
-              <button
-                onClick={() => setQuickDate('beforeYesterday')}
-                className="rounded-lg bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300 hover:bg-zinc-700 transition-colors"
-              >
-                前天
-              </button>
+          {isMonthly ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
+                結算月份：
+              </span>
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setQuickMonth('current')}
+                  className={`rounded-lg px-2 py-0.5 text-xs font-medium transition-colors ${
+                    isCurrentMonth
+                      ? 'bg-cyan-500 text-zinc-950 font-bold'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  本月
+                </button>
+                <button
+                  onClick={() => setQuickMonth('previous')}
+                  className="rounded-lg bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  上月
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
+                結算日期：
+              </span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setQuickDate('today')}
+                  className={`rounded-lg px-2 py-0.5 text-xs font-medium transition-colors ${
+                    isToday
+                      ? 'bg-cyan-500 text-zinc-950 font-bold'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  今天
+                </button>
+                <button
+                  onClick={() => setQuickDate('yesterday')}
+                  className="rounded-lg bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  昨天
+                </button>
+                <button
+                  onClick={() => setQuickDate('beforeYesterday')}
+                  className="rounded-lg bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300 hover:bg-zinc-700 transition-colors"
+                >
+                  前天
+                </button>
+              </div>
+            </div>
+          )}
 
-          {availableDatesWithOrders.length > 0 && (
+          {!isMonthly && availableDatesWithOrders.length > 0 && (
             <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-400">
               <span className="shrink-0 whitespace-nowrap">有紀錄：</span>
               <div className="flex gap-1 overflow-x-auto scrollbar-none">
@@ -194,7 +265,7 @@ export function ReportsPage() {
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-16 text-zinc-400">
           <Spinner size="lg" />
-          <p className="mt-3 text-xs font-medium">載入結帳數據與日報表中...</p>
+          <p className="mt-3 text-xs font-medium">載入結帳數據與報表中...</p>
         </div>
       ) : (
         /* 結帳明細表格與最末行總計 */
@@ -202,7 +273,8 @@ export function ReportsPage() {
           <DailyReportTable
             orders={summary.orders}
             summary={summary}
-            selectedDate={selectedDate}
+            selectedDate={periodLabel}
+            periodKind={isMonthly ? 'month' : 'day'}
             selectedPaymentMethod={selectedPaymentMethod}
             availableDates={availableDatesWithOrders}
             onSelectDate={setSelectedDate}

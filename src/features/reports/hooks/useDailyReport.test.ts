@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useSessionStore } from '@/store/sessionStore';
-import { shiftYmd, taipeiToday } from '@/utils/date';
-import { businessDateQuery, DAILY_REPORT_PAGE_SIZE, reportDiscountSplit, useDailyReport } from './useDailyReport';
+import { useUiStore } from '@/store/uiStore';
+import { shiftYmd, shiftYearMonth, taipeiMonth, taipeiToday } from '@/utils/date';
+import { businessDateQuery, DAILY_REPORT_PAGE_SIZE, monthQuery, reportDiscountSplit, useDailyReport } from './useDailyReport';
 import { stubDailyReportApis } from '../test/stubDailyReportApis';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_OPTIONS, paymentMethodLabel } from '@/types/report';
 
@@ -14,6 +15,7 @@ describe('useDailyReport', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('sends the selected day as a Taipei businessDate', () => {
@@ -184,6 +186,7 @@ describe('useDailyReport store filter', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('starts on the login store and sends its storeName to both the day query and the date shortcuts', async () => {
@@ -266,6 +269,7 @@ describe('useDailyReport pagination', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('pages the order list but keeps day totals from the summary API', async () => {
@@ -330,5 +334,47 @@ describe('reportDiscountSplit', () => {
       pointsDiscountAmount: 360,
       items: [{ quantity: 1, unitPrice: 140, subtotal: 140 }],
     } as never)).toEqual({ discount: 100, points: 360 });
+  });
+});
+
+
+describe('useDailyReport monthly tab', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  it('sends month=YYYY-MM and refreshes monthly totals after a quiet reload', async () => {
+    expect(monthQuery('2026-06')).toEqual({ month: '2026-06' });
+    expect(monthQuery('2026-13')).toBeNull();
+
+    const current = taipeiMonth();
+    const previous = shiftYearMonth(current, -1);
+    const inMonth = {
+      id: 'o1', orderNumber: 'SO-M', createdAt: new Date().toISOString(), totalAmount: 100,
+      discountAmount: 0, items: [{ quantity: 1, subtotal: 100 }], payments: [{ type: 'cash', name: '現金', amount: 100 }],
+    };
+    const { monthly, pages, daily } = stubDailyReportApis([inMonth]);
+    const { result } = renderHook(() => useDailyReport());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(daily).toHaveBeenCalled();
+
+    act(() => result.current.setReportTab('monthly'));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+    expect(result.current.reportTab).toBe('monthly');
+    expect(result.current.selectedMonth).toBe(current);
+    expect(result.current.periodLabel).toBe(current);
+    expect(monthly).toHaveBeenLastCalledWith({ month: current });
+    expect(pages).toHaveBeenLastCalledWith({ month: current, page: 1, pageSize: DAILY_REPORT_PAGE_SIZE });
+
+    act(() => result.current.setQuickMonth('previous'));
+    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith({ month: previous }));
+
+    const monthCalls = monthly.mock.calls.length;
+    await act(async () => {
+      await result.current.refreshOrders();
+    });
+    expect(monthly.mock.calls.length).toBeGreaterThan(monthCalls);
   });
 });

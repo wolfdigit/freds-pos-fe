@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { checkoutService, systemService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
@@ -35,6 +36,7 @@ describe('ReportsPage 更改付款方式', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '', userRole: 'admin' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('saves a new method, keeps the detail popup open with history, and refreshes the report', async () => {

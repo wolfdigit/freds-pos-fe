@@ -26,7 +26,7 @@ import {
 } from './inventoryCatalog';
 import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
-import { nowIso, taipeiDate, taipeiToday } from '@/utils/date';
+import { isYearMonth, monthBounds, nowIso, taipeiDate, taipeiToday } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
 import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
@@ -383,6 +383,13 @@ export class MockCheckoutService implements ICheckoutService {
       const storeName = params.storeName?.trim();
       if (storeName && o.branchId !== storeName) return false;
       if (params.businessDate && taipeiDate(o.createdAt) !== params.businessDate) return false;
+      const day = taipeiDate(o.createdAt);
+      if (params.month && isYearMonth(params.month)) {
+        const bounds = monthBounds(params.month);
+        if (!bounds || day < bounds.from || day > bounds.to) return false;
+      }
+      if (params.businessDateFrom && day < params.businessDateFrom) return false;
+      if (params.businessDateTo && day > params.businessDateTo) return false;
       if (params.paymentMethod && params.paymentMethod !== 'all' && !o.payments.some((p) => p.type === params.paymentMethod)) return false;
       if (params.startDate && o.createdAt < params.startDate) return false;
       if (params.endDate) {
@@ -441,6 +448,22 @@ export class MockCheckoutService implements ICheckoutService {
       params.paymentMethod ?? 'all',
     );
     return totals;
+  }
+
+  async getMonthlyReport(params: import('@/types/report').MonthlyReportQuery): Promise<import('@/types/report').MonthlyReportTotals> {
+    await simulateDelay();
+    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    const monthOrders = this.filterOrders({
+      month: params.month,
+      storeName: params.storeName,
+    });
+    const { buildDailyReportSummary } = await import('@/features/reports/hooks/useDailyReport');
+    const { orders: _orders, date: _date, ...totals } = buildDailyReportSummary(
+      monthOrders,
+      params.month,
+      params.paymentMethod ?? 'all',
+    );
+    return { ...totals, month: params.month };
   }
 
   async getOrderById(orderId: string): Promise<CheckoutOrder | null> {

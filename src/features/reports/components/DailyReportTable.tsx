@@ -17,6 +17,8 @@ interface DailyReportTableProps {
   orders: CheckoutOrder[];
   summary: DailyReportSummary;
   selectedDate: string;
+  /** 日報顯示「日期／當日」，月報顯示「月份／當月」。 */
+  periodKind?: 'day' | 'month';
   selectedPaymentMethod: string;
   availableDates: string[];
   onSelectDate: (date: string) => void;
@@ -47,6 +49,7 @@ export function DailyReportTable({
   orders,
   summary,
   selectedDate,
+  periodKind = 'day',
   selectedPaymentMethod,
   availableDates,
   onSelectDate,
@@ -114,7 +117,7 @@ export function DailyReportTable({
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="font-mono text-xs text-zinc-400">
-            報表日期：<span className="font-semibold text-zinc-200">{selectedDate}</span>
+            {periodKind === 'month' ? '報表月份：' : '報表日期：'}<span className="font-semibold text-zinc-200">{selectedDate}</span>
           </div>
           {onPageChange && pageTotal > 0 && (
             <div className="flex items-center gap-1.5 text-xs text-zinc-300" data-testid="daily-report-pager">
@@ -132,7 +135,7 @@ export function DailyReportTable({
         </div>
       </div>
 
-      <ReportSummaryStrip summary={summary} filtered={selectedPaymentMethod !== 'all'} />
+      <ReportSummaryStrip summary={summary} filtered={selectedPaymentMethod !== 'all'} periodKind={periodKind} />
 
       {orders.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center px-4">
@@ -141,11 +144,13 @@ export function DailyReportTable({
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
             {selectedPaymentMethod !== 'all'
-              ? '請嘗試切換至「全部付款方式」或選擇其他有營業資料的日期'
-              : '該日期尚無任何銷售或退貨交易'}
+              ? `請嘗試切換至「全部付款方式」或選擇其他有營業資料的${periodKind === 'month' ? '月份' : '日期'}`
+              : periodKind === 'month'
+                ? '該月份尚無任何銷售或退貨交易'
+                : '該日期尚無任何銷售或退貨交易'}
           </p>
 
-          {availableDates.length > 0 && (
+          {periodKind !== 'month' && availableDates.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
               <span className="text-sm text-zinc-400">快速切換日期：</span>
               {availableDates.slice(0, 4).map((d) => (
@@ -367,7 +372,7 @@ export function DailyReportTable({
                   {/* 1536 維持單列；更窄時才換行，避免總計被切出畫面。 */}
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-[1536px]:flex-nowrap">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-extrabold tracking-wide text-zinc-100">當日結算總計</span>
+                      <span className="text-base font-extrabold tracking-wide text-zinc-100">{periodKind === 'month' ? '當月結算總計' : '當日結算總計'}</span>
                       <span className="whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-sm leading-5 text-zinc-200">
                         訂單共 <strong className="text-zinc-100">{summary.totalOrdersCount}</strong> 筆
                       </span>
@@ -448,8 +453,8 @@ function SummaryCell({ label, value, sub, valueClassName }: { label: string; val
   );
 }
 
-function ReportSummaryStrip({ summary, filtered }: ReportSummaryStripProps) {
-  const wholeDay = filtered ? '（全天）' : '';
+function ReportSummaryStrip({ summary, filtered, periodKind = 'day' }: ReportSummaryStripProps & { periodKind?: 'day' | 'month' }) {
+  const wholeDay = filtered ? (periodKind === 'month' ? '（全月）' : '（全天）') : '';
   return (
     <div className="grid shrink-0 grid-cols-7 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 overflow-x-auto">
       <SummaryCell label="營業額" value={formatCurrency(summary.totalRevenue)} valueClassName="text-cyan-300" />
