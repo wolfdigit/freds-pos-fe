@@ -292,7 +292,6 @@ export function WhitelistAccountsPanel({
                     onChange={(event) => setEditName(event.target.value)}
                     placeholder="顯示名稱"
                   />
-                  <Input aria-label={`${account.email} 附註`} value={editNote} onChange={(event) => setEditNote(event.target.value)} placeholder="附註" />
                   <select
                     aria-label={`${account.email} 角色`}
                     value={editRole}
@@ -303,6 +302,7 @@ export function WhitelistAccountsPanel({
                     <option value="staff">staff</option>
                     <option value="admin">admin</option>
                   </select>
+                  <Input aria-label={`${account.email} 附註`} value={editNote} onChange={(event) => setEditNote(event.target.value)} placeholder="附註" />
                   <Button
                     type="button"
                     variant="primary"
