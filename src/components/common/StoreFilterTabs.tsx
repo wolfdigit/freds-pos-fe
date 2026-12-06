@@ -24,7 +24,8 @@ export function StoreFilterTabs({ tabs, activeKey, onSelect, title = '門市篩�
       : 'px-3.5 py-1.5 text-sm';
   const titleSizing = size === 'lg' ? 'text-sm' : 'text-xs';
   return (
-    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" data-testid={testId}>
+    // overflow-x-auto 會把這列在直向 flex 的最小高度算成 0。短視窗時表格的 min-height 會把按鈕壓成一條線，所以不縮小。橫向捲動與隱藏捲軸維持不變。
+    <div className="flex shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none" data-testid={testId}>
       <span className={`${titleSizing} font-semibold text-zinc-500 uppercase tracking-wider whitespace-nowrap mr-1 shrink-0`}>
         {title}
       </span>

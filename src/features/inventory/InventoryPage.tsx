@@ -323,8 +323,8 @@ export function InventoryPage() {
             <span className="text-xs text-amber-200/80">各據點欄位與總庫存仍是全部據點的數量。</span>
           </div>
 
-          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存） */}
-          <div className="flex min-h-[280px] flex-1 flex-col">
+          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存）。剩餘高度給表格，短視窗時由表格捲動。 */}
+          <div className="flex min-h-0 flex-1 flex-col">
             <ProductTable
               products={products}
               isLoading={isLoading}

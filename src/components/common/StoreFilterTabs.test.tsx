@@ -14,6 +14,10 @@ describe('StoreFilterTabs', () => {
     const button = screen.getByRole('button', { name: '奇可門市' });
     expect(button.className).toContain('px-3.5 py-1.5 text-sm');
     expect(button.className).not.toContain('min-h-10');
+    // 橫向捲動列在直向 flex 裡不能被壓扁，捲軸樣式維持隱藏。
+    expect(button.parentElement?.className).toContain('shrink-0');
+    expect(button.parentElement?.className).toContain('overflow-x-auto');
+    expect(button.parentElement?.className).toContain('scrollbar-none');
     expect(screen.getByRole('button', { name: '所有門市總計' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(button);
     expect(onSelect).toHaveBeenCalledWith('store:奇可門市');
