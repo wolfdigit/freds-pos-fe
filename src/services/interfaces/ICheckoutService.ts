@@ -8,7 +8,7 @@ import type {
   RecentOrdersOptions,
   UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
-import type { DailyReportQuery, DailyReportTotals } from '@/types/report';
+import type { DailyReportQuery, DailyReportTotals, MonthlyReportQuery, MonthlyReportTotals } from '@/types/report';
 
 export interface ICheckoutService {
   /** 建立結帳單（含購買、瑕疵換貨、退貨），並原子執行扣減/回補庫存、累計會員消費 */
@@ -27,4 +27,6 @@ export interface ICheckoutService {
   updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder>;
   /** 當日報表加總（SQL）。明細請用 searchOrderPage。 */
   getDailyReport(params: DailyReportQuery): Promise<DailyReportTotals>;
+  /** 當月報表加總（SQL）。明細請用 searchOrderPage（month 或 businessDateFrom/To）。 */
+  getMonthlyReport(params: MonthlyReportQuery): Promise<MonthlyReportTotals>;
 }

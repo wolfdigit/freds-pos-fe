@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useSessionStore } from '@/store/sessionStore';
-import { shiftYmd, taipeiToday } from '@/utils/date';
-import { businessDateQuery, DAILY_REPORT_PAGE_SIZE, reportDiscountSplit, useDailyReport } from './useDailyReport';
+import { useUiStore } from '@/store/uiStore';
+import { shiftYmd, shiftYearMonth, taipeiMonth, taipeiToday } from '@/utils/date';
+import { businessDateQuery, DAILY_REPORT_PAGE_SIZE, monthQuery, reportDiscountSplit, useDailyReport } from './useDailyReport';
 import { stubDailyReportApis } from '../test/stubDailyReportApis';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_OPTIONS, paymentMethodLabel } from '@/types/report';
 
@@ -14,6 +15,7 @@ describe('useDailyReport', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('sends the selected day as a Taipei businessDate', () => {
@@ -184,6 +186,7 @@ describe('useDailyReport store filter', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('starts on the login store and sends its storeName to both the day query and the date shortcuts', async () => {
@@ -262,15 +265,16 @@ describe('useDailyReport store filter', () => {
   });
 });
 
-describe('useDailyReport pagination', () => {
+describe('useDailyReport infinite scroll', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('pages the order list but keeps day totals from the summary API', async () => {
-    const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
-    const orders = Array.from({ length: 51 }, (_, index) => ({
+  const at = (h: number) => `2026-08-23T${String(h).padStart(2, '0')}:00:00+08:00`;
+  const manyOrders = () =>
+    Array.from({ length: 51 }, (_, index) => ({
       id: `o${index + 1}`,
       orderNumber: `SO-${index + 1}`,
       createdAt: at(10),
@@ -279,18 +283,22 @@ describe('useDailyReport pagination', () => {
       items: [{ quantity: 1, subtotal: 100 }],
       payments: [{ type: 'cash', name: '現金', amount: 100 }],
     }));
-    const { pages } = stubDailyReportApis(orders);
+
+  it('appends the next page and keeps day totals from the summary API', async () => {
+    const { pages } = stubDailyReportApis(manyOrders());
     const { result } = renderHook(() => useDailyReport());
     act(() => result.current.setSelectedDate('2026-08-23'));
     await waitFor(() => expect(result.current.summary.totalOrdersCount).toBe(51));
     expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE);
-    expect(result.current.page).toBe(1);
-    expect(result.current.pageCount).toBe(2);
+    expect(result.current.hasMore).toBe(true);
+    expect(result.current.pageTotal).toBe(51);
     expect(result.current.summary.totalRevenue).toBe(5100);
 
-    act(() => result.current.goToPage(2));
-    await waitFor(() => expect(result.current.page).toBe(2));
-    expect(result.current.summary.orders).toHaveLength(1);
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.summary.orders).toHaveLength(51);
+    expect(result.current.hasMore).toBe(false);
     expect(result.current.summary.totalOrdersCount).toBe(51);
     expect(result.current.summary.totalRevenue).toBe(5100);
     expect(pages).toHaveBeenLastCalledWith({
@@ -298,6 +306,55 @@ describe('useDailyReport pagination', () => {
       page: 2,
       pageSize: DAILY_REPORT_PAGE_SIZE,
     });
+  });
+
+  it('resets to the first page when the date filter changes and ignores a stale next page', async () => {
+    const { pages } = stubDailyReportApis(manyOrders());
+    let releasePage2: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      releasePage2 = resolve;
+    });
+    const originalPages = pages.getMockImplementation()!;
+    pages.mockImplementation(async (params) => {
+      if (params.page === 2) await pending;
+      return originalPages(params);
+    });
+
+    const { result } = renderHook(() => useDailyReport());
+    act(() => result.current.setSelectedDate('2026-08-23'));
+    await waitFor(() => expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE));
+
+    let loadMoreDone: Promise<void> | undefined;
+    act(() => {
+      loadMoreDone = result.current.loadMore();
+    });
+    act(() => result.current.setSelectedDate('2026-08-22'));
+    releasePage2?.();
+    await loadMoreDone;
+    await waitFor(() =>
+      expect(pages).toHaveBeenCalledWith(expect.objectContaining({ businessDate: '2026-08-22', page: 1 })),
+    );
+    expect(result.current.summary.orders.map((order) => order.id)).not.toContain('o51');
+    expect(result.current.summary.orders.length).toBeLessThanOrEqual(DAILY_REPORT_PAGE_SIZE);
+  });
+
+  it('re-fetches the already-loaded range after a quiet refresh, without dropping rows', async () => {
+    const { pages, daily } = stubDailyReportApis(manyOrders());
+    const { result } = renderHook(() => useDailyReport());
+    act(() => result.current.setSelectedDate('2026-08-23'));
+    await waitFor(() => expect(result.current.summary.orders).toHaveLength(DAILY_REPORT_PAGE_SIZE));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.summary.orders).toHaveLength(51);
+    const listCalls = pages.mock.calls.length;
+    const dailyCalls = daily.mock.calls.length;
+    await act(async () => {
+      await result.current.refreshOrders();
+    });
+    expect(daily.mock.calls.length).toBeGreaterThan(dailyCalls);
+    expect(pages.mock.calls.length).toBeGreaterThanOrEqual(listCalls + 2);
+    expect(result.current.summary.orders).toHaveLength(51);
   });
 });
 
@@ -330,5 +387,47 @@ describe('reportDiscountSplit', () => {
       pointsDiscountAmount: 360,
       items: [{ quantity: 1, unitPrice: 140, subtotal: 140 }],
     } as never)).toEqual({ discount: 100, points: 360 });
+  });
+});
+
+
+describe('useDailyReport monthly tab', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  it('sends month=YYYY-MM and refreshes monthly totals after a quiet reload', async () => {
+    expect(monthQuery('2026-06')).toEqual({ month: '2026-06' });
+    expect(monthQuery('2026-13')).toBeNull();
+
+    const current = taipeiMonth();
+    const previous = shiftYearMonth(current, -1);
+    const inMonth = {
+      id: 'o1', orderNumber: 'SO-M', createdAt: new Date().toISOString(), totalAmount: 100,
+      discountAmount: 0, items: [{ quantity: 1, subtotal: 100 }], payments: [{ type: 'cash', name: '現金', amount: 100 }],
+    };
+    const { monthly, pages, daily } = stubDailyReportApis([inMonth]);
+    const { result } = renderHook(() => useDailyReport());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(daily).toHaveBeenCalled();
+
+    act(() => result.current.setReportTab('monthly'));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+    expect(result.current.reportTab).toBe('monthly');
+    expect(result.current.selectedMonth).toBe(current);
+    expect(result.current.periodLabel).toBe(current);
+    expect(monthly).toHaveBeenLastCalledWith({ month: current });
+    expect(pages).toHaveBeenLastCalledWith({ month: current, page: 1, pageSize: DAILY_REPORT_PAGE_SIZE });
+
+    act(() => result.current.setQuickMonth('previous'));
+    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith({ month: previous }));
+
+    const monthCalls = monthly.mock.calls.length;
+    await act(async () => {
+      await result.current.refreshOrders();
+    });
+    expect(monthly.mock.calls.length).toBeGreaterThan(monthCalls);
   });
 });

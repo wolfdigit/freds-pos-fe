@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { systemService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
+import { shiftYearMonth, taipeiMonth } from '@/utils/date';
 import { stubDailyReportApis } from './test/stubDailyReportApis';
 
 const store = (name: string) => ({ name }) as StoreDto;
@@ -34,6 +36,7 @@ describe('ReportsPage store buttons', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('lists the login store, other stores, then 所有門市總計, and adds a store column only for all stores', async () => {
@@ -73,6 +76,7 @@ describe('ReportsPage store buttons', () => {
 
   it('leaves the store blank in the detail popup for an order of an unknown store', async () => {
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     stubDailyReportApis([order('c', '台北旗艦店', 'branch-store')]);
 
@@ -89,10 +93,12 @@ describe('ReportsPage 點數折抵', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('shows 點數折抵 before 折讓 as positive add-backs on the strip, order row and totals', async () => {
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     const createdAt = new Date().toISOString();
     stubDailyReportApis([
@@ -150,6 +156,7 @@ describe('ReportsPage 點數折抵', () => {
 
   it('shows a net markup day as 折讓 −NT$ 40 instead of 0', async () => {
     useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     const createdAt = new Date().toISOString();
     stubDailyReportApis([
@@ -196,5 +203,108 @@ describe('ReportsPage 點數折抵', () => {
     const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
     expect(within(totals).getByText('折讓 −NT$ 40')).toBeInTheDocument();
     expect(within(totals).queryByText(/點數折抵/)).toBeNull();
+  });
+});
+
+
+describe('ReportsPage 月報表', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  it('switches to the monthly tab, loads the current Taipei month, and shows monthly totals', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    const thisMonth = order('m1', '奇可門市');
+    const lastMonthDay = new Date(`${taipeiMonth()}-01T00:00:00+08:00`);
+    lastMonthDay.setUTCMonth(lastMonthDay.getUTCMonth() - 1);
+    const previous = {
+      ...order('m0', '奇可門市'),
+      createdAt: new Date(Date.UTC(lastMonthDay.getUTCFullYear(), lastMonthDay.getUTCMonth(), 15, 4, 0, 0)).toISOString(),
+    };
+    const { monthly, pages, daily } = stubDailyReportApis([thisMonth, previous]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-m1');
+    expect(screen.getByRole('heading', { name: '營運日報表' })).toBeInTheDocument();
+    expect(daily).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(screen.getByText('當月結算總計')).toBeInTheDocument();
+    expect(screen.getByText('報表月份：')).toBeInTheDocument();
+    expect(screen.getByText(taipeiMonth(), { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
+    expect(document.querySelector('input[type="month"]')).toBeNull();
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市' }));
+    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市', page: 1 }));
+    expect(screen.getByText('SO-m1')).toBeInTheDocument();
+    expect(screen.queryByText('SO-m0')).toBeNull();
+    expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
+    expect(screen.queryByTestId('export-daily-report')).toBeNull();
+    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
+    expect(screen.queryByText('結帳日報表、各付款管道營收明細、現金流水加總與退貨件數彙整')).toBeNull();
+  });
+
+  it('changes month with side arrows and keeps 本月 / 上月 shortcuts', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    const { monthly } = stubDailyReportApis([order('m1', '奇可門市')]);
+
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: '下個月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: shiftYearMonth(taipeiMonth(), 1) })),
+    );
+    expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(shiftYearMonth(taipeiMonth(), 1));
+
+    fireEvent.click(screen.getByRole('button', { name: '本月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: taipeiMonth() })),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '上月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: shiftYearMonth(taipeiMonth(), -1) })),
+    );
+  });
+
+  it('wraps the store and payment filter rows instead of scrolling sideways', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([order('m1', '奇可門市')]);
+    render(<ReportsPage />);
+    const storeTabs = screen.getByTestId('report-store-tabs');
+    expect(storeTabs.className).toContain('flex-wrap');
+    expect(storeTabs.className).not.toContain('overflow-x-auto');
+    const paymentTabs = screen.getByTestId('report-payment-tabs');
+    expect(paymentTabs.className).toContain('flex-wrap');
+    expect(paymentTabs.className).not.toContain('overflow-x-auto');
+  });
+
+  it('keeps store and period filters as wrap-as-groups with the period aligned right and no divider', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([order('m1', '奇可門市')]);
+    render(<ReportsPage />);
+
+    const row = screen.getByTestId('report-store-period-filters');
+    expect(row.className).toContain('grid-cols-1');
+    expect(row.className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
+    expect(screen.queryByTestId('report-filter-divider')).toBeNull();
+    expect(screen.getByTestId('report-store-filter-group')).toBeInTheDocument();
+    expect(screen.getByTestId('report-period-filter-group')).toBeInTheDocument();
+    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(screen.queryByTestId('report-filter-divider')).toBeNull();
+    expect(screen.getByTestId('report-store-period-filters').className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
+    expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
   });
 });
