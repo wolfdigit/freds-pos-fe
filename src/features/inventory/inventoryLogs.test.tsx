@@ -228,8 +228,7 @@ describe('inventory logs subtab and filters', () => {
     expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
 
     // 切到「全部據點」後不帶 storeName，可看到公司總倉進貨單
-    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
-    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    await user.selectOptions(screen.getByLabelText('門市：'), 'all');
     await waitFor(() => expect(screen.getByText('廠商：甲商模型')).toBeInTheDocument());
     expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull();
 
@@ -353,8 +352,8 @@ describe('inventory logs subtab and filters', () => {
       '退貨品',
     ]));
 
-    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
-    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    const storeSelect = screen.getByLabelText('門市：');
+    await user.selectOptions(storeSelect, 'all');
     await waitFor(() =>
       expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
         '全部庫存據點',
@@ -370,7 +369,7 @@ describe('inventory logs subtab and filters', () => {
     await user.selectOptions(select, 'loc-wh');
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBe('loc-wh'));
 
-    await user.click(within(storeTabs).getByRole('button', { name: '奇可門市' }));
+    await user.selectOptions(storeSelect, 'store:奇可門市');
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBeNull());
     expect(select).toHaveValue('');
     expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
@@ -400,14 +399,20 @@ describe('inventory logs subtab and filters', () => {
     expect(searchRow).toContainElement(screen.getByRole('button', { name: '匯出' }));
     expect(screen.getByRole('button', { name: '匯出' }).className).toContain('h-7');
     const scopeRow = screen.getByTestId('inventory-logs-row-scope');
+    const storeSelect = screen.getByLabelText('門市：');
+    expect(scopeRow).toContainElement(storeSelect);
+    expect(Array.from(storeSelect.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      '奇可門市',
+      '全部據點',
+      '台南快閃店',
+    ]);
+    expect(storeSelect.className).toContain('h-7');
+    expect(storeSelect.parentElement).toContainElement(info);
     expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));
     expect(scopeRow).toContainElement(screen.getByRole('button', { name: '不限日期' }));
-    const tabs = screen.getByTestId('inventory-logs-store-tabs');
-    expect(scopeRow).toContainElement(tabs);
-    expect(tabs.querySelector('button')?.className).toContain('px-2');
-    expect(tabs.querySelector('button')?.className).not.toContain('scale-[');
+    expect(screen.getByRole('button', { name: '不限日期' }).parentElement?.className).toContain('ml-auto');
+    expect(screen.getByTestId('inventory-logs-type-group').className).toContain('border-l');
     expect(screen.getByRole('button', { name: '文字搜尋' }).className).toContain('h-7');
-    expect(info.parentElement?.parentElement).toBe(tabs.parentElement?.parentElement);
 
     const barcode = screen.getByPlaceholderText('掃描或輸入數字條碼...');
     barcode.focus();

@@ -15,7 +15,6 @@ import {
   type LogStoreFilter,
 } from '../hooks/useInventoryLogs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
-import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
 import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
@@ -344,7 +343,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     <div className="min-w-0 space-y-2 text-base" data-testid="inventory-logs-view">
       <div className="min-w-0 space-y-1.5">
         {/* 第一列：搜尋、類型、匯出／重新整理 */}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1" data-testid="inventory-logs-row-search">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-y-1" data-testid="inventory-logs-row-search">
           <div className="min-w-[160px] max-w-full flex-[1_1_160px]">
             <BarcodeTextSearchInput
               mode={logSearchMode}
@@ -357,7 +356,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               actionClassName="h-7 px-2.5 py-0 text-xs"
             />
           </div>
-          <div className="flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="異動來源分類">
+          <div className="ml-3 flex max-w-full flex-wrap items-center gap-1 border-l border-zinc-700/80 pl-3" role="group" aria-label="異動來源分類" data-testid="inventory-logs-type-group">
             {CATEGORY_OPTIONS.map((opt) => {
               const active = category === opt.value;
               return (
@@ -386,7 +385,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               </label>
             )}
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="ml-3 flex shrink-0 items-center gap-1.5 border-l border-zinc-700/80 pl-3">
             <ExportCsvButton
               path="/inventory/logs/export"
               params={logExportParams(queryParams)}
@@ -407,23 +406,28 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
           </div>
         </div>
 
-        {/* 第二列：門市、據點、日期。門市放不下時只在自己的列橫向捲，不把整頁撐出捲軸。 */}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1" data-testid="inventory-logs-row-scope">
-          <div className="flex min-w-0 max-w-full items-center gap-1.5">
-            <div className="min-w-0 max-w-full">
-              <StoreFilterTabs
-                testId="inventory-logs-store-tabs"
-                compact
-                flush
-                buttonClassName="h-7 py-0"
-                tabs={storeButtons}
-                activeKey={logStoreKey(storeFilter)}
-                onSelect={(key) => {
-                  const btn = storeButtons.find((row) => row.key === key);
-                  if (btn) setStoreFilter(btn.filter);
-                }}
-              />
-            </div>
+        {/* 第二列：門市下拉、據點、日期靠右。 */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-1" data-testid="inventory-logs-row-scope">
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="inventory-log-store-select" className="whitespace-nowrap text-xs text-zinc-400">
+              門市：
+            </label>
+            <select
+              id="inventory-log-store-select"
+              data-testid="inventory-logs-store-select"
+              value={logStoreKey(storeFilter)}
+              onChange={(e) => {
+                const btn = storeButtons.find((row) => row.key === e.target.value);
+                if (btn) setStoreFilter(btn.filter);
+              }}
+              className="h-7 w-40 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
+            >
+              {storeButtons.map((btn) => (
+                <option key={btn.key} value={btn.key}>
+                  {btn.label}
+                </option>
+              ))}
+            </select>
             <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
           </div>
           <div className="flex items-center gap-1.5">
@@ -445,7 +449,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               ))}
             </select>
           </div>
-          <div className="flex max-w-full flex-wrap items-center gap-1">
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-1">
             {DATE_PRESETS.map((preset) => (
               <button
                 key={preset.value}
