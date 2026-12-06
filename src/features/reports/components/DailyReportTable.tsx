@@ -161,6 +161,7 @@ export function DailyReportTable({
           )}
         </div>
       ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-auto" data-testid="daily-report-scroll">
           <table className="w-full table-fixed border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950 text-xs font-semibold uppercase text-zinc-400 shadow-sm">
@@ -316,16 +317,16 @@ export function DailyReportTable({
                 );
               })}
             </tbody>
-
-            {/* 表格最末行總計 (Footer Summary Rows)
-                border-collapse 表格的格線由表格本身繪製、不會跟著 sticky 的 tfoot 移動，
-                捲動時格線位置會露出後方訂單文字。所以 tfoot 內一律不用 border，
-                分隔線改用畫在儲存格底色內的 inset 陰影。 */}
-            <tfoot className="sticky bottom-0 z-10 bg-zinc-900 font-sans shadow-[0_-2px_4px_rgba(0,0,0,0.45)]">
+          </table>
+        </div>
+        {/* 付款加總與當日結算貼在內容區底部；明細不夠高時，空白留在最後一列和這裡之間。 */}
+        <div className="shrink-0 bg-zinc-950 shadow-[0_-2px_4px_rgba(0,0,0,0.45)]">
+          <table className="w-full border-collapse font-sans">
+            <tbody>
               {/* 各付款方式加總收成一列，避免每種付款各佔一列把明細擠掉。 */}
               {summary.paymentStats.length > 0 && (
                 <tr className="bg-zinc-900 [&>td]:bg-zinc-900 [&>td]:shadow-[inset_0_-1px_0_theme(colors.zinc.800)]">
-                  <td colSpan={labelSpan + 4} className="px-2 py-1">
+                  <td colSpan={labelSpan + 4} className="px-2 py-0.5">
                     <div className="flex w-full min-w-0 items-stretch gap-1">
                       {summary.paymentStats.map((stat) => {
                         let accent = 'border-l-zinc-500';
@@ -402,8 +403,9 @@ export function DailyReportTable({
                   </div>
                 </td>
               </tr>
-            </tfoot>
+            </tbody>
           </table>
+        </div>
         </div>
       )}
 
