@@ -45,9 +45,11 @@ export function ReportsPage() {
   );
 
   return (
-    <div className="flex h-full flex-col space-y-2 min-h-0">
+    // 高度固定在視窗內容區（並吃回一點上下留白），明細才會在自己的區域捲動。
+    // 明細卡有 min-height：視窗再矮時卡片溢出，改由外層整頁捲動，不會被壓成 0。
+    <div className="-my-2 flex h-[calc(100%+1rem)] min-h-0 flex-col gap-1.5">
       {/* 頂部功能列與重新整理按鈕 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2 shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
             營運日報表
@@ -55,7 +57,7 @@ export function ReportsPage() {
           <span className="rounded-full bg-cyan-500/10 px-2 py-0.5 text-xs font-semibold text-cyan-300 border border-cyan-500/20">
             結帳紀錄與收支加總
           </span>
-          <span className="hidden xl:inline text-xs text-zinc-400">
+          <span className="hidden text-xs text-zinc-400 xl:inline">
             結帳日報表、各付款管道營收明細、現金流水加總與退貨件數彙整
           </span>
         </div>
@@ -91,26 +93,24 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {/* 篩選控制器：門市、日期與付款方式（門市、付款列在窄螢幕橫向捲動） */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 shadow-md backdrop-blur-sm space-y-1.5 shrink-0">
-        {/* 門市篩選列：登入門市、其他門市、所有門市總計（門市多時橫向捲動） */}
-        <div className="border-b border-zinc-800/60 pb-1">
-          <StoreFilterTabs
-            testId="report-store-tabs"
-            size="sm"
-            tabs={storeButtons}
-            activeKey={reportStoreKey(storeFilter)}
-            onSelect={(key) => {
-              const button = storeButtons.find((row) => row.key === key);
-              if (button) setStoreFilter(button.filter);
-            }}
-          />
-        </div>
+      {/* 篩選：門市與日期同一列，付款方式下一列。窄螢幕才換行或橫向捲動。 */}
+      <div className="shrink-0 space-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2 py-1 shadow-md">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="min-w-0 max-w-full">
+            <StoreFilterTabs
+              testId="report-store-tabs"
+              size="sm"
+              tabs={storeButtons}
+              activeKey={reportStoreKey(storeFilter)}
+              onSelect={(key) => {
+                const button = storeButtons.find((row) => row.key === key);
+                if (button) setStoreFilter(button.filter);
+              }}
+            />
+          </div>
 
-        {/* 日期篩選列 */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/60 pb-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1 whitespace-nowrap">
+            <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
               結算日期：
             </span>
             <input
@@ -145,10 +145,9 @@ export function ReportsPage() {
             </div>
           </div>
 
-          {/* 示範資料快捷日期 */}
           {availableDatesWithOrders.length > 0 && (
-            <div className="flex items-center gap-1.5 text-xs text-zinc-400 min-w-0">
-              <span className="whitespace-nowrap shrink-0">有紀錄：</span>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-400">
+              <span className="shrink-0 whitespace-nowrap">有紀錄：</span>
               <div className="flex gap-1 overflow-x-auto scrollbar-none">
                 {availableDatesWithOrders.slice(0, 3).map((d) => (
                   <button
@@ -168,7 +167,6 @@ export function ReportsPage() {
           )}
         </div>
 
-        {/* 付款方式篩選列 */}
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none" data-testid="report-payment-tabs">
           <span className="text-xs font-semibold text-zinc-400 shrink-0 whitespace-nowrap flex items-center gap-1">
             付款篩選：
@@ -202,7 +200,7 @@ export function ReportsPage() {
         </div>
       ) : (
         /* 結帳明細表格與最末行總計 */
-        <div className="flex-1 min-h-0 flex flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <DailyReportTable
             orders={summary.orders}
             summary={summary}
