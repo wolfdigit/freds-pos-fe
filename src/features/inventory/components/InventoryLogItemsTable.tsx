@@ -95,7 +95,7 @@ export function InventoryLogItemsTable({
   return (
     <div className="border-t border-zinc-800/80 bg-zinc-950/50">
       <div className="relative">
-        {/* 只橫向捲動。垂直交給整頁：內層 overflow-auto + overscroll-contain 會在滑鼠停在品項上時吃掉滾輪，頁面捲軸失效，也會多出第二條垂直捲軸。 */}
+        {/* 只橫向捲動。垂直交給外層清單：內層 overflow-y-auto 會把滾輪留在品項表，清單捲軸就不會動。 */}
         <div
           ref={scrollRef}
           data-testid="inventory-log-items-scroll"

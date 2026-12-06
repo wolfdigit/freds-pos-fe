@@ -576,7 +576,7 @@ describe('inventory logs large document item list', () => {
     expect(within(card).getByText('展開 ▼')).toBeInTheDocument();
   });
 
-  it('scrolls the page over the product rows instead of a nested vertical scroller', async () => {
+  it('scrolls the log list under a fixed header instead of the page', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     render(
       <main data-autoload-root data-testid="main-scroll">
@@ -586,7 +586,7 @@ describe('inventory logs large document item list', () => {
 
     const scroller = await screen.findByTestId('inventory-log-items-scroll');
     const classes = scroller.className.split(/\s+/);
-    // 品項表只能橫向捲。垂直 overflow / max-height / overscroll-contain 會把滾輪留在表格裡，滑鼠在品項上時整頁捲軸失效。
+    // 品項表只能橫向捲。垂直交給清單捲動區，避免滾輪停在品項上時清單不動。
     expect(classes).toEqual(expect.arrayContaining(['overflow-x-auto', 'overscroll-x-contain', 'overscroll-y-auto']));
     expect(scroller.className).not.toMatch(
       /(?:^|\s)(?:overflow-auto|overflow-y-auto|overflow-y-scroll|overflow-hidden|overscroll-contain|overscroll-y-contain)(?:\s|$)/,
@@ -595,8 +595,12 @@ describe('inventory logs large document item list', () => {
     expect(scroller).not.toHaveAttribute('data-autoload-root');
 
     const page = screen.getByTestId('inventory-logs-view').parentElement;
-    expect(page).toHaveClass('space-y-3');
-    expect(page?.className ?? '').not.toMatch(/\b(?:h-full|min-h-0|overflow-hidden|overflow-y-auto|overflow-y-hidden)\b/);
-    expect(screen.getByTestId('main-scroll')).toHaveAttribute('data-autoload-root');
+    expect(page).toHaveClass('flex', 'h-full', 'min-h-0');
+    const list = screen.getByTestId('inventory-logs-list');
+    expect(list).toHaveClass('overflow-y-auto', 'min-h-0', 'flex-1');
+    expect(list).toHaveAttribute('data-autoload-root');
+    expect(list).toContainElement(scroller);
+    expect(list).not.toContainElement(screen.getByTestId('load-more-footer'));
+    expect(list.querySelector('thead th')).toHaveClass('sticky', 'top-0');
   });
 });

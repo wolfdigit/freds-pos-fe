@@ -172,7 +172,7 @@ export function InventoryPage() {
 
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
-    <div className={inventorySubTab === 'logs' ? 'space-y-3 text-base' : 'flex h-full min-h-0 flex-col gap-3 text-base'}>
+    <div className="flex h-full min-h-0 flex-col gap-3 text-base">
       {/* 標題與子頁開關同一列。樣式比照日報表／月報表標題旁的開關（PR #85，尚未合併，先複製 class，之後可抽成共用元件）。 */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
         <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">

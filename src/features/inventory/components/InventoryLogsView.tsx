@@ -15,6 +15,7 @@ import {
   type LogStoreFilter,
 } from '../hooks/useInventoryLogs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
+import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
 import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
@@ -340,8 +341,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     Boolean(targetProduct);
 
   return (
-    <div className="min-w-0 space-y-2 text-base" data-testid="inventory-logs-view">
-      <div className="min-w-0 space-y-1.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 text-base" data-testid="inventory-logs-view">
+      <div className="shrink-0 space-y-1.5">
         {/* 第一列：搜尋、類型、匯出／重新整理 */}
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-y-1" data-testid="inventory-logs-row-search">
           <div className="min-w-[160px] max-w-full flex-[1_1_160px]">
@@ -522,14 +523,20 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         )}
       </div>
 
-      {/* 3. 異動單據列表 */}
+      {/* 3. 異動單據列表：只有這塊捲動，標題與篩選留在上面，筆數列留在下面。 */}
+      <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        data-testid="inventory-logs-list"
+        data-autoload-root
+      >
       {isLoading ? (
-        <div className="flex h-52 items-center justify-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 text-zinc-400">
+        <div className="flex h-full min-h-52 items-center justify-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 text-zinc-400">
           <Spinner size="md" />
           <span>載入庫存異動紀錄中...</span>
         </div>
       ) : logs.length === 0 ? (
-        <div className="flex h-52 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 text-zinc-400">
+        <div className="flex h-full min-h-52 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 text-zinc-400">
           <p className="text-base font-medium">目前篩選條件下沒有庫存異動紀錄</p>
           {storeFilter.kind === 'store' && (
             <button
@@ -564,12 +571,12 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               <div
                 key={`${log.sourceType}:${log.id}`}
                 data-testid="inventory-log-card"
-                className="rounded-xl border border-zinc-800 bg-zinc-900/80 overflow-hidden transition-colors hover:border-zinc-700"
+                className="rounded-xl border border-zinc-800 bg-zinc-900/80 transition-colors hover:border-zinc-700"
               >
-                {/* 單頭列 */}
+                {/* 單頭列。清單捲動時貼在捲動區頂端，直到這張單據捲完。 */}
                 <div
                   onClick={() => toggleExpand(log)}
-                  className="cursor-pointer flex flex-wrap items-center justify-between gap-2 bg-zinc-900/90 px-3 py-1.5 select-none"
+                  className="sticky top-0 z-20 cursor-pointer flex flex-wrap items-center justify-between gap-2 bg-zinc-900 px-3 py-1.5 select-none"
                 >
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className={`rounded-md border px-2.5 py-0.5 text-xs font-bold ${badge.className}`}>
@@ -641,20 +648,30 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               </div>
             );
           })}
+          <AutoLoadSentinel
+            enabled={hasMore && !isLoadingMore && !loadMoreFailed}
+            onReach={() => void loadMore()}
+            watchKey={logs.length}
+          />
         </div>
       )}
+      </div>
 
       {!isLoading && (
-        <LoadMoreFooter
-          shown={logs.length}
-          total={Math.max(total, logs.length)}
-          hasMore={hasMore}
-          isLoadingMore={isLoadingMore}
-          onLoadMore={() => void loadMore()}
-          loadMoreFailed={loadMoreFailed}
-          unit="筆"
-        />
+        <div className="shrink-0">
+          <LoadMoreFooter
+            shown={logs.length}
+            total={Math.max(total, logs.length)}
+            hasMore={hasMore}
+            isLoadingMore={isLoadingMore}
+            onLoadMore={() => void loadMore()}
+            loadMoreFailed={loadMoreFailed}
+            sentinel={false}
+            unit="筆"
+          />
+        </div>
       )}
+      </div>
 
       <StockAdjustmentReceiptModal
         open={Boolean(tallyTarget)}
