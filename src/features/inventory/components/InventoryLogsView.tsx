@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { InventoryItemAdjustment, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { Product } from '@/types/product';
@@ -97,7 +97,7 @@ interface InventoryLogsViewProps {
 
 function logScopeCopy(filter: LogStoreFilter): string {
   return filter.kind === 'all'
-    ? '顯示全部據點的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）'
+    ? '顯示所有門市的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）'
     : `顯示涉及「${filter.storeName}」綁定庫存點（可售／退貨／預購保留）的異動紀錄`;
 }
 
@@ -215,7 +215,7 @@ function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll
                 }}
                 className="mt-1 text-xs font-semibold text-cyan-300 underline hover:text-cyan-200"
               >
-                切至「全部據點」查看純倉庫間調撥 →
+                切至「所有門市」查看純倉庫間調撥 →
               </button>
             )}
           </div>,
@@ -423,10 +423,15 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               }}
               className="h-7 w-40 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
             >
-              {storeButtons.map((btn) => (
-                <option key={btn.key} value={btn.key}>
-                  {btn.label}
-                </option>
+              {storeButtons.map((btn, index) => (
+                <Fragment key={btn.key}>
+                  {index === 1 ? (
+                    <option disabled value="divider">
+                      ────────
+                    </option>
+                  ) : null}
+                  <option value={btn.key}>{btn.label}</option>
+                </Fragment>
               ))}
             </select>
             <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
@@ -544,7 +549,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               onClick={() => setStoreFilter({ kind: 'all' })}
               className="text-sm text-cyan-400 hover:text-cyan-300 underline"
             >
-              改看「全部據點」紀錄
+              改看「所有門市」紀錄
             </button>
           )}
         </div>

@@ -227,7 +227,7 @@ describe('inventory logs subtab and filters', () => {
     expect(screen.getByText('淨變動 0')).toBeInTheDocument();
     expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
 
-    // 切到「全部據點」後不帶 storeName，可看到公司總倉進貨單
+    // 切到「所有門市」後不帶 storeName，可看到公司總倉進貨單
     await user.selectOptions(screen.getByLabelText('門市：'), 'all');
     await waitFor(() => expect(screen.getByText('廠商：甲商模型')).toBeInTheDocument());
     expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull();
@@ -402,10 +402,13 @@ describe('inventory logs subtab and filters', () => {
     const storeSelect = screen.getByLabelText('門市：');
     expect(scopeRow).toContainElement(storeSelect);
     expect(Array.from(storeSelect.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      '★ 所有門市',
+      '────────',
       '奇可門市',
-      '全部據點',
       '台南快閃店',
     ]);
+    expect(storeSelect.querySelector('option[value="all"]')).toHaveProperty('disabled', false);
+    expect(storeSelect.querySelector('option[value="divider"]')).toHaveProperty('disabled', true);
     expect(storeSelect.className).toContain('h-7');
     expect(storeSelect.parentElement).toContainElement(info);
     expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));
@@ -420,21 +423,21 @@ describe('inventory logs subtab and filters', () => {
     expect(document.activeElement).toBe(barcode);
     const popover = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
     expect(popover).toHaveTextContent('顯示涉及「奇可門市」綁定庫存點（可售／退貨／預購保留）的異動紀錄');
-    expect(popover).toHaveTextContent('切至「全部據點」查看純倉庫間調撥 →');
+    expect(popover).toHaveTextContent('切至「所有門市」查看純倉庫間調撥 →');
 
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
     expect(document.activeElement).toBe(barcode);
 
     fireEvent.click(info);
-    fireEvent.click(screen.getByRole('button', { name: '切至「全部據點」查看純倉庫間調撥 →' }));
+    fireEvent.click(screen.getByRole('button', { name: '切至「所有門市」查看純倉庫間調撥 →' }));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull());
     expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
 
     fireEvent.click(info);
     const allCopy = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
-    expect(allCopy).toHaveTextContent('顯示全部據點的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）');
-    expect(allCopy).not.toHaveTextContent('切至「全部據點」');
+    expect(allCopy).toHaveTextContent('顯示所有門市的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）');
+    expect(allCopy).not.toHaveTextContent('切至「所有門市」');
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
   });
@@ -454,7 +457,7 @@ describe('locationsForLogStoreFilter', () => {
     expect(names).toEqual(['奇可現貨', '預購保留', '退貨品']);
   });
 
-  it('keeps all locations in the given order when 全部據點 is selected', async () => {
+  it('keeps all locations in the given order when 所有門市 is selected', async () => {
     const { locationsForLogStoreFilter, ALL_LOCATIONS_LOG_FILTER } = await loadHelper();
     const names = locationsForLogStoreFilter(LOCATIONS, ALL_LOCATIONS_LOG_FILTER, STORES).map((loc) => loc.name);
     expect(names).toEqual(['奇可現貨', '後方倉庫', '公司總倉', '退貨品', '預購保留', '台南現貨']);
