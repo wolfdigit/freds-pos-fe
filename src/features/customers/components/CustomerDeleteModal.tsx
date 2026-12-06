@@ -11,10 +11,12 @@ interface CustomerDeleteModalProps {
   customer: Customer | null;
   onClose: () => void;
   onSuccess: () => void;
+  /** 疊在編輯會員視窗上時要高過它。 */
+  zIndexClassName?: string;
 }
 
 /** 刪除會員前的確認視窗。 */
-export function CustomerDeleteModal({ customer, onClose, onSuccess }: CustomerDeleteModalProps) {
+export function CustomerDeleteModal({ customer, onClose, onSuccess, zIndexClassName }: CustomerDeleteModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inFlight = useRef(false);
@@ -45,7 +47,7 @@ export function CustomerDeleteModal({ customer, onClose, onSuccess }: CustomerDe
   };
 
   return (
-    <Modal open onClose={onClose} title="刪除會員">
+    <Modal open onClose={onClose} title="刪除會員" zIndexClassName={zIndexClassName}>
       <div className="space-y-4 text-base text-zinc-200">
         <p>
           確定要刪除會員 <span className="font-bold text-cyan-300">{customer.name}</span>？
