@@ -81,12 +81,6 @@ export function ReportsPage() {
               月報表
             </button>
           </div>
-          <span className="rounded-full bg-cyan-500/10 px-2 py-0.5 text-xs font-semibold text-cyan-300 border border-cyan-500/20">
-            結帳紀錄與收支加總
-          </span>
-          <span className="hidden text-xs text-zinc-400 xl:inline">
-            結帳日報表、各付款管道營收明細、現金流水加總與退貨件數彙整
-          </span>
         </div>
 
         {/* 重新整理按鈕 */}
@@ -133,8 +127,8 @@ export function ReportsPage() {
 
       {/* 篩選：門市與日期同一列可換行；門市與付款列在報表頁改換行，不用橫向捲動。 */}
       <div className="shrink-0 space-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2 py-1 shadow-md">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="min-w-0 max-w-full">
+        <div className="grid grid-cols-1 items-stretch gap-y-1.5 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="min-w-0 max-w-full" data-testid="report-store-filter-group">
             <StoreFilterTabs
               testId="report-store-tabs"
               size="sm"
@@ -147,9 +141,14 @@ export function ReportsPage() {
               }}
             />
           </div>
+          <div
+            aria-hidden="true"
+            data-testid="report-filter-divider"
+            className="mx-2.5 hidden w-px self-stretch bg-zinc-500 lg:block"
+          />
 
           {isMonthly ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算月份：
               </span>
@@ -174,7 +173,7 @@ export function ReportsPage() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算日期：
               </span>
@@ -208,27 +207,26 @@ export function ReportsPage() {
                   前天
                 </button>
               </div>
-            </div>
-          )}
-
-          {!isMonthly && availableDatesWithOrders.length > 0 && (
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-400">
-              <span className="shrink-0 whitespace-nowrap">有紀錄：</span>
-              <div className="flex gap-1 overflow-x-auto scrollbar-none">
-                {availableDatesWithOrders.slice(0, 3).map((d) => (
-                  <button
-                    key={d}
-                    onClick={() => setSelectedDate(d)}
-                    className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs transition-colors ${
-                      selectedDate === d
-                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold'
-                        : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
-                    }`}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
+              {availableDatesWithOrders.length > 0 && (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-400">
+                  <span className="shrink-0 whitespace-nowrap">有紀錄：</span>
+                  <div className="flex gap-1 overflow-x-auto scrollbar-none">
+                    {availableDatesWithOrders.slice(0, 3).map((d) => (
+                      <button
+                        key={d}
+                        onClick={() => setSelectedDate(d)}
+                        className={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs transition-colors ${
+                          selectedDate === d
+                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold'
+                            : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

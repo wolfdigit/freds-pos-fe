@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isYearMonth, shiftYearMonth } from '@/utils/date';
+import { isYearMonth, shiftYearMonth, taipeiMonth } from '@/utils/date';
 
 const MONTH_LABELS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'] as const;
 
@@ -127,6 +127,22 @@ export function MonthPicker({ value, onChange, id }: MonthPickerProps) {
                 </button>
               );
             })}
+          </div>
+          <div className="mt-2 border-t border-zinc-700 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMonth(taipeiMonth());
+                setOpen(false);
+              }}
+              className={
+                value === taipeiMonth()
+                  ? 'w-full rounded-lg bg-cyan-500 px-2 py-1.5 text-sm font-bold text-zinc-950'
+                  : 'w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-zinc-300 hover:border-cyan-500/50 hover:bg-cyan-950/40 hover:text-cyan-200'
+              }
+            >
+              本月
+            </button>
           </div>
         </div>
       )}

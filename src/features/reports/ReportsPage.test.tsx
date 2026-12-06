@@ -245,6 +245,8 @@ describe('ReportsPage 月報表', () => {
     expect(screen.queryByText('SO-m0')).toBeNull();
     expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
     expect(screen.queryByTestId('export-daily-report')).toBeNull();
+    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
+    expect(screen.queryByText('結帳日報表、各付款管道營收明細、現金流水加總與退貨件數彙整')).toBeNull();
   });
 
   it('changes month with side arrows and keeps 本月 / 上月 shortcuts', async () => {
@@ -283,5 +285,28 @@ describe('ReportsPage 月報表', () => {
     const paymentTabs = screen.getByTestId('report-payment-tabs');
     expect(paymentTabs.className).toContain('flex-wrap');
     expect(paymentTabs.className).not.toContain('overflow-x-auto');
+  });
+
+  it('keeps a visible divider between the store and period filters on daily and monthly views', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([order('m1', '奇可門市')]);
+    render(<ReportsPage />);
+
+    const divider = screen.getByTestId('report-filter-divider');
+    expect(divider).toHaveAttribute('aria-hidden', 'true');
+    expect(divider.className).toContain('bg-zinc-500');
+    expect(divider.className).toContain('lg:block');
+    expect(divider.className).toContain('hidden');
+    expect(divider.previousElementSibling).toHaveAttribute('data-testid', 'report-store-filter-group');
+    expect(screen.getByTestId('report-period-filter-group')).toBeInTheDocument();
+    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
+    expect(screen.queryByText(/各付款管道營收明細/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(screen.getByTestId('report-filter-divider').className).toContain('lg:block');
+    expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
+    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
   });
 });
