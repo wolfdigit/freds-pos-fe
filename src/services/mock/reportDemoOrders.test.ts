@@ -111,7 +111,8 @@ describe('mock checkout monthly summary and filters', () => {
     expect(totals.month).toBe('2026-12');
     expect(totals.totalOrdersCount).toBeGreaterThanOrEqual(4);
     expect(totals.totalPointsDiscountAmount).toBeGreaterThan(0);
-    expect(totals.totalDiscountAmount).toBeLessThan(0);
+    // 加價 70（負折讓）＋換貨換回的原貨價 370（折讓）。
+    expect(totals.totalDiscountAmount).toBe(-70 + 370);
     expect(totals.totalReturnedQuantity).toBeGreaterThan(0);
     expect(totals.totalReturnOrdersCount).toBeGreaterThan(0);
 
@@ -128,8 +129,9 @@ describe('mock checkout monthly summary and filters', () => {
       page: 1,
       pageSize: 50,
     });
+    // 依歸屬營業日篩：跨日退貨（今天辦理、原單 12/01）也算在 12/01。
     expect(sliced.items.every((order) => {
-      const day = new Date(new Date(order.createdAt).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const day = order.businessDate ?? '';
       return day >= '2026-12-01' && day <= '2026-12-03';
     })).toBe(true);
     expect(sliced.total).toBeGreaterThan(0);
@@ -181,7 +183,7 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('10');
+    expect(CURRENT_SCHEMA_VERSION).toBe('11');
   });
 });
 

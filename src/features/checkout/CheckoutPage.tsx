@@ -18,7 +18,7 @@ import { OrderDetailModal } from './components/OrderDetailModal';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
-import { useCartStore, withLineIds } from '@/store/cartStore';
+import { defaultTenderType, isUnlinkedReturnCart, useCartStore, withLineIds } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -637,8 +637,10 @@ export function CheckoutPage() {
             isSubmitting={isSubmitting}
             hasOverStockItems={overStockList.length > 0}
             overStockItemsList={overStockList}
-            onConfirm={async (payments) => {
-              const result = await submitCheckout(payments);
+            defaultMethod={totalAmount < 0 ? defaultTenderType(cart.items) : 'cash'}
+            askBusinessDate={isUnlinkedReturnCart(cart.items)}
+            onConfirm={async (payments, options) => {
+              const result = await submitCheckout(payments, options);
               if (result) {
                 setIsPaymentOpen(false);
               }

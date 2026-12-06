@@ -45,6 +45,23 @@ export interface PaymentMethodStat {
   percentage: number;
 }
 
+/**
+ * 跨日（日報）／跨月（月報）退款：本期辦理、但歸屬營業日不在本期的退貨單。
+ * 已從原單那天／那個月扣掉，不計入本期加總，只另外列示。門市篩選用辦理門市。
+ */
+export interface CrossPeriodRefunds {
+  count: number;
+  returnedQuantity: number;
+  /** 退款金額（正數）。 */
+  refundAmount: number;
+  /** 依付款方式；totalAmount 為付款列加總（退款為負數）。 */
+  paymentStats: PaymentMethodStat[];
+}
+
+export function emptyCrossPeriodRefunds(): CrossPeriodRefunds {
+  return { count: 0, returnedQuantity: 0, refundAmount: 0, paymentStats: [] };
+}
+
 export interface DailyReportSummary {
   date: string;
   /** 當日現金總額加總 (包含現金收取與現金退款支出之淨額) */
@@ -71,6 +88,8 @@ export interface DailyReportSummary {
   totalPointsDiscountAmount: number;
   /** 各付款方式統計分析 */
   paymentStats: PaymentMethodStat[];
+  /** 跨日／跨月退款（不在上面的加總裡）。舊後端沒有這個欄位。 */
+  crossPeriodRefunds?: CrossPeriodRefunds;
   /** 當日結帳訂單清單 (符合篩選)。畫面改為分頁後，這裡只放目前這一頁。 */
   orders: CheckoutOrder[];
 }

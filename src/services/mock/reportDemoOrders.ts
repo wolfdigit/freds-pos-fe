@@ -1,5 +1,6 @@
 import type { CheckoutOrder, CheckoutOrderItem, PaymentMethodType } from '@/types/checkout';
-import { PAYMENT_METHOD_LABELS } from '@/types/report';
+import { orderKind } from '@/types/checkout';
+import { paymentTenderName } from '@/types/report';
 import { monthBounds, shiftYearMonth, shiftYmd, taipeiMonth, taipeiToday } from '@/utils/date';
 
 /** 假資料專用會員，不是真實個人資料。 */
@@ -93,6 +94,8 @@ function order(params: {
   customer?: { name: string; phone: string } | 'retail';
   note?: string;
   status?: CheckoutOrder['status'];
+  /** 歸屬營業日；不給 = ymd（辦理當天）。跨日退貨是原單那天或店員填的日期。 */
+  businessDate?: string;
 }): CheckoutOrder {
   const createdAt = taipeiIso(params.ymd, params.hour ?? 12, params.minute ?? 0);
   const itemsSubtotal = params.items.reduce((sum, item) => sum + item.subtotal, 0);
@@ -115,6 +118,8 @@ function order(params: {
     cashierId: 'staff-001',
     cashierName: params.cashierName ?? 'Fay',
     status: params.status ?? 'completed',
+    kind: orderKind({ items: params.items }),
+    businessDate: params.businessDate ?? params.ymd,
     ...customer,
     items: params.items,
     itemsSubtotal,
@@ -125,7 +130,7 @@ function order(params: {
     payments: [
       {
         type: params.paymentType,
-        name: params.paymentType === 'cash' && totalAmount < 0 ? '現金退款' : PAYMENT_METHOD_LABELS[params.paymentType],
+        name: paymentTenderName(params.paymentType, totalAmount),
         amount: totalAmount,
       },
     ],
@@ -273,7 +278,34 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         cashierName: 'Martin',
         customer: DEMO_CUSTOMERS[0],
         status: 'refunded',
-        note: '示範退貨',
+        note: '示範跨日退貨',
+        // 綁原單的退貨歸屬原單營業日：今天辦理、記在原單那天，日報另列「跨日退款」。
+        businessDate: d(0),
+      }),
+    );
+    // 換貨淨額為負：換回 1 台 370 的原貨（記為折讓），換購 350 的商品，退客人 20，走原單付款方式。
+    add(
+      d(currentDays.length - 1),
+      order({
+        id: `so-demo-${d(currentDays.length - 1)}-exchange`,
+        ymd: d(currentDays.length - 1),
+        hour: 18,
+        minute: 30,
+        store: STORES[0],
+        items: [
+          saleItem(PRODUCTS[1], {
+            quantity: -1,
+            subtotal: -PRODUCTS[1].originalPrice,
+            originalOrderId: `so-demo-${d(5)}-ctbc`,
+            returnReason: '示範換貨',
+            restock: true,
+          }),
+          saleItem(PRODUCTS[0]),
+        ],
+        paymentType: 'bank_transfer_ctbc',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[1],
+        note: '示範換貨（淨額為負）',
       }),
     );
 
@@ -353,6 +385,32 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         items: [saleItem(PRODUCTS[2])],
         paymentType: 'credit_card_physical',
         customer: DEMO_CUSTOMERS[0],
+      }),
+    );
+  }
+
+  // 未綁原單的退貨，店員把營業日填在上個月：今天的日報另列「跨日退款」、本月月報另列「跨月退款」。
+  if (previousDays.length > 0 && currentDays.length > 0) {
+    add(
+      today,
+      order({
+        id: `so-demo-${today}-backdated-return`,
+        ymd: today,
+        hour: 19,
+        minute: 10,
+        store: STORES[0],
+        items: [
+          saleItem(PRODUCTS[2], {
+            quantity: -1,
+            subtotal: -PRODUCTS[2].originalPrice,
+            returnReason: '示範補登退貨（無原單）',
+            restock: true,
+          }),
+        ],
+        paymentType: 'cash',
+        customer: 'retail',
+        note: '示範補登退貨',
+        businessDate: pickDay(previousDays, 9),
       }),
     );
   }

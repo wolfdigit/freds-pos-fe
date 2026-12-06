@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { taipeiToday } from '@/utils/date';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { formatCurrency } from '@/utils/currency';
@@ -19,8 +20,12 @@ interface PaymentModalProps {
   isSubmitting: boolean;
   hasOverStockItems?: boolean;
   overStockItemsList?: OverStockItemDetail[];
+  /** 打開時預選的付款方式（有原單時是原單的付款方式），店員可再改。 */
+  defaultMethod?: PaymentMethodType;
+  /** 整張是未綁原單的退貨：顯示歸屬營業日欄位（預設今天，不檢查）。 */
+  askBusinessDate?: boolean;
   onClose: () => void;
-  onConfirm: (payments: PaymentTender[]) => void;
+  onConfirm: (payments: PaymentTender[], options?: { businessDate?: string }) => void;
 }
 
 // 付款方式分組：門市與官網
@@ -45,12 +50,22 @@ export function PaymentModal({
   isSubmitting,
   hasOverStockItems = false,
   overStockItemsList = [],
+  defaultMethod = 'cash',
+  askBusinessDate = false,
   onClose,
   onConfirm,
 }: PaymentModalProps) {
 
-  const [method, setMethod] = useState<PaymentMethodType>('cash');
+  const [method, setMethod] = useState<PaymentMethodType>(defaultMethod);
+  const [businessDate, setBusinessDate] = useState<string>(() => taipeiToday());
   const [showOverStockConfirm, setShowOverStockConfirm] = useState(false);
+
+  // 每次打開都回到預設付款方式與今天。
+  useEffect(() => {
+    if (!open) return;
+    setMethod(defaultMethod);
+    setBusinessDate(taipeiToday());
+  }, [open, defaultMethod]);
 
   const isNegative = totalAmount < 0;
   const selectedMethodObj = PAYMENT_METHODS.find((m) => m.type === method) || PAYMENT_METHODS[0];
@@ -63,7 +78,7 @@ export function PaymentModal({
     };
 
     setShowOverStockConfirm(false);
-    onConfirm([payment]);
+    onConfirm([payment], askBusinessDate && businessDate ? { businessDate } : undefined);
   };
 
   const handleConfirmClick = () => {
@@ -101,6 +116,23 @@ export function PaymentModal({
             {isNegative ? `-${formatCurrency(Math.abs(totalAmount))}` : formatCurrency(totalAmount)}
           </p>
         </div>
+
+        {askBusinessDate && (
+          <div className="flex items-center gap-2.5">
+            <label htmlFor="payment-business-date" className="w-20 shrink-0 text-sm font-bold text-zinc-300">
+              營業日
+            </label>
+            <input
+              id="payment-business-date"
+              type="date"
+              value={businessDate}
+              disabled={isSubmitting}
+              onChange={(event) => setBusinessDate(event.target.value)}
+              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+              data-testid="payment-business-date"
+            />
+          </div>
+        )}
 
         {/* 支付方式選擇 (上下兩排：門市 / 官網) */}
         <div className="space-y-3">

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { checkoutService } from '@/services';
-import { useCartStore } from '@/store/cartStore';
+import { hasMixedOriginalDates, isUnlinkedReturnCart, useCartStore } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { getBoundCartUserId } from '@/auth/cartOwner';
@@ -31,6 +31,13 @@ export function isProductNotFoundError(err: unknown): boolean {
 export const CHECKOUT_PRODUCT_NOT_FOUND_MESSAGE =
   '結帳失敗，沒有建立訂單：購物車裡有商品已不存在、已下架或本門市未販售。請移除標示紅色的商品後再結帳。';
 
+export const RETURN_ORIGINAL_DATES_MIXED_MESSAGE =
+  '一張退貨單只能退同一個營業日的原單，請依原單日期分開結帳。';
+
+function isMixedDatesError(err: unknown): boolean {
+  return (err instanceof ApiError || err instanceof BusinessError) && err.code === 'RETURN_ORIGINAL_DATES_MIXED';
+}
+
 export const CHECKOUT_UNCERTAIN_MESSAGE =
   '結帳結果未確認：連線逾時或中斷，訂單可能已經建立。請直接再按一次結帳，系統會用同一筆請求重送，不會重複建單；若仍失敗，請先到銷售紀錄確認。';
 
@@ -46,7 +53,7 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
   const { items, attachedCustomer, shippingFee, orderNote, clearCart } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
 
-  const submitCheckout = async (payments: PaymentTender[]) => {
+  const submitCheckout = async (payments: PaymentTender[], options?: { businessDate?: string }) => {
     // 檢查退貨數量限制
     const overReturnItem = items.find(
       (i) => i.quantity < 0 && i.maxReturnableQty !== undefined && Math.abs(i.quantity) > i.maxReturnableQty
@@ -56,6 +63,10 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
         `「${overReturnItem.name}」退貨數量超出原單可退上限 (${overReturnItem.maxReturnableQty}件)，請調整後再送出`,
         'error'
       );
+      return null;
+    }
+    if (hasMixedOriginalDates(items)) {
+      showToast(RETURN_ORIGINAL_DATES_MIXED_MESSAGE, 'error', 10000);
       return null;
     }
     const storeName = useSessionStore.getState().storeName.trim();
@@ -90,6 +101,8 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
         shippingFee,
         payments,
         note: orderNote,
+        // 只有整張是未綁原單的退貨才送歸屬營業日；其他情況後端會忽略，不送。
+        ...(options?.businessDate && isUnlinkedReturnCart(items) ? { businessDate: options.businessDate } : {}),
       };
 
       // 同一筆結帳（內容不變）不論重按幾次、重新整理幾次，都沿用同一把 key。
@@ -121,6 +134,9 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
         const detail = err instanceof Error && err.message ? `（${err.message}）` : '';
         showToast(`${CHECKOUT_PRODUCT_NOT_FOUND_MESSAGE}${detail}`, 'error', 10000);
         onProductNotFound?.();
+      } else if (isMixedDatesError(err)) {
+        clearCheckoutKey();
+        showToast(RETURN_ORIGINAL_DATES_MIXED_MESSAGE, 'error', 10000);
       } else if (err instanceof BusinessError) {
         showToast(err.message, 'error');
       } else if (err instanceof ApiError) {
