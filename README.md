@@ -53,10 +53,4 @@ npm run generate:config  # 依環境變數產生 public/config.js
 | `main` | 正式站 | https://freds-pos.vercel.app | https://freds-pos-be.vercel.app |
 | `develop` | 測試站 | https://freds-pos-dev.vercel.app | https://freds-pos-be-dev.vercel.app |
 
-測試站也可以用 Vercel 自動產生的分支網域：前端 `https://freds-pos-fe-git-develop-fred-s-pos.vercel.app`，後端 `https://freds-pos-be-git-develop-fred-s-pos.vercel.app`。`https://freds-pos-fe.vercel.app` 會導向正式站前端。
-
-正式站與測試站可能共用同一個 Supabase pooler 主機，靠 Postgres 帳號 `postgres.<project-ref>` 區分。後端備份、清空、匯入等腳本會顯示確認用的「帳號@host:port/資料庫名稱」，不會顯示密碼。
-
 GitHub 預設分支是 `develop`。一般功能請開 PR 到 `develop`，在測試站驗證後再上線。上線時開一支 `develop` → `main` 的 PR。緊急修正從 `main` 開 `hotfix/*` 分支，PR 合進 `main` 後，務必再把 `main` 合回 `develop`，以免下次上線蓋掉修正。
-
-後端有 schema 變更時，先對測試站資料庫執行 `alembic upgrade head`，確認無誤後再對正式站執行。
