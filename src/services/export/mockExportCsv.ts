@@ -1,3 +1,4 @@
+import { isYearMonth, taipeiMonth } from '@/utils/date';
 /**
  * 假資料模式的匯出內容。每一條 export 路徑都回一小段 CSV（含 BOM），欄位用單號不用內部 id。
  * 表頭跟後端 freds-pos-be src/services/csv_exports.py 相同。銷售訂單一列一個品項，訂單欄位在同一張單的每一列重複。
@@ -78,7 +79,16 @@ export function mockExportCsv(path: string): string {
 
   if (pathname === '/checkout/orders/export') return csv('orders');
   if (pathname === '/checkout/reports/daily/export') return csv('daily');
-  // 月報 CSV 欄位與日報相同，僅日期欄改成 YYYY-MM；假資料回同一份表頭即可。
+  if (pathname === '/checkout/reports/monthly/export') {
+    const params = new URLSearchParams(path.split('?')[1] ?? '');
+    const monthParam = params.get('month') ?? '';
+    const month = isYearMonth(monthParam) ? monthParam : taipeiMonth();
+    const row = [...MOCK_ROWS.daily[0]];
+    row[0] = month;
+    const storeName = params.get('storeName');
+    if (storeName) row[1] = storeName;
+    return `\uFEFF${[MOCK_EXPORT_HEADERS.daily.join(','), row.join(',')].join('\n')}\n`;
+  }
   if (pathname === '/products/export') return csv('products');
   if (pathname === '/inventory/logs/export') return csv('inventoryLogs');
   if (pathname === '/customers/export') return csv('customers');

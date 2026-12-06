@@ -6,7 +6,7 @@ import { useUiStore } from '@/store/uiStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
-import { taipeiMonth } from '@/utils/date';
+import { shiftYearMonth, taipeiMonth } from '@/utils/date';
 import { stubDailyReportApis } from './test/stubDailyReportApis';
 
 const store = (name: string) => ({ name }) as StoreDto;
@@ -237,12 +237,51 @@ describe('ReportsPage 月報表', () => {
     expect(screen.getByText('當月結算總計')).toBeInTheDocument();
     expect(screen.getByText('報表月份：')).toBeInTheDocument();
     expect(screen.getByText(taipeiMonth(), { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByDisplayValue(taipeiMonth())).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
+    expect(document.querySelector('input[type="month"]')).toBeNull();
     expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市' }));
     expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市', page: 1 }));
     expect(screen.getByText('SO-m1')).toBeInTheDocument();
     expect(screen.queryByText('SO-m0')).toBeNull();
     expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
     expect(screen.queryByTestId('export-daily-report')).toBeNull();
+  });
+
+  it('changes month with side arrows and keeps 本月 / 上月 shortcuts', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    const { monthly } = stubDailyReportApis([order('m1', '奇可門市')]);
+
+    render(<ReportsPage />);
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: '下個月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: shiftYearMonth(taipeiMonth(), 1) })),
+    );
+    expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(shiftYearMonth(taipeiMonth(), 1));
+
+    fireEvent.click(screen.getByRole('button', { name: '本月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: taipeiMonth() })),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '上月' }));
+    await waitFor(() =>
+      expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: shiftYearMonth(taipeiMonth(), -1) })),
+    );
+  });
+
+  it('wraps the store and payment filter rows instead of scrolling sideways', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([order('m1', '奇可門市')]);
+    render(<ReportsPage />);
+    const storeTabs = screen.getByTestId('report-store-tabs');
+    expect(storeTabs.className).toContain('flex-wrap');
+    expect(storeTabs.className).not.toContain('overflow-x-auto');
+    const paymentTabs = screen.getByTestId('report-payment-tabs');
+    expect(paymentTabs.className).toContain('flex-wrap');
+    expect(paymentTabs.className).not.toContain('overflow-x-auto');
   });
 });

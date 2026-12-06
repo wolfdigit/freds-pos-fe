@@ -7,6 +7,7 @@ import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { taipeiMonth, taipeiToday } from '@/utils/date';
 import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
+import { MonthPicker } from './MonthPicker';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { reportStoreButtons, reportStoreKey, reportStoreName } from './reportStoreFilter';
 
@@ -130,13 +131,14 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {/* 篩選：門市與日期同一列，付款方式下一列。窄螢幕才換行或橫向捲動。 */}
+      {/* 篩選：門市與日期同一列可換行；門市與付款列在報表頁改換行，不用橫向捲動。 */}
       <div className="shrink-0 space-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2 py-1 shadow-md">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="min-w-0 max-w-full">
             <StoreFilterTabs
               testId="report-store-tabs"
               size="sm"
+              wrap
               tabs={storeButtons}
               activeKey={reportStoreKey(storeFilter)}
               onSelect={(key) => {
@@ -151,12 +153,7 @@ export function ReportsPage() {
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算月份：
               </span>
-              <input
-                type="month"
-                value={selectedMonth}
-                onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
-                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              />
+              <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setQuickMonth('current')}
@@ -236,11 +233,11 @@ export function ReportsPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none" data-testid="report-payment-tabs">
+        <div className="flex flex-wrap items-center gap-2" data-testid="report-payment-tabs">
           <span className="text-xs font-semibold text-zinc-400 shrink-0 whitespace-nowrap flex items-center gap-1">
             付款篩選：
           </span>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {PAYMENT_METHOD_OPTIONS.map((option) => {
               const isSelected = selectedPaymentMethod === option.type;
               return (

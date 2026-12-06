@@ -106,7 +106,7 @@ function AuthenticatedApp() {
               >
                 <div className="flex items-center gap-3">
                   <span className="text-2xl">📊</span>
-                  <span>營運日報表 (結帳統計)</span>
+                  <span>營運日/月報表 (結帳統計)</span>
                 </div>
                 <span className="text-zinc-500 text-sm font-mono">前往 →</span>
               </button>
