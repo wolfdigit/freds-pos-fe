@@ -141,9 +141,9 @@ function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll
         aria-expanded={open}
         aria-controls={open ? 'inventory-logs-scope-popover' : undefined}
         onClick={() => setOpen((current) => (hovering.current ? true : !current))}
-        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-zinc-500 text-[11px] font-bold italic leading-none text-zinc-300 hover:border-cyan-400 hover:text-cyan-200"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-base leading-none transition-colors hover:bg-zinc-800/80"
       >
-        i
+        <span aria-hidden="true">ℹ️</span>
       </button>
       {open && (
         <div className="absolute left-0 top-full z-30 pt-1">
@@ -327,9 +327,9 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
       </div>
 
       {/* 2. 多維度篩選控制面板 */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 space-y-3">
+      <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-2">
         {/* 分類頁籤 + 單一庫存點下拉 */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="異動來源分類">
             {CATEGORY_OPTIONS.map((opt) => {
               const active = category === opt.value;
@@ -338,7 +338,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={opt.value}
                   type="button"
                   onClick={() => setCategory(opt.value)}
-                  className={`min-h-10 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all border ${active
+                  className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all border ${active
                       ? 'bg-cyan-500 text-zinc-950 border-cyan-400 font-bold shadow-sm'
                       : 'bg-zinc-950/80 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
                     }`}
@@ -348,7 +348,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               );
             })}
             {category === 'all' && (
-              <label className="ml-1 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-zinc-300 hover:text-zinc-100">
+              <label className="ml-1 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-zinc-300 hover:text-zinc-100">
                 <input
                   type="checkbox"
                   checked={includeCheckout}
@@ -361,14 +361,14 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
           </div>
 
           <div className="flex items-center gap-2 min-w-[210px]">
-            <label htmlFor="inventory-log-location-select" className="text-sm text-zinc-400 whitespace-nowrap">
+            <label htmlFor="inventory-log-location-select" className="text-xs text-zinc-400 whitespace-nowrap">
               據點：
             </label>
             <select
               id="inventory-log-location-select"
               value={locationId}
               onChange={(e) => setLocationId(e.target.value)}
-              className="min-h-10 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
+              className="min-h-8 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
             >
               <option value="">全部庫存據點</option>
               {filterLocations.map((loc) => (
@@ -382,7 +382,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         </div>
 
         {/* 條碼或文字搜尋 + 日期區間與快捷鈕 */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-zinc-800/70 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-1.5">
           <div className="relative flex-1 min-w-[260px]">
             <BarcodeTextSearchInput
               mode={logSearchMode}
@@ -391,7 +391,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               onChange={setKeyword}
               barcodePlaceholder="掃描或輸入數字條碼..."
               textPlaceholder="搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人..."
-              inputClassName="min-h-10 bg-zinc-950 text-sm py-2"
+              inputClassName="min-h-8 bg-zinc-950 py-1 text-sm"
             />
           </div>
 
@@ -402,7 +402,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={preset.value}
                   type="button"
                   onClick={() => applyDatePreset(preset.value)}
-                  className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors border ${datePreset === preset.value
+                  className={`min-h-8 rounded-lg px-2 py-1 text-xs font-semibold transition-colors border ${datePreset === preset.value
                       ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
                       : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/60 hover:text-zinc-200'
                     }`}
@@ -417,7 +417,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 aria-label="起始日期"
                 value={startDate}
                 onChange={(e) => updateStartDate(e.target.value)}
-                className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="min-h-8 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
               <span className="text-zinc-500">~</span>
               <input
@@ -425,7 +425,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 aria-label="結束日期"
                 value={endDate}
                 onChange={(e) => updateEndDate(e.target.value)}
-                className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="min-h-8 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
             </div>
           </div>
@@ -517,7 +517,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 {/* 單頭列 */}
                 <div
                   onClick={() => toggleExpand(log)}
-                  className="cursor-pointer flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-zinc-900/90 select-none"
+                  className="cursor-pointer flex flex-wrap items-center justify-between gap-2 bg-zinc-900/90 px-3 py-1.5 select-none"
                 >
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className={`rounded-md border px-2.5 py-0.5 text-xs font-bold ${badge.className}`}>

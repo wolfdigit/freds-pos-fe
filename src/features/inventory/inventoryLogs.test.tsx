@@ -391,6 +391,9 @@ describe('inventory logs subtab and filters', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     const info = screen.getByRole('button', { name: '庫存異動範圍說明' });
     expect(info).toHaveAttribute('aria-expanded', 'false');
+    expect(info).toHaveTextContent('ℹ️');
+    expect(info.className).not.toContain('rounded-full');
+    expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('min-h-8');
     const tabs = screen.getByTestId('inventory-logs-store-tabs');
     expect(info.parentElement?.parentElement).toBe(tabs.parentElement);
 
