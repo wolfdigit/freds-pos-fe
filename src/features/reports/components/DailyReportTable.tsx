@@ -362,40 +362,41 @@ export function DailyReportTable({
 
               {/* 當日結算總計列 */}
               <tr className="bg-zinc-950 font-bold [&>td]:bg-zinc-950 [&>td]:shadow-[inset_0_1px_0_theme(colors.zinc.700)]">
-                <td colSpan={labelSpan + 4} className="px-2.5 py-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-extrabold tracking-wide text-zinc-100">當日結算總計</span>
-                      <span className="rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0 font-mono text-[11px] leading-4 text-zinc-200">
+                <td colSpan={labelSpan + 4} className="px-3 py-1.5">
+                  {/* 1536 維持單列；更窄時才換行，避免總計被切出畫面。 */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-[1536px]:flex-nowrap">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-extrabold tracking-wide text-zinc-100">當日結算總計</span>
+                      <span className="whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-sm leading-5 text-zinc-200">
                         訂單共 <strong className="text-zinc-100">{summary.totalOrdersCount}</strong> 筆
                       </span>
-                      <span className="rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0 font-mono text-[11px] leading-4 text-zinc-300">
+                      <span className="whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-sm leading-5 text-zinc-300">
                         正數銷售: <strong className="text-zinc-100">{summary.totalSoldQuantity}</strong> 件
                       </span>
-                      <span className="font-mono text-[11px] font-medium text-zinc-400">
+                      <span className="whitespace-nowrap font-mono text-sm font-medium text-zinc-300">
                         共 {summary.paymentStats.length} 種付款管道
                       </span>
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-950/40 px-1.5 py-0 font-mono text-[11px] font-extrabold leading-4 text-rose-300">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-sm font-extrabold leading-5 text-rose-300">
                         退貨: {summary.totalReturnedQuantity > 0 ? `-${summary.totalReturnedQuantity} 件` : '0 件'}
                       </span>
                       {(summary.cashInflow > 0 || summary.cashOutflow > 0) && (
-                        <span className="whitespace-nowrap font-mono text-[11px] font-medium text-zinc-400">
+                        <span className="whitespace-nowrap font-mono text-sm font-medium text-zinc-300">
                           (收現 <span className="text-emerald-400">+{formatCurrency(summary.cashInflow)}</span>
                           {' / '}
                           退款 <span className="text-rose-400">-{formatCurrency(summary.cashOutflow)}</span>)
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-baseline justify-end gap-x-2 leading-tight">
-                      <span className="text-[11px] font-normal text-zinc-400">總營業額 (實收淨額)</span>
-                      <span className="font-mono text-base font-black text-cyan-300">
+                    <div className="ml-auto flex flex-wrap items-baseline justify-end gap-x-2.5">
+                      <span className="whitespace-nowrap text-sm font-medium text-zinc-300">總營業額 (實收淨額)</span>
+                      <span className="whitespace-nowrap font-mono text-xl font-black leading-none text-cyan-300">
                         {formatCurrency(summary.totalRevenue)}
                       </span>
                       {summary.totalPointsDiscountAmount !== 0 && (
-                        <span className="font-mono text-[11px] font-normal text-amber-400">點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}</span>
+                        <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}</span>
                       )}
                       {summary.totalDiscountAmount !== 0 && (
-                        <span className="font-mono text-[11px] font-normal text-amber-400">折讓 {reportAddonAmount(summary.totalDiscountAmount)}</span>
+                        <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">折讓 {reportAddonAmount(summary.totalDiscountAmount)}</span>
                       )}
                     </div>
                   </div>
