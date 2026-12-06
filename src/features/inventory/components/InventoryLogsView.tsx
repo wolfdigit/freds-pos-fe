@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { InventoryItemAdjustment, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { Product } from '@/types/product';
 import { productService } from '@/services';
@@ -103,56 +104,105 @@ function logScopeCopy(filter: LogStoreFilter): string {
 /** 門市篩選旁的說明。滑過或點擊打開，點外面或 Esc 關閉；打開時不把焦點移進彈層。 */
 function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll: () => void }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const hovering = useRef(false);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(false);
+  const closeTimer = useRef<number | null>(null);
+
+  const place = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 320;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    setBox({ top: rect.bottom + 6, left });
+  };
+
+  const cancelClose = () => {
+    if (closeTimer.current != null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  const scheduleClose = () => {
+    if (pinned.current) return;
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      if (!pinned.current) setOpen(false);
+    }, 180);
+  };
+
+  const showFromHover = () => {
+    cancelClose();
+    place();
+    setOpen(true);
+  };
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node | null;
+      if (target && (buttonRef.current?.contains(target) || popoverRef.current?.contains(target))) return;
+      pinned.current = false;
+      setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      pinned.current = false;
+      setOpen(false);
     };
+    const onReflow = () => place();
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onReflow);
+      window.removeEventListener('scroll', onReflow, true);
     };
   }, [open]);
 
+  useEffect(() => () => cancelClose(), []);
+
   return (
-    <div
-      ref={rootRef}
-      className="relative shrink-0"
-      onMouseEnter={() => {
-        hovering.current = true;
-        setOpen(true);
-      }}
-      onMouseLeave={() => {
-        hovering.current = false;
-        setOpen(false);
-      }}
-    >
+    <div className="relative shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         aria-label="庫存異動範圍說明"
         aria-expanded={open}
         aria-controls={open ? 'inventory-logs-scope-popover' : undefined}
-        onClick={() => setOpen((current) => (hovering.current ? true : !current))}
+        onMouseEnter={showFromHover}
+        onMouseLeave={scheduleClose}
+        onClick={() => {
+          setOpen((current) => {
+            const next = !current;
+            pinned.current = next;
+            if (next) place();
+            return next;
+          });
+        }}
         className="inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-base leading-none transition-colors hover:bg-zinc-800/80"
       >
-        <span aria-hidden="true">ℹ️</span>
+        <span aria-hidden="true">{'\u2139\uFE0F'}</span>
       </button>
-      {open && (
-        <div className="absolute left-0 top-full z-30 pt-1">
+      {open &&
+        box &&
+        createPortal(
           <div
+            ref={popoverRef}
             id="inventory-logs-scope-popover"
             role="dialog"
             aria-label="庫存異動範圍說明"
             data-testid="inventory-logs-scope-hint"
-            className="w-80 rounded-lg border border-cyan-800/50 bg-zinc-950 px-3 py-2 text-left text-sm text-cyan-100 shadow-xl"
+            onMouseEnter={cancelClose}
+            onMouseLeave={scheduleClose}
+            style={{ position: 'fixed', top: box.top, left: box.left, zIndex: 80, width: 320 }}
+            className="rounded-lg border border-cyan-800/50 bg-zinc-950 px-3 py-2 text-left text-sm text-cyan-100 shadow-xl"
           >
             <p>{logScopeCopy(filter)}</p>
             {filter.kind === 'store' && (
@@ -160,6 +210,7 @@ function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll
                 type="button"
                 onClick={() => {
                   onShowAll();
+                  pinned.current = false;
                   setOpen(false);
                 }}
                 className="mt-1 text-xs font-semibold text-cyan-300 underline hover:text-cyan-200"
@@ -167,9 +218,9 @@ function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll
                 切至「全部據點」查看純倉庫間調撥 →
               </button>
             )}
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -338,7 +389,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={opt.value}
                   type="button"
                   onClick={() => setCategory(opt.value)}
-                  className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all border ${active
+                  className={`h-7 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all border ${active
                       ? 'bg-cyan-500 text-zinc-950 border-cyan-400 font-bold shadow-sm'
                       : 'bg-zinc-950/80 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
                     }`}
@@ -348,7 +399,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               );
             })}
             {category === 'all' && (
-              <label className="ml-1 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-zinc-300 hover:text-zinc-100">
+              <label className="ml-1 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-zinc-300 hover:text-zinc-100">
                 <input
                   type="checkbox"
                   checked={includeCheckout}
@@ -368,7 +419,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               id="inventory-log-location-select"
               value={locationId}
               onChange={(e) => setLocationId(e.target.value)}
-              className="min-h-8 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
+              className="h-7 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
             >
               <option value="">全部庫存據點</option>
               {filterLocations.map((loc) => (
@@ -391,7 +442,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               onChange={setKeyword}
               barcodePlaceholder="掃描或輸入數字條碼..."
               textPlaceholder="搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人..."
-              inputClassName="min-h-8 bg-zinc-950 py-1 text-sm"
+              inputClassName="h-7 bg-zinc-950 py-1 text-sm"
             />
           </div>
 
@@ -402,7 +453,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                   key={preset.value}
                   type="button"
                   onClick={() => applyDatePreset(preset.value)}
-                  className={`min-h-8 rounded-lg px-2 py-1 text-xs font-semibold transition-colors border ${datePreset === preset.value
+                  className={`h-7 rounded-lg px-2 py-1 text-xs font-semibold transition-colors border ${datePreset === preset.value
                       ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
                       : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/60 hover:text-zinc-200'
                     }`}
@@ -417,7 +468,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 aria-label="起始日期"
                 value={startDate}
                 onChange={(e) => updateStartDate(e.target.value)}
-                className="min-h-8 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
               <span className="text-zinc-500">~</span>
               <input
@@ -425,7 +476,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 aria-label="結束日期"
                 value={endDate}
                 onChange={(e) => updateEndDate(e.target.value)}
-                className="min-h-8 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
             </div>
           </div>

@@ -393,7 +393,7 @@ describe('inventory logs subtab and filters', () => {
     expect(info).toHaveAttribute('aria-expanded', 'false');
     expect(info).toHaveTextContent('ℹ️');
     expect(info.className).not.toContain('rounded-full');
-    expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('min-h-8');
+    expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('h-7');
     const tabs = screen.getByTestId('inventory-logs-store-tabs');
     expect(info.parentElement?.parentElement).toBe(tabs.parentElement);
 

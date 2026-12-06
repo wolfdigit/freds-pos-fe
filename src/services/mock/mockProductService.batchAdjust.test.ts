@@ -27,9 +27,12 @@ const transfer = {
 };
 
 describe('mock batchAdjustStock 異動原因選填', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
     localStorage.setItem(LOCATIONS_STORAGE_KEY, JSON.stringify(defaultLocationRows()));
+    // 第一次碰到 session store 會寫入示範異動。這組測試只看自己剛調整的那一筆。
+    await import('@/store/sessionStore');
+    localStorage.removeItem('FREDS_POS_INVENTORY_MOVEMENTS');
     setProducts([product()]);
   });
 

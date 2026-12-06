@@ -111,6 +111,10 @@ describe('return restock locations', () => {
   });
 
   it('lets 全部類型 exclude checkout sales / returns from inventory logs (includeCheckout: false)', async () => {
+    // 第一次碰到 session store 會把 mock 種子（含示範異動）寫進 localStorage。這個測試只要自己剛寫的兩筆。
+    await import('@/store/sessionStore');
+    localStorage.removeItem('FREDS_POS_INVENTORY_MOVEMENTS');
+    setProducts([product(3, 1)]);
     const { MockProductService } = await import('./mockProductService');
     const products = new MockProductService();
     await products.batchAdjustStock({
