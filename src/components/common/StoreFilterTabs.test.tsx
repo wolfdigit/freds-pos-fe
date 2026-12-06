@@ -60,4 +60,16 @@ describe('StoreFilterTabs', () => {
     expect(button.className).toContain('min-h-10');
     expect(button.className).toContain('text-base');
   });
+
+  it('wraps onto multiple lines when wrap is set, and keeps scrolling by default', () => {
+    const { rerender } = render(
+      <StoreFilterTabs tabs={tabs} activeKey="all" onSelect={vi.fn()} testId="store-tabs" />
+    );
+    expect(screen.getByTestId('store-tabs').className).toContain('overflow-x-auto');
+    expect(screen.getByTestId('store-tabs').className).not.toContain('flex-wrap');
+
+    rerender(<StoreFilterTabs tabs={tabs} activeKey="all" onSelect={vi.fn()} testId="store-tabs" wrap />);
+    expect(screen.getByTestId('store-tabs').className).toContain('flex-wrap');
+    expect(screen.getByTestId('store-tabs').className).not.toContain('overflow-x-auto');
+  });
 });

@@ -6,6 +6,7 @@ import {
   INITIAL_ORDERS,
   INITIAL_STORES,
 } from './mockDataSeed';
+import { buildReportDemoOrders } from './reportDemoOrders';
 import type { Product } from '@/types/product';
 import type { Customer } from '@/types/customer';
 import type { CheckoutOrder } from '@/types/checkout';
@@ -31,12 +32,32 @@ export const STORAGE_KEYS = {
 
 // 每次修改 seed 資料結構（型別新增/移除欄位）時，遞增此版本號，
 // 讓已存在瀏覽器中的舊資料自動失效並重新寫入 seed，避免開發期間手動清 localStorage。
-export const CURRENT_SCHEMA_VERSION = '6';
+export const CURRENT_SCHEMA_VERSION = '9';
 
 /** 模擬非同步網路延遲，讓 Loading / Skeleton 呈現更真實 */
 export function simulateDelay(minMs = 80, maxMs = 180): Promise<void> {
   const ms = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** mock 明細分頁的固定延遲，讓「載入中…」與進度文字看得清楚。測試環境不加，以免拖慢 Vitest。 */
+export const MOCK_ORDER_PAGE_DELAY_MS = 400;
+
+export function simulateOrderPageDelay(): Promise<void> {
+  if (import.meta.env.MODE === 'test' || import.meta.env.VITEST) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, MOCK_ORDER_PAGE_DELAY_MS));
+}
+
+function storedSchemaVersion(): string | null {
+  const raw = localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION);
+  if (raw == null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === 'string' || typeof parsed === 'number') return String(parsed);
+  } catch {
+    // 舊資料可能是未加引號的純文字
+  }
+  return raw;
 }
 
 function readRaw<T>(key: string): T | null {
@@ -61,7 +82,7 @@ function seedAll(): void {
     INITIAL_PRODUCTS.map((product) => normalizeSeedProduct(product, locations))
   );
   writeRaw(STORAGE_KEYS.CUSTOMERS, INITIAL_CUSTOMERS);
-  writeRaw(STORAGE_KEYS.ORDERS, INITIAL_ORDERS);
+  writeRaw(STORAGE_KEYS.ORDERS, [...INITIAL_ORDERS, ...buildReportDemoOrders()]);
   writeRaw(STORAGE_KEYS.STORES, INITIAL_STORES);
   writeRaw(LOCATIONS_STORAGE_KEY, locations);
   localStorage.removeItem(RECEIPTS_STORAGE_KEY);
@@ -75,7 +96,7 @@ function seedAll(): void {
 /** 確保 localStorage 已初始化，且 schema 版本一致；否則自動還原 seed */
 export function ensureInitialized(): void {
   const initialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
-  const version = localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION);
+  const version = storedSchemaVersion();
 
   if (!initialized || version !== CURRENT_SCHEMA_VERSION) {
     seedAll();

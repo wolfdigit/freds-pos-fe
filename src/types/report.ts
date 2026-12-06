@@ -1,6 +1,6 @@
 import type { CheckoutOrder, PaymentMethodType } from './checkout';
 
-export type ReportType = 'daily';
+export type ReportType = 'daily' | 'monthly';
 
 export interface PaymentMethodOption {
   type: PaymentMethodType | 'all';
@@ -81,6 +81,19 @@ export type DailyReportTotals = Omit<DailyReportSummary, 'orders'>;
 /** GET /checkout/reports/daily 的查詢條件。 */
 export interface DailyReportQuery {
   businessDate: string;
+  storeName?: string;
+  paymentMethod?: PaymentMethodType | 'all';
+}
+
+
+/** GET /checkout/reports/monthly 的加總，不含訂單明細。 */
+export interface MonthlyReportTotals extends Omit<DailyReportTotals, 'date'> {
+  month: string;
+}
+
+/** GET /checkout/reports/monthly 的查詢條件。 */
+export interface MonthlyReportQuery {
+  month: string;
   storeName?: string;
   paymentMethod?: PaymentMethodType | 'all';
 }

@@ -3,10 +3,11 @@ import { checkoutService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
 import type { DailyReportSummary, DailyReportTotals, PaymentMethodStat } from '@/types/report';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
-import { isYmd, shiftYmd, taipeiDate, taipeiToday } from '@/utils/date';
+import { isYmd, isYearMonth, shiftYmd, shiftYearMonth, taipeiDate, taipeiMonth, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
 import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } from '../reportStoreFilter';
 
 /** 「有紀錄」日期捷徑只看最近這麼多筆訂單，不再抓全部歷史。 */
@@ -21,6 +22,11 @@ export const DAILY_REPORT_PAGE_SIZE = 50;
  */
 export function businessDateQuery(date: string): { businessDate: string } | null {
   return isYmd(date) ? { businessDate: date } : null;
+}
+
+/** 月報表把 YYYY-MM 當 month 送給後端；格式無效時回 null。 */
+export function monthQuery(month: string): { month: string } | null {
+  return isYearMonth(month) ? { month } : null;
 }
 
 function storeParam(storeName: string | undefined): { storeName?: string } {
@@ -178,7 +184,10 @@ export function buildDailyReportSummary(
 
 export function useDailyReport() {
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
+  const reportTab = useUiStore((state) => state.reportsSubTab);
+  const setReportTab = useUiStore((state) => state.setReportsSubTab);
   const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => taipeiMonth());
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType | 'all'>('all');
   // 門市篩選：預設登入門市（沒有登入門市時是所有門市總計）。換日期、付款方式時保留；
   // 重新載入頁面或換登入門市時回到登入門市。
@@ -194,54 +203,124 @@ export function useDailyReport() {
   const [pageTotal, setPageTotal] = useState(0);
   const [recentOrders, setRecentOrders] = useState<CheckoutOrder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const dayRequest = useRef(0);
   const recentRequest = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const pageRef = useRef(1);
+  const pageTotalRef = useRef(0);
+  const loadedCountRef = useRef(0);
   const shownDayStore = useRef<string | undefined | null>(null);
   const shownRecentStore = useRef<string | undefined | null>(null);
 
-  const loadDay = useCallback(async (options?: { quiet?: boolean; page?: number }) => {
+  const rememberPage = (next: number) => {
+    pageRef.current = next;
+    setPage(next);
+  };
+  const rememberTotal = (next: number) => {
+    pageTotalRef.current = next;
+    setPageTotal(next);
+  };
+  const rememberOrders = (next: CheckoutOrder[]) => {
+    loadedCountRef.current = next.length;
+    setPageOrders(next);
+  };
+
+  const periodFilters = useCallback(() => {
+    const isMonthly = reportTab === 'monthly';
+    const range = isMonthly ? monthQuery(selectedMonth) : businessDateQuery(selectedDate);
+    const periodLabel = isMonthly ? selectedMonth : selectedDate;
+    const filters = range ? { ...range, ...storeParam(storeName), ...paymentParam(selectedPaymentMethod) } : null;
+    return { isMonthly, periodLabel, filters };
+  }, [selectedDate, selectedMonth, reportTab, storeName, selectedPaymentMethod]);
+
+  const loadDay = useCallback(async (options?: { quiet?: boolean }) => {
     const requestId = ++dayRequest.current;
-    const nextPage = options?.page ?? 1;
+    loadingMoreRef.current = false;
+    setLoadMoreFailed(false);
+    setIsLoadingMore(false);
     if (!options?.quiet) setIsLoading(true);
     try {
-      const range = businessDateQuery(selectedDate);
-      if (!range) {
+      const { isMonthly, periodLabel, filters } = periodFilters();
+      if (!filters) {
         if (requestId !== dayRequest.current) return;
-        setTotals(emptyDailyReportTotals(selectedDate));
-        setPageOrders([]);
-        setPageTotal(0);
-        setPage(1);
+        setTotals(emptyDailyReportTotals(periodLabel));
+        rememberOrders([]);
+        rememberTotal(0);
+        rememberPage(1);
         shownDayStore.current = storeName;
         return;
       }
-      const filters = { ...range, ...storeParam(storeName), ...paymentParam(selectedPaymentMethod) };
       const [report, list] = await Promise.all([
-        checkoutService.getDailyReport(filters),
+        isMonthly
+          ? checkoutService.getMonthlyReport(filters as { month: string })
+          : checkoutService.getDailyReport(filters as { businessDate: string }),
         checkoutService.searchOrderPage({
           ...filters,
-          page: nextPage,
+          page: 1,
           pageSize: DAILY_REPORT_PAGE_SIZE,
         }),
       ]);
       if (requestId !== dayRequest.current) return;
-      setTotals({ ...emptyDailyReportTotals(selectedDate), ...report, date: report.date || selectedDate });
-      setPageOrders(list.items);
-      setPageTotal(list.total);
-      setPage(list.page);
+      const reportDate = isMonthly
+        ? ('month' in report ? report.month : periodLabel)
+        : ('date' in report ? report.date : periodLabel);
+      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      rememberOrders(list.items);
+      rememberTotal(list.total);
+      rememberPage(list.page);
       shownDayStore.current = storeName;
     } catch (err) {
       if (requestId !== dayRequest.current) return;
       console.error('Failed to load daily report:', err);
       if (shownDayStore.current !== storeName) {
-        setTotals(emptyDailyReportTotals(selectedDate));
-        setPageOrders([]);
-        setPageTotal(0);
+        setTotals(emptyDailyReportTotals(reportTab === 'monthly' ? selectedMonth : selectedDate));
+        rememberOrders([]);
+        rememberTotal(0);
+        rememberPage(1);
         shownDayStore.current = storeName;
       }
     } finally {
       if (requestId === dayRequest.current) setIsLoading(false);
     }
-  }, [selectedDate, storeName, selectedPaymentMethod]);
+  }, [periodFilters, storeName, reportTab, selectedMonth, selectedDate]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current) return;
+    if (loadedCountRef.current >= pageTotalRef.current) return;
+    const requestId = dayRequest.current;
+    const nextPage = pageRef.current + 1;
+    loadingMoreRef.current = true;
+    setLoadMoreFailed(false);
+    setIsLoadingMore(true);
+    try {
+      const { filters } = periodFilters();
+      if (!filters) return;
+      const list = await checkoutService.searchOrderPage({
+        ...filters,
+        page: nextPage,
+        pageSize: DAILY_REPORT_PAGE_SIZE,
+      });
+      if (requestId !== dayRequest.current) return;
+      setPageOrders((prev) => {
+        const merged = [...prev, ...list.items];
+        loadedCountRef.current = merged.length;
+        return merged;
+      });
+      rememberTotal(list.total);
+      rememberPage(list.page);
+    } catch (err) {
+      if (requestId !== dayRequest.current) return;
+      console.error('Failed to load more report orders:', err);
+      setLoadMoreFailed(true);
+    } finally {
+      if (requestId === dayRequest.current) {
+        loadingMoreRef.current = false;
+        setIsLoadingMore(false);
+      }
+    }
+  }, [periodFilters]);
 
   const loadRecentOrders = useCallback(async () => {
     const requestId = ++recentRequest.current;
@@ -263,7 +342,7 @@ export function useDailyReport() {
   }, [storeName]);
 
   useEffect(() => {
-    void loadDay({ page: 1 });
+    void loadDay();
   }, [loadDay]);
 
   useEffect(() => {
@@ -271,26 +350,57 @@ export function useDailyReport() {
   }, [loadRecentOrders]);
 
   const reload = useCallback(async () => {
-    await Promise.all([loadDay({ page: 1 }), loadRecentOrders()]);
+    await Promise.all([loadDay(), loadRecentOrders()]);
   }, [loadDay, loadRecentOrders]);
 
-  /** 更改付款方式後重新抓當日加總與目前這頁明細，不切到載入畫面。 */
+  /** 更改付款方式後重抓加總與已載入的明細頁，不回到第一頁、不切載入畫面。 */
   const refreshOrders = useCallback(async () => {
-    await loadDay({ quiet: true, page });
-  }, [loadDay, page]);
+    const requestId = ++dayRequest.current;
+    loadingMoreRef.current = false;
+    setLoadMoreFailed(false);
+    const loadedPages = Math.max(1, pageRef.current);
+    try {
+      const { isMonthly, periodLabel, filters } = periodFilters();
+      if (!filters) return;
+      const [report, ...lists] = await Promise.all([
+        isMonthly
+          ? checkoutService.getMonthlyReport(filters as { month: string })
+          : checkoutService.getDailyReport(filters as { businessDate: string }),
+        ...Array.from({ length: loadedPages }, (_, index) =>
+          checkoutService.searchOrderPage({
+            ...filters,
+            page: index + 1,
+            pageSize: DAILY_REPORT_PAGE_SIZE,
+          }),
+        ),
+      ]);
+      if (requestId !== dayRequest.current) return;
+      const reportDate = isMonthly
+        ? ('month' in report ? report.month : periodLabel)
+        : ('date' in report ? report.date : periodLabel);
+      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      rememberOrders(lists.flatMap((list) => list.items));
+      rememberTotal(lists[0]?.total ?? 0);
+      rememberPage(loadedPages);
+    } catch (err) {
+      if (requestId !== dayRequest.current) return;
+      console.error('Failed to refresh report orders:', err);
+    }
+  }, [periodFilters]);
 
-  const goToPage = useCallback((nextPage: number) => {
-    void loadDay({ quiet: true, page: nextPage });
-  }, [loadDay]);
-
+  const periodLabel = reportTab === 'monthly' ? selectedMonth : selectedDate;
   const summary: DailyReportSummary = useMemo(
-    () => ({ ...totals, date: selectedDate, orders: pageOrders }),
-    [totals, selectedDate, pageOrders],
+    () => ({ ...totals, date: periodLabel, orders: pageOrders }),
+    [totals, periodLabel, pageOrders],
   );
 
   const setQuickDate = (preset: 'today' | 'yesterday' | 'beforeYesterday') => {
     const offset = preset === 'yesterday' ? -1 : preset === 'beforeYesterday' ? -2 : 0;
     setSelectedDate(shiftYmd(taipeiToday(), offset));
+  };
+
+  const setQuickMonth = (preset: 'current' | 'previous') => {
+    setSelectedMonth(shiftYearMonth(taipeiMonth(), preset === 'previous' ? -1 : 0));
   };
 
   const availableDatesWithOrders = useMemo(() => {
@@ -304,26 +414,32 @@ export function useDailyReport() {
     return Array.from(dates).filter(Boolean).sort((a, b) => (a < b ? 1 : -1));
   }, [pageOrders, recentOrders]);
 
-  const pageCount = Math.max(1, Math.ceil(pageTotal / DAILY_REPORT_PAGE_SIZE) || 1);
-
   return {
     storeFilter,
     setStoreFilter,
     loginStoreName,
+    reportTab,
+    setReportTab,
     selectedDate,
     setSelectedDate,
+    selectedMonth,
+    setSelectedMonth,
     selectedPaymentMethod,
     setSelectedPaymentMethod,
     summary,
     isLoading,
+    isLoadingMore,
+    loadMoreFailed,
+    hasMore: pageOrders.length < pageTotal,
     reload,
     refreshOrders,
+    loadMore,
     setQuickDate,
+    setQuickMonth,
     availableDatesWithOrders,
+    periodLabel,
     page,
-    pageCount,
     pageTotal,
     pageSize: DAILY_REPORT_PAGE_SIZE,
-    goToPage,
   };
 }

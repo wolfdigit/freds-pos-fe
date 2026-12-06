@@ -1,0 +1,12 @@
+import { describe, expect, it } from 'vitest';
+import { getHashFromState, getStateFromHash } from './hashRouter';
+
+describe('reports hash routes', () => {
+  it('maps #/reports to the daily tab and #/reports/monthly to the monthly tab', () => {
+    expect(getStateFromHash('#/reports')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'daily' });
+    expect(getStateFromHash('#/reports/daily')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'daily' });
+    expect(getStateFromHash('#/reports/monthly')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'monthly' });
+    expect(getHashFromState('reports', null, 'products', null, 'daily')).toBe('#/reports');
+    expect(getHashFromState('reports', null, 'products', null, 'monthly')).toBe('#/reports/monthly');
+  });
+});

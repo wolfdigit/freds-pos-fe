@@ -404,3 +404,72 @@ describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
   });
 });
 
+
+
+describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPage', () => {
+  const calls: string[] = [];
+
+  beforeEach(() => {
+    calls.length = 0;
+    localStorage.clear();
+    window.__APP_CONFIG__ = {
+      USE_MOCK: false,
+      API_BASE_URL: 'http://pos.test/api/v1',
+      GOOGLE_CLIENT_ID: 'test-client',
+    };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requests monthly totals and a paged list for that month', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        calls.push(`${url.pathname}${url.search}`);
+        if (url.pathname.endsWith('/checkout/reports/monthly')) {
+          return json({
+            month: '2026-06',
+            totalRevenue: 250,
+            totalOrdersCount: 3,
+            totalCashAmount: 100,
+            cashInflow: 100,
+            cashOutflow: 0,
+            totalReturnedQuantity: 0,
+            totalReturnOrdersCount: 0,
+            totalRefundAmount: 0,
+            totalSoldQuantity: 3,
+            totalDiscountAmount: -10,
+            totalPointsDiscountAmount: 360,
+            paymentStats: [],
+          });
+        }
+        return json({ items: [order('p1', '2026-06-13T02:00:00.000Z')], page: 1, pageSize: 50, total: 3 });
+      }),
+    );
+
+    const service = new HttpCheckoutService();
+    const totals = await service.getMonthlyReport({
+      month: '2026-06',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+    });
+    const list = await service.searchOrderPage({
+      month: '2026-06',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+      page: 1,
+      pageSize: 50,
+    });
+
+    expect(totals.month).toBe('2026-06');
+    expect(totals.totalRevenue).toBe(250);
+    expect(list.total).toBe(3);
+    expect(calls).toEqual([
+      '/api/v1/checkout/reports/monthly?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash',
+      '/api/v1/checkout/orders?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&page=1&pageSize=50',
+    ]);
+  });
+});

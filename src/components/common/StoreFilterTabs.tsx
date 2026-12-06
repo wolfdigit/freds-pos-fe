@@ -24,9 +24,11 @@ interface StoreFilterTabsProps {
   groups?: readonly StoreFilterTabGroup[];
   /** 較小的按鈕內距。只有庫存商品頁使用，其他頁維持原本大小。 */
   compact?: boolean;
+  /** 報表頁用：門市多時改換行，不橫向捲動。庫存頁維持預設橫向捲動。 */
+  wrap?: boolean;
 }
 
-/** 一排門市按鈕（庫存頁、日報表共用）。門市多時橫向捲動，不換行。 */
+/** 一排門市按鈕（庫存頁、日報表共用）。預設門市多時橫向捲動，不換行。 */
 export function StoreFilterTabs({
   tabs,
   activeKey,
@@ -36,6 +38,7 @@ export function StoreFilterTabs({
   size = 'md',
   groups,
   compact = false,
+  wrap = false,
 }: StoreFilterTabsProps) {
   const sizing =
     size === 'lg'
@@ -67,8 +70,15 @@ export function StoreFilterTabs({
   };
 
   return (
-    // overflow-x-auto 會把這列在直向 flex 的最小高度算成 0。短視窗時表格的 min-height 會把按鈕壓成一條線，所以不縮小。橫向捲動與隱藏捲軸維持不變。
-    <div className="flex shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none" data-testid={testId}>
+    // overflow-x-auto 會把這列在直向 flex 的最小高度算成 0。短視窗時表格的 min-height 會把按鈕壓成一條線，所以不縮小。橫向捲動與隱藏捲軸維持不變；報表頁改傳 wrap。
+    <div
+      className={
+        wrap
+          ? 'flex shrink-0 flex-wrap items-center gap-2 pb-1'
+          : 'flex shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none'
+      }
+      data-testid={testId}
+    >
       <span className={`${titleSizing} font-semibold text-zinc-500 uppercase tracking-wider whitespace-nowrap mr-1 shrink-0`}>
         {title}
       </span>
