@@ -1,8 +1,16 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { checkoutService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
-import type { DailyReportSummary, DailyReportTotals, PaymentMethodStat } from '@/types/report';
-import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
+import { POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
+import type {
+  DailyReportSummary,
+  DailyReportTotals,
+  MonthlyReportTotals,
+  PaymentMethodStat,
+  PointsRedemptionItem,
+  PointsRedemptionReport,
+} from '@/types/report';
+import { emptyPointsRedemption, normalizePointsRedemption, PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { isYmd, isYearMonth, shiftYmd, shiftYearMonth, taipeiDate, taipeiMonth, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
@@ -69,6 +77,73 @@ export function emptyDailyReportTotals(date: string): DailyReportTotals {
     totalDiscountAmount: 0,
     totalPointsDiscountAmount: 0,
     paymentStats: [],
+    pointsRedemption: emptyPointsRedemption(),
+  };
+}
+
+/** 點數折扣 = min(原價, 360) × 數量。扣完 360 之後的手動改價不算點數；退貨數量為負。 */
+function pointsDiscountForLine(originalPrice: number, quantity: number): number {
+  const expectedAfterPoints = Math.max(0, originalPrice - POINTS_DISCOUNT_AMOUNT);
+  return (originalPrice - expectedAfterPoints) * quantity;
+}
+
+function compareReportText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+/**
+ * 從已篩選的訂單彙總點數兌換品項。只算 pointsDiscountApplied 的列，
+ * 同一 productId + 貨號 + 品名合併。淨件數與淨折扣都是 0 的品項不列出。
+ */
+export function buildPointsRedemption(orders: CheckoutOrder[]): PointsRedemptionReport {
+  const groups = new Map<string, PointsRedemptionItem>();
+  for (const order of orders) {
+    for (const item of order.items ?? []) {
+      if (!item?.pointsDiscountApplied) continue;
+      const productId = item.productId ?? '';
+      const sku = item.sku ?? '';
+      const name = item.name ?? '';
+      const quantity = item.quantity || 0;
+      const hasOriginal = typeof item.originalPrice === 'number' && Number.isFinite(item.originalPrice);
+      const discount = hasOriginal ? pointsDiscountForLine(item.originalPrice, quantity) : 0;
+      const key = `${productId}\0${sku}\0${name}`;
+      const current = groups.get(key) ?? { productId, sku, name, quantity: 0, discountAmount: 0 };
+      current.quantity += quantity;
+      current.discountAmount = safeAdd(current.discountAmount, discount);
+      groups.set(key, current);
+    }
+  }
+  const items = [...groups.values()]
+    .filter((item) => item.quantity !== 0 || item.discountAmount !== 0)
+    .sort(
+      (left, right) =>
+        compareReportText(left.sku, right.sku) ||
+        compareReportText(left.name, right.name) ||
+        compareReportText(left.productId, right.productId),
+    );
+  return {
+    items,
+    totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
+    totalDiscountAmount: safeAdd(...items.map((item) => item.discountAmount)),
+  };
+}
+
+/** 套上 API 加總，並把缺漏的 pointsRedemption 補成空報表。 */
+function totalsFromReport(
+  periodLabel: string,
+  report: DailyReportTotals | MonthlyReportTotals,
+  isMonthly: boolean,
+): DailyReportTotals {
+  const reportDate = isMonthly
+    ? ('month' in report ? report.month : periodLabel)
+    : ('date' in report ? report.date : periodLabel);
+  return {
+    ...emptyDailyReportTotals(periodLabel),
+    ...report,
+    date: reportDate || periodLabel,
+    pointsRedemption: normalizePointsRedemption(report.pointsRedemption),
   };
 }
 
@@ -178,6 +253,7 @@ export function buildDailyReportSummary(
     totalDiscountAmount,
     totalPointsDiscountAmount,
     paymentStats,
+    pointsRedemption: buildPointsRedemption(filteredOrders),
     orders: filteredOrders,
   };
 }
@@ -263,10 +339,7 @@ export function useDailyReport() {
         }),
       ]);
       if (requestId !== dayRequest.current) return;
-      const reportDate = isMonthly
-        ? ('month' in report ? report.month : periodLabel)
-        : ('date' in report ? report.date : periodLabel);
-      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      setTotals(totalsFromReport(periodLabel, report, isMonthly));
       rememberOrders(list.items);
       rememberTotal(list.total);
       rememberPage(list.page);
@@ -375,10 +448,7 @@ export function useDailyReport() {
         ),
       ]);
       if (requestId !== dayRequest.current) return;
-      const reportDate = isMonthly
-        ? ('month' in report ? report.month : periodLabel)
-        : ('date' in report ? report.date : periodLabel);
-      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      setTotals(totalsFromReport(periodLabel, report, isMonthly));
       rememberOrders(lists.flatMap((list) => list.items));
       rememberTotal(lists[0]?.total ?? 0);
       rememberPage(loadedPages);

@@ -1,4 +1,5 @@
 import type { CheckoutOrder, CheckoutOrderItem, PaymentMethodType } from '@/types/checkout';
+import { POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
 import { PAYMENT_METHOD_LABELS } from '@/types/report';
 import { monthBounds, shiftYearMonth, shiftYmd, taipeiMonth, taipeiToday } from '@/utils/date';
 
@@ -98,7 +99,8 @@ function order(params: {
   const itemsSubtotal = params.items.reduce((sum, item) => sum + item.subtotal, 0);
   const pointsDiscountAmount = params.items.reduce((sum, item) => {
     if (!item.pointsDiscountApplied) return sum;
-    return sum + (item.originalPrice - item.unitPrice) * Math.abs(item.quantity);
+    const perUnit = Math.min(Math.max(0, item.originalPrice), POINTS_DISCOUNT_AMOUNT);
+    return sum + perUnit * item.quantity;
   }, 0);
   const discountAmount = params.items.reduce((sum, item) => {
     if (item.pointsDiscountApplied) return sum;
@@ -147,6 +149,7 @@ const STORE_CODE: Record<(typeof STORES)[number]['branchId'], string> = {
 /**
  * 依台北「現在」動態產生當月與上月示範訂單，讓 mock 模式的月報有資料可看。
  * 跨門市、七種付款，並包含點數折抵、加價、退貨。
+ * 當月點數兌換賣 2 件、再退 1 件（退貨算在退貨單當天）；上月另有一筆原價未滿 360 的兌換。
  * 今天與上月每個門市都補足至少 130 筆，讓預設門市篩選下日報、當月與上月月報都能捲動載入多頁。
  */
 export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
@@ -188,19 +191,21 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
     const pointsProduct = PRODUCTS[2];
-    const pointsUnit = Math.max(0, pointsProduct.originalPrice - 360);
+    const pointsUnit = Math.max(0, pointsProduct.originalPrice - POINTS_DISCOUNT_AMOUNT);
+    const pointsSaleDay = d(2);
     add(
-      d(2),
+      pointsSaleDay,
       order({
-        id: `so-demo-${d(2)}-points`,
-        ymd: d(2),
+        id: `so-demo-${pointsSaleDay}-points`,
+        ymd: pointsSaleDay,
         hour: 16,
         store: STORES[0],
         items: [
           saleItem(pointsProduct, {
             unitPrice: pointsUnit,
+            quantity: 2,
             pointsDiscountApplied: true,
-            subtotal: pointsUnit,
+            subtotal: pointsUnit * 2,
           }),
         ],
         paymentType: 'cash',
@@ -253,11 +258,12 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         customer: DEMO_CUSTOMERS[1],
       }),
     );
+    const returnDay = d(currentDays.length - 1);
     add(
-      d(currentDays.length - 1),
+      returnDay,
       order({
-        id: `so-demo-${d(currentDays.length - 1)}-return`,
-        ymd: d(currentDays.length - 1),
+        id: `so-demo-${returnDay}-return`,
+        ymd: returnDay,
         hour: 18,
         store: STORES[0],
         items: [
@@ -274,6 +280,31 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         customer: DEMO_CUSTOMERS[0],
         status: 'refunded',
         note: '示範退貨',
+      }),
+    );
+    add(
+      returnDay,
+      order({
+        id: `so-demo-${returnDay}-points-return`,
+        ymd: returnDay,
+        hour: 19,
+        store: STORES[0],
+        items: [
+          saleItem(pointsProduct, {
+            unitPrice: pointsUnit,
+            quantity: -1,
+            pointsDiscountApplied: true,
+            subtotal: -pointsUnit,
+            originalOrderId: `so-demo-${pointsSaleDay}-points`,
+            returnReason: '示範點數兌換退貨',
+            restock: true,
+          }),
+        ],
+        paymentType: 'cash',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[1],
+        status: 'refunded',
+        note: '示範點數兌換退貨',
       }),
     );
 
@@ -353,6 +384,29 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         items: [saleItem(PRODUCTS[2])],
         paymentType: 'credit_card_physical',
         customer: DEMO_CUSTOMERS[0],
+      }),
+    );
+    const cheapPoints = PRODUCTS[0];
+    const cheapUnit = Math.max(0, cheapPoints.originalPrice - POINTS_DISCOUNT_AMOUNT);
+    const cheapDay = d(Math.min(5, previousDays.length - 1));
+    add(
+      cheapDay,
+      order({
+        id: `so-demo-${cheapDay}-points`,
+        ymd: cheapDay,
+        hour: 15,
+        minute: 30,
+        store: STORES[0],
+        items: [
+          saleItem(cheapPoints, {
+            unitPrice: cheapUnit,
+            pointsDiscountApplied: true,
+            subtotal: cheapUnit,
+          }),
+        ],
+        paymentType: 'line_pay',
+        customer: DEMO_CUSTOMERS[2],
+        note: '示範點數折抵（原價未滿 360）',
       }),
     );
   }

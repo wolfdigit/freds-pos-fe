@@ -7,6 +7,7 @@ import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
 import { shiftYearMonth, taipeiMonth } from '@/utils/date';
+import { emptyDailyReportTotals } from './hooks/useDailyReport';
 import { stubDailyReportApis } from './test/stubDailyReportApis';
 
 const store = (name: string) => ({ name }) as StoreDto;
@@ -306,5 +307,175 @@ describe('ReportsPage 月報表', () => {
     expect(screen.queryByTestId('report-filter-divider')).toBeNull();
     expect(screen.getByTestId('report-store-period-filters').className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
     expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
+  });
+});
+
+describe('ReportsPage 點數兌換報表', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  function redeemed(id: string, items: CheckoutOrder['items'], totalAmount: number): CheckoutOrder {
+    const createdAt = new Date().toISOString();
+    return {
+      id,
+      orderNumber: `SO-${id}`,
+      cashierId: 'acct-1',
+      cashierName: '店員甲',
+      status: totalAmount < 0 ? 'refunded' : 'completed',
+      items,
+      itemsSubtotal: totalAmount,
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount,
+      payments: [{ type: 'cash', name: totalAmount < 0 ? '現金退款' : '現金', amount: totalAmount }],
+      branchId: '奇可門市',
+      branchName: '奇可門市',
+      createdAt,
+      updatedAt: createdAt,
+    };
+  }
+
+  it('lists redeemed items under the summary strip on both daily and monthly reports', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('sale', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: 2,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: 280,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+        {
+          productId: 'prd-hidden-plain',
+          sku: 'SKU-PLAIN',
+          name: '一般車',
+          quantity: 1,
+          originalPrice: 500,
+          unitPrice: 450,
+          subtotal: 450,
+          isManualPrice: true,
+        },
+      ], 730),
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+      redeemed('cheap', [
+        {
+          productId: 'prd-hidden-b',
+          sku: 'SKU-PTS-B',
+          name: '車B',
+          quantity: 1,
+          originalPrice: 80,
+          unitPrice: 0,
+          subtotal: 0,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], 0),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-sale');
+
+    const section = screen.getByTestId('points-redemption-report');
+    expect(screen.getByText('營業額').compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(screen.getByText('SO-sale')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(section).getByText('點數兌換報表')).toBeInTheDocument();
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 2');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 NT$ 440');
+
+    const rows = within(section).getAllByTestId('points-redemption-row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('車A'),
+      expect.stringContaining('車B'),
+    ]);
+    expect(rows[0].textContent).toContain('SKU-PTS-A');
+    expect(rows[0].textContent).toContain('NT$ 360');
+    expect(rows[1].textContent).toContain('SKU-PTS-B');
+    expect(rows[1].textContent).toContain('NT$ 80');
+    expect(within(section).queryByText('一般車')).toBeNull();
+    expect(within(section).queryByText(/prd-hidden/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    const monthly = screen.getByTestId('points-redemption-report');
+    expect(within(monthly).getByText('車A')).toBeInTheDocument();
+    expect(within(monthly).queryByText('當日沒有點數兌換')).toBeNull();
+    expect(within(monthly).queryByText('當月沒有點數兌換')).toBeNull();
+  });
+
+  it('shows the section with zeros when the day has no points redemptions', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([]);
+
+    render(<ReportsPage />);
+    expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
+    const section = screen.getByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 0');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 NT$ 0');
+    expect(screen.getByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
+  });
+
+  it('shows a return-only day as negative quantity and discount', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-ret');
+    const section = screen.getByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 -1');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 −NT$ 360');
+    expect(within(section).getByTestId('points-redemption-row')).toHaveTextContent('-1');
+    expect(screen.queryByText('prd-hidden-a')).toBeNull();
+  });
+
+  it('does not crash when an older API omits pointsRedemption', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    const { daily } = stubDailyReportApis([order('keep', '奇可門市')]);
+    daily.mockImplementation(async () => ({
+      ...emptyDailyReportTotals('2026-12-06'),
+      pointsRedemption: undefined as never,
+    }));
+
+    render(<ReportsPage />);
+    expect(await screen.findByText('SO-keep')).toBeInTheDocument();
+    expect(screen.getByText('當日沒有點數兌換')).toBeInTheDocument();
+    expect(screen.getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 0');
   });
 });

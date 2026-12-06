@@ -45,6 +45,64 @@ export interface PaymentMethodStat {
   percentage: number;
 }
 
+/** 點數兌換報表的一列。同一 productId、品名與貨號已合併；退貨為負數。 */
+export interface PointsRedemptionItem {
+  productId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  discountAmount: number;
+}
+
+/**
+ * 該日／該月用點數兌換售出的品項。
+ * totalDiscountAmount 與 totalPointsDiscountAmount 同一算法：有點數旗標的列 Σ min(原價, 360) × 數量。
+ */
+export interface PointsRedemptionReport {
+  items: PointsRedemptionItem[];
+  totalQuantity: number;
+  totalDiscountAmount: number;
+}
+
+export function emptyPointsRedemption(): PointsRedemptionReport {
+  return { items: [], totalQuantity: 0, totalDiscountAmount: 0 };
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * 舊版日／月報 API 還沒有 pointsRedemption 時當成空報表，避免畫面在後端上線前當掉。
+ * 品項列缺數字就略過；整段不是物件、或 items 不是陣列，則件數與折扣都當 0。
+ */
+export function normalizePointsRedemption(value: unknown): PointsRedemptionReport {
+  if (!value || typeof value !== 'object') return emptyPointsRedemption();
+  const raw = value as { items?: unknown; totalQuantity?: unknown; totalDiscountAmount?: unknown };
+  if (!Array.isArray(raw.items)) return emptyPointsRedemption();
+  const items: PointsRedemptionItem[] = [];
+  for (const entry of raw.items) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const quantity = finiteNumber(row.quantity);
+    const discountAmount = finiteNumber(row.discountAmount);
+    if (quantity === null || discountAmount === null) continue;
+    items.push({
+      productId: typeof row.productId === 'string' ? row.productId : '',
+      sku: typeof row.sku === 'string' ? row.sku : '',
+      name: typeof row.name === 'string' ? row.name : '',
+      quantity,
+      discountAmount,
+    });
+  }
+  return {
+    items,
+    totalQuantity: finiteNumber(raw.totalQuantity) ?? items.reduce((sum, item) => sum + item.quantity, 0),
+    totalDiscountAmount:
+      finiteNumber(raw.totalDiscountAmount) ?? items.reduce((sum, item) => sum + item.discountAmount, 0),
+  };
+}
+
 export interface DailyReportSummary {
   date: string;
   /** 當日現金總額加總 (包含現金收取與現金退款支出之淨額) */
@@ -71,6 +129,8 @@ export interface DailyReportSummary {
   totalPointsDiscountAmount: number;
   /** 各付款方式統計分析 */
   paymentStats: PaymentMethodStat[];
+  /** 點數兌換品項。淨件數與淨折扣都是 0 的品項不列出；退貨日可以是負數。 */
+  pointsRedemption: PointsRedemptionReport;
   /** 當日結帳訂單清單 (符合篩選)。畫面改為分頁後，這裡只放目前這一頁。 */
   orders: CheckoutOrder[];
 }

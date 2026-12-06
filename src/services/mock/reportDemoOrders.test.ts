@@ -111,6 +111,15 @@ describe('mock checkout monthly summary and filters', () => {
     expect(totals.month).toBe('2026-12');
     expect(totals.totalOrdersCount).toBeGreaterThanOrEqual(4);
     expect(totals.totalPointsDiscountAmount).toBeGreaterThan(0);
+    expect(totals.pointsRedemption.totalDiscountAmount).toBe(totals.totalPointsDiscountAmount);
+    expect(totals.pointsRedemption.totalQuantity).toBe(1);
+    expect(totals.pointsRedemption.items).toEqual([
+      expect.objectContaining({
+        sku: 'MGT00895-R',
+        quantity: 1,
+        discountAmount: 360,
+      }),
+    ]);
     expect(totals.totalDiscountAmount).toBeLessThan(0);
     expect(totals.totalReturnedQuantity).toBeGreaterThan(0);
     expect(totals.totalReturnOrdersCount).toBeGreaterThan(0);
@@ -118,6 +127,10 @@ describe('mock checkout monthly summary and filters', () => {
     const previous = await service.getMonthlyReport({ month: shiftYearMonth('2026-12', -1) });
     expect(previous.totalOrdersCount).toBeGreaterThanOrEqual(3);
     expect(previous.totalRevenue).toBeGreaterThan(0);
+    expect(previous.pointsRedemption.items).toEqual([
+      expect.objectContaining({ sku: '18-56801CL16', quantity: 1, discountAmount: 350 }),
+    ]);
+    expect(previous.pointsRedemption.totalDiscountAmount).toBe(previous.totalPointsDiscountAmount);
 
     const page = await service.searchOrderPage({ month: '2026-12', page: 1, pageSize: 50 });
     expect(page.total).toBe(totals.totalOrdersCount);
@@ -166,6 +179,44 @@ describe('mock checkout monthly summary and filters', () => {
     expect(previous.total).toBeGreaterThanOrEqual(REPORT_DEMO_PREVIOUS_MONTH_PER_STORE);
     expect(previous.total).toBeGreaterThan(100);
   });
+
+  it('puts a points sale on its business day and the partial return on the return day', async () => {
+    const service = new MockCheckoutService();
+    const sale = await service.getDailyReport({ businessDate: '2026-12-03' });
+    expect(sale.pointsRedemption).toEqual({
+      items: [
+        expect.objectContaining({
+          productId: 'prod-mgt00895r',
+          sku: 'MGT00895-R',
+          quantity: 2,
+          discountAmount: 720,
+        }),
+      ],
+      totalQuantity: 2,
+      totalDiscountAmount: 720,
+    });
+    expect(sale.pointsRedemption.totalDiscountAmount).toBe(sale.totalPointsDiscountAmount);
+
+    const returned = await service.getDailyReport({ businessDate: '2026-12-07' });
+    expect(returned.pointsRedemption).toEqual({
+      items: [
+        expect.objectContaining({
+          sku: 'MGT00895-R',
+          quantity: -1,
+          discountAmount: -360,
+        }),
+      ],
+      totalQuantity: -1,
+      totalDiscountAmount: -360,
+    });
+    expect(returned.pointsRedemption.items.some((row) => row.sku === '18-56801CL16')).toBe(false);
+
+    const otherStore = await service.getDailyReport({ businessDate: '2026-12-03', storeName: '線上網購' });
+    expect(otherStore.pointsRedemption).toEqual({ items: [], totalQuantity: 0, totalDiscountAmount: 0 });
+    const otherPay = await service.getDailyReport({ businessDate: '2026-12-03', paymentMethod: 'line_pay' });
+    expect(otherPay.pointsRedemption.items).toEqual([]);
+    expect(otherPay.totalPointsDiscountAmount).toBe(0);
+  });
 });
 
 describe('mock schema reseed for report volume', () => {
@@ -181,7 +232,7 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('10');
+    expect(CURRENT_SCHEMA_VERSION).toBe('11');
   });
 });
 

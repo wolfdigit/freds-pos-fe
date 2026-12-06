@@ -3,7 +3,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { shiftYmd, shiftYearMonth, taipeiMonth, taipeiToday } from '@/utils/date';
-import { businessDateQuery, DAILY_REPORT_PAGE_SIZE, monthQuery, reportDiscountSplit, useDailyReport } from './useDailyReport';
+import { checkoutService } from '@/services';
+import type { CheckoutOrder } from '@/types/checkout';
+import { emptyPointsRedemption, normalizePointsRedemption } from '@/types/report';
+import { businessDateQuery, buildDailyReportSummary, buildPointsRedemption, DAILY_REPORT_PAGE_SIZE, emptyDailyReportTotals, monthQuery, reportDiscountSplit, useDailyReport } from './useDailyReport';
 import { stubDailyReportApis } from '../test/stubDailyReportApis';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHOD_OPTIONS, paymentMethodLabel } from '@/types/report';
 
@@ -179,6 +182,22 @@ describe('useDailyReport', () => {
     expect(s.totalDiscountAmount).toBe(60);
     expect(s.totalPointsDiscountAmount).toBe(360);
     expect(s.totalRevenue).toBe(80);
+    expect(s.pointsRedemption.totalQuantity).toBe(1);
+    expect(s.pointsRedemption.totalDiscountAmount).toBe(s.totalPointsDiscountAmount);
+  });
+
+  it('treats a missing or null pointsRedemption as an empty redemption section', async () => {
+    vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
+    vi.spyOn(checkoutService, 'searchOrderPage').mockResolvedValue({ items: [], page: 1, pageSize: 50, total: 0 });
+    vi.spyOn(checkoutService, 'getDailyReport').mockResolvedValue({
+      ...emptyDailyReportTotals(taipeiToday()),
+      pointsRedemption: null as never,
+    });
+    const { result } = renderHook(() => useDailyReport());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.summary.pointsRedemption).toEqual(emptyPointsRedemption());
+    expect(normalizePointsRedemption(undefined)).toEqual(emptyPointsRedemption());
+    expect(normalizePointsRedemption({ items: 'nope', totalQuantity: 4 })).toEqual(emptyPointsRedemption());
   });
 });
 
@@ -429,5 +448,91 @@ describe('useDailyReport monthly tab', () => {
       await result.current.refreshOrders();
     });
     expect(monthly.mock.calls.length).toBeGreaterThan(monthCalls);
+  });
+});
+
+describe('buildPointsRedemption', () => {
+  function order(
+    id: string,
+    payment: 'cash' | 'line_pay',
+    items: CheckoutOrder['items'],
+  ): CheckoutOrder {
+    const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+    return {
+      id,
+      orderNumber: `SO-${id}`,
+      cashierId: 'acct-1',
+      cashierName: '店員甲',
+      status: 'completed',
+      items,
+      itemsSubtotal: total,
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount: total,
+      payments: [{ type: payment, name: payment, amount: total }],
+      createdAt: '2026-08-23T02:00:00.000Z',
+      updatedAt: '2026-08-23T02:00:00.000Z',
+    };
+  }
+
+  const item = (
+    sku: string,
+    originalPrice: number,
+    quantity: number,
+    extra: Partial<CheckoutOrder['items'][number]> = {},
+  ): CheckoutOrder['items'][number] => {
+    const unitPrice = extra.unitPrice ?? Math.max(0, originalPrice - 360);
+    return {
+      productId: extra.productId ?? `prd-${sku}`,
+      sku,
+      name: extra.name ?? `車 ${sku}`,
+      originalPrice,
+      unitPrice,
+      quantity,
+      subtotal: unitPrice * quantity,
+      isManualPrice: false,
+      pointsDiscountApplied: true,
+      ...extra,
+    };
+  };
+
+  it('merges the same item, drops a full offset, and ignores manual cuts and non-points lines', () => {
+    const report = buildPointsRedemption([
+      order('sale', 'cash', [
+        item('SKU-PTS-A', 500, 2),
+        item('SKU-PTS-A', 500, 1, { pointsDiscountApplied: false, unitPrice: 500, subtotal: 500 }),
+        item('SKU-PTS-B', 200, 1, { unitPrice: 0, subtotal: 0 }),
+        item('SKU-PTS-C', 400, 1, { unitPrice: 0, subtotal: 0, isManualPrice: true }),
+      ]),
+      order('ret', 'cash', [item('SKU-PTS-A', 500, -1, { unitPrice: 140, subtotal: -140 })]),
+      order('gone', 'cash', [item('SKU-PTS-D', 500, 1), item('SKU-PTS-D', 500, -1, { unitPrice: 140, subtotal: -140 })]),
+    ]);
+
+    expect(report).toEqual({
+      items: [
+        { productId: 'prd-SKU-PTS-A', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360 },
+        { productId: 'prd-SKU-PTS-B', sku: 'SKU-PTS-B', name: '車 SKU-PTS-B', quantity: 1, discountAmount: 200 },
+        { productId: 'prd-SKU-PTS-C', sku: 'SKU-PTS-C', name: '車 SKU-PTS-C', quantity: 1, discountAmount: 360 },
+      ],
+      totalQuantity: 3,
+      totalDiscountAmount: 920,
+    });
+  });
+
+  it('follows the same payment filter as the points total', () => {
+    const orders = [
+      order('cash', 'cash', [item('SKU-PAY-CASH', 500, 2), item('SKU-PAY-CASH', 500, -1)]),
+      order('line', 'line_pay', [item('SKU-PAY-LINE', 500, 1)]),
+    ];
+    const cash = buildDailyReportSummary(orders, '2026-08-23', 'cash');
+    expect(cash.pointsRedemption).toEqual({
+      items: [{ productId: 'prd-SKU-PAY-CASH', sku: 'SKU-PAY-CASH', name: '車 SKU-PAY-CASH', quantity: 1, discountAmount: 360 }],
+      totalQuantity: 1,
+      totalDiscountAmount: 360,
+    });
+    expect(cash.pointsRedemption.totalDiscountAmount).toBe(cash.totalPointsDiscountAmount);
+    const line = buildDailyReportSummary(orders, '2026-08-23', 'line_pay');
+    expect(line.pointsRedemption.items.map((row) => row.sku)).toEqual(['SKU-PAY-LINE']);
+    expect(line.pointsRedemption.totalDiscountAmount).toBe(line.totalPointsDiscountAmount);
   });
 });
