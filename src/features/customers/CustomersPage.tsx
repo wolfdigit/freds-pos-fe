@@ -64,7 +64,7 @@ export function CustomersPage() {
       />
 
       {selected ? (
-        <CustomerDetailPanel customer={selected} onEditClick={handleOpenEdit} onDeleted={handleDeleted} />
+        <CustomerDetailPanel customer={selected} onEditClick={handleOpenEdit} />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center text-zinc-500 select-none">
           <p className="text-base font-medium">請從左側列表選擇一位會員或點選「新增會員」</p>
@@ -76,6 +76,7 @@ export function CustomersPage() {
         onClose={() => setModalOpen(false)}
         customer={modalCustomer}
         onSaved={handleSaved}
+        onDeleted={handleDeleted}
       />
     </div>
   );
