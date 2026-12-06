@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Customer } from '@/types/customer';
 import { CustomerDetailPanel } from './CustomerDetailPanel';
@@ -29,7 +28,7 @@ function makeCustomer(overrides: Partial<Customer> = {}): Customer {
 
 describe('CustomerDetailPanel - 偏好與備註防劇透效果', () => {
   it('預設將會員備註以防劇透星塵遮蔽，點擊後揭示並可再次點擊隱藏', () => {
-    render(<CustomerDetailPanel customer={makeCustomer()} onEditClick={vi.fn()} onDeleted={vi.fn()} />);
+    render(<CustomerDetailPanel customer={makeCustomer()} onEditClick={vi.fn()} />);
 
     const spoilerTrigger = screen.getByRole('button', {
       name: /防劇透隱藏內容，點擊顯示偏好與備註/,
@@ -55,20 +54,20 @@ describe('CustomerDetailPanel - 偏好與備註防劇透效果', () => {
     const first = makeCustomer({ id: 'cust-1', note: '備註相同內容' });
     const second = makeCustomer({ id: 'cust-2', name: '王小明', note: '備註相同內容' });
 
-    const { rerender } = render(<CustomerDetailPanel customer={first} onEditClick={vi.fn()} onDeleted={vi.fn()} />);
+    const { rerender } = render(<CustomerDetailPanel customer={first} onEditClick={vi.fn()} />);
 
     const spoilerTrigger = screen.getByRole('button', { name: /防劇透隱藏內容/ });
     fireEvent.keyDown(spoilerTrigger, { key: 'Enter' });
     expect(spoilerTrigger).toHaveAttribute('data-spoiler-revealed', 'true');
 
-    rerender(<CustomerDetailPanel customer={second} onEditClick={vi.fn()} onDeleted={vi.fn()} />);
+    rerender(<CustomerDetailPanel customer={second} onEditClick={vi.fn()} />);
     expect(
       screen.getByRole('button', { name: /防劇透隱藏內容/ })
     ).toHaveAttribute('data-spoiler-revealed', 'false');
   });
 
   it('無備註時直接顯示「暫無備註資訊」，不套用防劇透遮罩', () => {
-    render(<CustomerDetailPanel customer={makeCustomer({ note: undefined })} onEditClick={vi.fn()} onDeleted={vi.fn()} />);
+    render(<CustomerDetailPanel customer={makeCustomer({ note: undefined })} onEditClick={vi.fn()} />);
 
     expect(screen.getByText('暫無備註資訊')).toBeInTheDocument();
     expect(screen.queryByTestId('spoiler-star-canvas')).not.toBeInTheDocument();
@@ -76,13 +75,11 @@ describe('CustomerDetailPanel - 偏好與備註防劇透效果', () => {
 });
 
 describe('CustomerDetailPanel - 刪除會員', () => {
-  it('顯示刪除按鈕，點擊後開啟確認視窗', async () => {
-    const user = userEvent.setup();
-    render(<CustomerDetailPanel customer={makeCustomer({ name: 'QA-測試會員' })} onEditClick={vi.fn()} onDeleted={vi.fn()} />);
+  it('詳情不再顯示刪除會員，只留編輯入口', () => {
+    render(<CustomerDetailPanel customer={makeCustomer({ name: 'QA-測試會員' })} onEditClick={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: '刪除會員' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '刪除會員' }));
-    expect(screen.getByRole('dialog', { name: '刪除會員' })).toBeInTheDocument();
-    expect(screen.getByText(/確定要刪除會員/)).toHaveTextContent('確定要刪除會員 QA-測試會員？');
+    expect(screen.getByRole('button', { name: '編輯會員資料' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '刪除會員' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

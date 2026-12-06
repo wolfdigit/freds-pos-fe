@@ -1,31 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Input } from '@/components/common/Input';
 import { Button } from '@/components/common/Button';
 import { customerService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import type { Customer, VipTier } from '@/types/customer';
+import { CustomerDeleteModal } from './CustomerDeleteModal';
 
 interface CustomerModalProps {
   open: boolean;
   onClose: () => void;
   customer?: Customer | null;
   onSaved: (customer: Customer) => void;
+  /** 刪除成功後通知上層重新整理清單。新增會員時不會用到。 */
+  onDeleted?: () => void;
 }
 
-export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModalProps) {
+export function CustomerModal({ open, onClose, customer, onSaved, onDeleted }: CustomerModalProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [vipTier, setVipTier] = useState<VipTier>('normal');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
   const showToast = useToastStore((s) => s.showToast);
+  // 確認刪除的視窗也聽 Esc。這段為 true 時，編輯視窗自己的關閉要讓給確認視窗。
+  const deleteGuard = useRef(false);
 
   const isEdit = !!customer;
 
+  const requestClose = useCallback(() => {
+    if (deleteGuard.current) return;
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
+    setConfirmingDelete(false);
+    deleteGuard.current = false;
     if (open) {
       if (customer) {
         setName(customer.name);
@@ -44,8 +57,22 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
     }
   }, [open, customer]);
 
+  const openDeleteConfirm = () => {
+    deleteGuard.current = true;
+    setConfirmingDelete(true);
+  };
+
+  const closeDeleteConfirm = () => {
+    setConfirmingDelete(false);
+    // 同一個 Esc 還會輪到編輯視窗的監聽；等這輪結束再放開，避免兩個視窗一起關。
+    queueMicrotask(() => {
+      deleteGuard.current = false;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (deleteGuard.current) return;
     const next: { name?: string; phone?: string } = {};
     if (!name.trim()) next.name = '請填寫客戶姓名';
     if (!phone.trim()) next.phone = '請填寫手機號碼';
@@ -98,8 +125,36 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={isEdit ? '編輯客戶會員資料' : '新增客戶會員'}>
-      <form onSubmit={handleSubmit} className="space-y-4 text-sm text-zinc-200">
+    <>
+    <Modal
+      open={open}
+      onClose={requestClose}
+      title={isEdit ? '編輯客戶會員資料' : '新增客戶會員'}
+      footer={
+        <div className="flex items-center gap-3">
+          {isEdit ? (
+            <Button
+              type="button"
+              variant="danger"
+              onClick={openDeleteConfirm}
+              disabled={submitting}
+              className="font-semibold"
+            >
+              刪除會員
+            </Button>
+          ) : null}
+          <div className="ml-auto flex gap-3">
+            <Button type="button" variant="secondary" onClick={requestClose} disabled={submitting}>
+              取消
+            </Button>
+            <Button type="submit" form="edit-customer-form" variant="primary" loading={submitting}>
+              {submitting ? '儲存中...' : isEdit ? '更新資料' : '建立會員'}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <form id="edit-customer-form" onSubmit={handleSubmit} className="space-y-4 text-sm text-zinc-200">
         <div>
           <label htmlFor="customer-name" className="mb-1 block text-xs font-medium text-zinc-400">
             客戶姓名 / 店家名稱 <span className="text-rose-400">*</span>
@@ -164,16 +219,19 @@ export function CustomerModal({ open, onClose, customer, onSaved }: CustomerModa
             className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
           />
         </div>
-
-        <div className="mt-6 flex justify-end gap-3 pt-3 border-t border-zinc-800">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
-            取消
-          </Button>
-          <Button type="submit" variant="primary" loading={submitting}>
-            {submitting ? '儲存中...' : isEdit ? '更新資料' : '建立會員'}
-          </Button>
-        </div>
       </form>
     </Modal>
+    {isEdit ? (
+      <CustomerDeleteModal
+        customer={confirmingDelete && customer ? customer : null}
+        zIndexClassName="z-[60]"
+        onClose={closeDeleteConfirm}
+        onSuccess={() => {
+          onDeleted?.();
+          onClose();
+        }}
+      />
+    ) : null}
+    </>
   );
 }
