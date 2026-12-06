@@ -247,11 +247,11 @@ export function WhitelistAccountsPanel({
             <li key={account.id || account.email} className="space-y-2 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-zinc-100">
+                  <p className="select-text font-semibold text-zinc-100">
                     {displayAccountName(account.name, account.email)}
                     {isSelf && <span className="ml-2 text-xs text-cyan-300">目前登入</span>}
                   </p>
-                  <p className="text-sm text-zinc-400">
+                  <p className="select-text text-sm text-zinc-400">
                     {account.email} · {account.role}
                     {account.note ? ` · ${account.note}` : ''}
                   </p>
