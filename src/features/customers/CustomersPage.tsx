@@ -41,6 +41,11 @@ export function CustomersPage() {
     reload(saved.id);
   };
 
+  const handleDeleted = () => {
+    setSelectedId(null);
+    void reload();
+  };
+
   return (
     <div className="flex h-full overflow-hidden">
       <CustomerListPanel
@@ -59,7 +64,7 @@ export function CustomersPage() {
       />
 
       {selected ? (
-        <CustomerDetailPanel customer={selected} onEditClick={handleOpenEdit} />
+        <CustomerDetailPanel customer={selected} onEditClick={handleOpenEdit} onDeleted={handleDeleted} />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center text-zinc-500 select-none">
           <p className="text-base font-medium">請從左側列表選擇一位會員或點選「新增會員」</p>
