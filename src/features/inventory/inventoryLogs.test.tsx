@@ -395,7 +395,10 @@ describe('inventory logs subtab and filters', () => {
     expect(info.className).not.toContain('rounded-full');
     expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('h-7');
     const tabs = screen.getByTestId('inventory-logs-store-tabs');
-    expect(info.parentElement?.parentElement).toBe(tabs.parentElement);
+    expect(tabs.querySelector('button')?.className).toContain('px-2');
+    expect(tabs.querySelector('button')?.className).not.toContain('scale-[');
+    expect(screen.getByRole('button', { name: '文字搜尋' }).className).toContain('h-7');
+    expect(info.parentElement?.parentElement).toBe(tabs.parentElement?.parentElement);
 
     const barcode = screen.getByPlaceholderText('掃描或輸入數字條碼...');
     barcode.focus();

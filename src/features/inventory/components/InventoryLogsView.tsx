@@ -344,16 +344,19 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     <div className="space-y-4 text-base" data-testid="inventory-logs-view">
       {/* 1. 門市範圍頁籤（與商品頁、日報表一致：有登入門市時預設篩選目前登入門市） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <StoreFilterTabs
-            testId="inventory-logs-store-tabs"
-            tabs={storeButtons}
-            activeKey={logStoreKey(storeFilter)}
-            onSelect={(key) => {
-              const btn = storeButtons.find((row) => row.key === key);
-              if (btn) setStoreFilter(btn.filter);
-            }}
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <div className="min-w-0">
+            <StoreFilterTabs
+              testId="inventory-logs-store-tabs"
+              compact
+              tabs={storeButtons}
+              activeKey={logStoreKey(storeFilter)}
+              onSelect={(key) => {
+                const btn = storeButtons.find((row) => row.key === key);
+                if (btn) setStoreFilter(btn.filter);
+              }}
+            />
+          </div>
           <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
         </div>
         <div className="flex items-center gap-2">
@@ -442,7 +445,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               onChange={setKeyword}
               barcodePlaceholder="掃描或輸入數字條碼..."
               textPlaceholder="搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人..."
-              inputClassName="h-7 bg-zinc-950 py-1 text-sm"
+              inputClassName="h-7 bg-zinc-950 py-0 text-sm"
+              actionClassName="h-7 px-2.5 py-0 text-xs"
             />
           </div>
 

@@ -58,10 +58,10 @@ export function StoreFilterTabs({
         type="button"
         aria-pressed={active}
         onClick={() => onSelect(tab.key)}
-        className={`shrink-0 rounded-lg ${sizing} font-semibold transition-all whitespace-nowrap ${
+        className={`shrink-0 whitespace-nowrap rounded-lg border font-semibold transition-colors ${sizing} ${
           active
-            ? 'bg-cyan-500 text-zinc-950 shadow-sm font-bold scale-[1.02]'
-            : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:bg-zinc-800 hover:text-zinc-200'
+            ? 'border-cyan-400 bg-cyan-500 text-zinc-950 shadow-sm'
+            : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200'
         }`}
       >
         {tab.label}
@@ -70,12 +70,12 @@ export function StoreFilterTabs({
   };
 
   return (
-    // overflow-x-auto 會把這列在直向 flex 的最小高度算成 0。短視窗時表格的 min-height 會把按鈕壓成一條線，所以不縮小。橫向捲動與隱藏捲軸維持不變；報表頁改傳 wrap。
+    // 選中不加縮放、不加粗，邊框兩邊都在，寬度才不會變。w-max max-w-full 讓放得下時不撐出捲軸，放不下才在這一列橫向捲。shrink-0 只避免直向 flex 把這列高度壓成 0。
     <div
       className={
         wrap
           ? 'flex shrink-0 flex-wrap items-center gap-2 pb-1'
-          : 'flex shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none'
+          : 'flex w-max max-w-full shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none'
       }
       data-testid={testId}
     >

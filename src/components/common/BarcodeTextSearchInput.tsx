@@ -21,6 +21,8 @@ export interface BarcodeTextSearchInputProps {
   inputClassName?: string;
   /** 文字搜尋輸入框的額外樣式 */
   expandedInputClassName?: string;
+  /** 「文字搜尋／取消」按鈕的額外樣式。用來對齊較矮的篩選列，不改預設高度。 */
+  actionClassName?: string;
   className?: string;
 }
 
@@ -47,6 +49,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
       textPlaceholder = '輸入品名或貨號搜尋...',
       inputClassName,
       expandedInputClassName,
+      actionClassName,
       className,
     },
     ref
@@ -299,7 +302,10 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
               data-testid="cancel-text-search"
               title="取消文字搜尋並切回條碼模式"
               onClick={handleCancelText}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-rose-700/70 bg-rose-950/50 px-3.5 py-2 text-sm font-bold text-rose-200 hover:bg-rose-900/60 hover:text-white transition-colors"
+              className={cn(
+                'shrink-0 whitespace-nowrap rounded-lg border border-rose-700/70 bg-rose-950/50 px-3.5 py-2 text-sm font-bold text-rose-200 transition-colors hover:bg-rose-900/60 hover:text-white',
+                actionClassName
+              )}
             >
               取消
             </button>
@@ -308,7 +314,10 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
               type="button"
               data-testid="enable-text-search"
               onClick={handleSwitchToText}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3.5 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-900/50 hover:text-cyan-100 transition-colors"
+              className={cn(
+                'shrink-0 whitespace-nowrap rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3.5 py-2 text-sm font-semibold text-cyan-300 transition-colors hover:bg-cyan-900/50 hover:text-cyan-100',
+                actionClassName
+              )}
             >
               文字搜尋
             </button>

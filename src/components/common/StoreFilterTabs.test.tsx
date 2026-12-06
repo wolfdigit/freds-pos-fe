@@ -17,7 +17,13 @@ describe('StoreFilterTabs', () => {
     render(<StoreFilterTabs tabs={tabs} activeKey="all" onSelect={onSelect} />);
     const button = screen.getByRole('button', { name: '奇可門市' });
     expect(button.className).toContain('px-3.5 py-1.5 text-sm');
+    expect(button.className).toContain('border');
+    expect(button.className).not.toContain('scale-[');
     expect(button.className).not.toContain('min-h-10');
+    const active = screen.getByRole('button', { name: '所有門市總計' });
+    expect(active.className).toContain('border');
+    expect(active.className).not.toContain('scale-[');
+    expect(active.className).not.toContain('font-bold');
     // 橫向捲動列在直向 flex 裡不能被壓扁，捲軸樣式維持隱藏。
     expect(button.parentElement?.className).toContain('shrink-0');
     expect(button.parentElement?.className).toContain('overflow-x-auto');
