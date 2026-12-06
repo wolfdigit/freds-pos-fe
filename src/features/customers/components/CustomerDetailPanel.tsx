@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { getVipTierBadgeClassName, getVipTierBadgeColor, type Customer } from '@/types/customer';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -6,13 +7,16 @@ import { cn } from '@/utils/cn';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { CustomerHistoryTab } from './CustomerHistoryTab';
+import { CustomerDeleteModal } from './CustomerDeleteModal';
 
 interface CustomerDetailPanelProps {
   customer: Customer;
   onEditClick: () => void;
+  onDeleted: () => void;
 }
 
-export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPanelProps) {
+export function CustomerDetailPanel({ customer, onEditClick, onDeleted }: CustomerDetailPanelProps) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const isWatch = customer.vipTier === 'watch';
   const isBlocked = customer.vipTier === 'blocked';
 
@@ -87,9 +91,14 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
             </div>
           </div>
 
-          <Button size="sm" variant="secondary" onClick={onEditClick} className="px-3 py-1.5 text-xs font-semibold">
-            編輯會員資料
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={onEditClick} className="px-3 py-1.5 text-xs font-semibold">
+              編輯會員資料
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)} className="px-3 py-1.5 text-xs font-semibold">
+              刪除會員
+            </Button>
+          </div>
         </div>
 
         {/* 核心數據統計條 */}
@@ -133,6 +142,12 @@ export function CustomerDetailPanel({ customer, onEditClick }: CustomerDetailPan
       <div className="mt-4 flex-1 overflow-y-auto pr-2 pb-6" data-autoload-root>
         <CustomerHistoryTab customerId={customer.id} />
       </div>
+
+      <CustomerDeleteModal
+        customer={deleteOpen ? customer : null}
+        onClose={() => setDeleteOpen(false)}
+        onSuccess={onDeleted}
+      />
     </div>
   );
 }
