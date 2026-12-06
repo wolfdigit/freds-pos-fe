@@ -394,7 +394,16 @@ describe('inventory logs subtab and filters', () => {
     expect(info).toHaveTextContent('ℹ️');
     expect(info.className).not.toContain('rounded-full');
     expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('h-7');
+    const searchRow = screen.getByTestId('inventory-logs-row-search');
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '文字搜尋' }));
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '全部類型' }));
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '匯出' }));
+    expect(screen.getByRole('button', { name: '匯出' }).className).toContain('h-7');
+    const scopeRow = screen.getByTestId('inventory-logs-row-scope');
+    expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));
+    expect(scopeRow).toContainElement(screen.getByRole('button', { name: '不限日期' }));
     const tabs = screen.getByTestId('inventory-logs-store-tabs');
+    expect(scopeRow).toContainElement(tabs);
     expect(tabs.querySelector('button')?.className).toContain('px-2');
     expect(tabs.querySelector('button')?.className).not.toContain('scale-[');
     expect(screen.getByRole('button', { name: '文字搜尋' }).className).toContain('h-7');

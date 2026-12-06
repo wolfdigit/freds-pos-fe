@@ -341,103 +341,11 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     Boolean(targetProduct);
 
   return (
-    <div className="space-y-4 text-base" data-testid="inventory-logs-view">
-      {/* 1. 門市範圍頁籤（與商品頁、日報表一致：有登入門市時預設篩選目前登入門市） */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <div className="min-w-0">
-            <StoreFilterTabs
-              testId="inventory-logs-store-tabs"
-              compact
-              tabs={storeButtons}
-              activeKey={logStoreKey(storeFilter)}
-              onSelect={(key) => {
-                const btn = storeButtons.find((row) => row.key === key);
-                if (btn) setStoreFilter(btn.filter);
-              }}
-            />
-          </div>
-          <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportCsvButton
-            path="/inventory/logs/export"
-            params={logExportParams(queryParams)}
-            fallbackFilename="inventory-logs.csv"
-            label="匯出"
-            testId="export-inventory-logs"
-            className="px-3 py-2 text-sm"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void reload()}
-            loading={isLoading}
-            className="px-3 py-2 text-sm"
-          >
-            {isLoading ? '重新整理中...' : '重新整理'}
-          </Button>
-        </div>
-      </div>
-
-      {/* 2. 多維度篩選控制面板 */}
-      <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-2">
-        {/* 分類頁籤 + 單一庫存點下拉 */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="異動來源分類">
-            {CATEGORY_OPTIONS.map((opt) => {
-              const active = category === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setCategory(opt.value)}
-                  className={`h-7 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all border ${active
-                      ? 'bg-cyan-500 text-zinc-950 border-cyan-400 font-bold shadow-sm'
-                      : 'bg-zinc-950/80 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
-                    }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-            {category === 'all' && (
-              <label className="ml-1 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-zinc-300 hover:text-zinc-100">
-                <input
-                  type="checkbox"
-                  checked={includeCheckout}
-                  onChange={(e) => setIncludeCheckout(e.target.checked)}
-                  className="h-4 w-4 accent-cyan-500"
-                />
-                含銷售 / 退貨
-              </label>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 min-w-[210px]">
-            <label htmlFor="inventory-log-location-select" className="text-xs text-zinc-400 whitespace-nowrap">
-              據點：
-            </label>
-            <select
-              id="inventory-log-location-select"
-              value={locationId}
-              onChange={(e) => setLocationId(e.target.value)}
-              className="h-7 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
-            >
-              <option value="">全部庫存據點</option>
-              {filterLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.icon ? `${loc.icon} ` : ''}
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* 條碼或文字搜尋 + 日期區間與快捷鈕 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-1.5">
-          <div className="relative flex-1 min-w-[260px]">
+    <div className="min-w-0 space-y-2 text-base" data-testid="inventory-logs-view">
+      <div className="min-w-0 space-y-1.5">
+        {/* 第一列：搜尋、類型、匯出／重新整理 */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1" data-testid="inventory-logs-row-search">
+          <div className="min-w-[160px] max-w-full flex-[1_1_160px]">
             <BarcodeTextSearchInput
               mode={logSearchMode}
               onModeChange={setLogSearchMode}
@@ -449,30 +357,115 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               actionClassName="h-7 px-2.5 py-0 text-xs"
             />
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              {DATE_PRESETS.map((preset) => (
+          <div className="flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="異動來源分類">
+            {CATEGORY_OPTIONS.map((opt) => {
+              const active = category === opt.value;
+              return (
                 <button
-                  key={preset.value}
+                  key={opt.value}
                   type="button"
-                  onClick={() => applyDatePreset(preset.value)}
-                  className={`h-7 rounded-lg px-2 py-1 text-xs font-semibold transition-colors border ${datePreset === preset.value
-                      ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
-                      : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/60 hover:text-zinc-200'
+                  onClick={() => setCategory(opt.value)}
+                  className={`h-7 rounded-lg border px-2 py-0 text-xs font-semibold transition-colors ${active
+                      ? 'border-cyan-400 bg-cyan-500 text-zinc-950 shadow-sm'
+                      : 'border-zinc-800 bg-zinc-950/80 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
                     }`}
                 >
-                  {preset.label}
+                  {opt.label}
                 </button>
-              ))}
+              );
+            })}
+            {category === 'all' && (
+              <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-zinc-300 hover:text-zinc-100">
+                <input
+                  type="checkbox"
+                  checked={includeCheckout}
+                  onChange={(e) => setIncludeCheckout(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-cyan-500"
+                />
+                含銷售 / 退貨
+              </label>
+            )}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <ExportCsvButton
+              path="/inventory/logs/export"
+              params={logExportParams(queryParams)}
+              fallbackFilename="inventory-logs.csv"
+              label="匯出"
+              testId="export-inventory-logs"
+              className="h-7 px-2.5 py-0 text-xs"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void reload()}
+              loading={isLoading}
+              className="h-7 px-2.5 py-0 text-xs"
+            >
+              {isLoading ? '重新整理中...' : '重新整理'}
+            </Button>
+          </div>
+        </div>
+
+        {/* 第二列：門市、據點、日期。門市放不下時只在自己的列橫向捲，不把整頁撐出捲軸。 */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1" data-testid="inventory-logs-row-scope">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
+            <div className="min-w-0 max-w-full">
+              <StoreFilterTabs
+                testId="inventory-logs-store-tabs"
+                compact
+                flush
+                buttonClassName="h-7 py-0"
+                tabs={storeButtons}
+                activeKey={logStoreKey(storeFilter)}
+                onSelect={(key) => {
+                  const btn = storeButtons.find((row) => row.key === key);
+                  if (btn) setStoreFilter(btn.filter);
+                }}
+              />
             </div>
-            <div className="flex items-center gap-1.5 font-mono text-sm">
+            <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="inventory-log-location-select" className="whitespace-nowrap text-xs text-zinc-400">
+              據點：
+            </label>
+            <select
+              id="inventory-log-location-select"
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="h-7 w-40 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
+            >
+              <option value="">全部庫存據點</option>
+              {filterLocations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.icon ? `${loc.icon} ` : ''}
+                  {loc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex max-w-full flex-wrap items-center gap-1">
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset.value}
+                type="button"
+                onClick={() => applyDatePreset(preset.value)}
+                className={`h-7 rounded-lg border px-2 py-0 text-xs font-semibold transition-colors ${datePreset === preset.value
+                    ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-200'
+                    : 'border-zinc-700/60 bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
+                  }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+            <div className="flex items-center gap-1 font-mono text-xs">
               <input
                 type="date"
                 aria-label="起始日期"
                 value={startDate}
                 onChange={(e) => updateStartDate(e.target.value)}
-                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
               <span className="text-zinc-500">~</span>
               <input
@@ -480,7 +473,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 aria-label="結束日期"
                 value={endDate}
                 onChange={(e) => updateEndDate(e.target.value)}
-                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
+                className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
             </div>
           </div>
@@ -488,7 +481,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
 
         {/* 指定商品篩選標籤 / 一鍵清除篩選 */}
         {(targetProduct || hasActiveSubFilters) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               {targetProduct && (
                 <span

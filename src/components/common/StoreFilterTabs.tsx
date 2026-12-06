@@ -1,3 +1,5 @@
+import { cn } from '@/utils/cn';
+
 export interface StoreFilterTab {
   key: string;
   label: string;
@@ -26,6 +28,10 @@ interface StoreFilterTabsProps {
   compact?: boolean;
   /** 報表頁用：門市多時改換行，不橫向捲動。庫存頁維持預設橫向捲動。 */
   wrap?: boolean;
+  /** 覆寫按鈕尺寸。庫存異動列用來對齊 28px，不影響其他頁。 */
+  buttonClassName?: string;
+  /** 不留捲軸底部空隙，讓這一列和旁邊的 28px 控制項齊高。 */
+  flush?: boolean;
 }
 
 /** 一排門市按鈕（庫存頁、日報表共用）。預設門市多時橫向捲動，不換行。 */
@@ -39,6 +45,8 @@ export function StoreFilterTabs({
   groups,
   compact = false,
   wrap = false,
+  buttonClassName,
+  flush = false,
 }: StoreFilterTabsProps) {
   const sizing =
     size === 'lg'
@@ -58,11 +66,14 @@ export function StoreFilterTabs({
         type="button"
         aria-pressed={active}
         onClick={() => onSelect(tab.key)}
-        className={`shrink-0 whitespace-nowrap rounded-lg border font-semibold transition-colors ${sizing} ${
+        className={cn(
+          'shrink-0 whitespace-nowrap rounded-lg border font-semibold transition-colors',
+          sizing,
           active
             ? 'border-cyan-400 bg-cyan-500 text-zinc-950 shadow-sm'
-            : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200'
-        }`}
+            : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-200',
+          buttonClassName
+        )}
       >
         {tab.label}
       </button>
@@ -75,7 +86,7 @@ export function StoreFilterTabs({
       className={
         wrap
           ? 'flex shrink-0 flex-wrap items-center gap-2 pb-1'
-          : 'flex w-max max-w-full shrink-0 items-center gap-2 overflow-x-auto pb-1 scrollbar-none'
+          : `flex w-max max-w-full shrink-0 items-center gap-2 overflow-x-auto scrollbar-none ${flush ? '' : 'pb-1'}`
       }
       data-testid={testId}
     >
