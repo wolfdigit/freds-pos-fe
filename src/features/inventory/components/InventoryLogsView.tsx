@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { InventoryItemAdjustment, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { Product } from '@/types/product';
@@ -423,10 +423,15 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               }}
               className="h-7 w-40 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs font-semibold text-zinc-100 focus:border-cyan-400 focus:outline-none"
             >
-              {storeButtons.map((btn) => (
-                <option key={btn.key} value={btn.key}>
-                  {btn.label}
-                </option>
+              {storeButtons.map((btn, index) => (
+                <Fragment key={btn.key}>
+                  {index === 1 ? (
+                    <option disabled value="divider">
+                      ──────
+                    </option>
+                  ) : null}
+                  <option value={btn.key}>{btn.label}</option>
+                </Fragment>
               ))}
             </select>
             <LogScopeInfo filter={storeFilter} onShowAll={() => setStoreFilter({ kind: 'all' })} />

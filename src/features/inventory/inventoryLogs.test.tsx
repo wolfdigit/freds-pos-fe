@@ -402,11 +402,14 @@ describe('inventory logs subtab and filters', () => {
     const storeSelect = screen.getByLabelText('門市：');
     expect(scopeRow).toContainElement(storeSelect);
     expect(Array.from(storeSelect.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      '所有門市',
+      '──────',
       '奇可門市',
-      '★ 所有門市',
       '台南快閃店',
     ]);
     expect(storeSelect.querySelector('option[value="all"]')).toHaveProperty('disabled', false);
+    expect(storeSelect.querySelector('option[value="divider"]')).toHaveProperty('disabled', true);
+    expect(storeSelect).toHaveValue('store:奇可門市');
     expect(storeSelect.className).toContain('h-7');
     expect(storeSelect.parentElement).toContainElement(info);
     expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));
@@ -438,6 +441,10 @@ describe('inventory logs subtab and filters', () => {
     expect(allCopy).not.toHaveTextContent('切至「所有門市」');
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    expect(screen.getByLabelText('門市：')).toHaveValue('store:奇可門市');
   });
 });
 
