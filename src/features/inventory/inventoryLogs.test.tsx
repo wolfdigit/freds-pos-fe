@@ -402,13 +402,11 @@ describe('inventory logs subtab and filters', () => {
     const storeSelect = screen.getByLabelText('門市：');
     expect(scopeRow).toContainElement(storeSelect);
     expect(Array.from(storeSelect.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
-      '★ 所有門市',
-      '────────',
       '奇可門市',
+      '★ 所有門市',
       '台南快閃店',
     ]);
     expect(storeSelect.querySelector('option[value="all"]')).toHaveProperty('disabled', false);
-    expect(storeSelect.querySelector('option[value="divider"]')).toHaveProperty('disabled', true);
     expect(storeSelect.className).toContain('h-7');
     expect(storeSelect.parentElement).toContainElement(info);
     expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));

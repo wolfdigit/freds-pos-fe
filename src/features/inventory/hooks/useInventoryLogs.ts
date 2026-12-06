@@ -28,12 +28,11 @@ export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
 
 export function logStoreButtons(stores: readonly StoreDto[], loginStoreName: string): LogStoreButton[] {
   const login = loginStoreName.trim();
-  const buttons: LogStoreButton[] = [
-    { key: 'all', label: '★ 所有門市', filter: ALL_LOCATIONS_LOG_FILTER },
-  ];
+  const buttons: LogStoreButton[] = [];
   if (login) {
     buttons.push({ key: `store:${login}`, label: login, filter: { kind: 'store', storeName: login } });
   }
+  buttons.push({ key: 'all', label: '★ 所有門市', filter: ALL_LOCATIONS_LOG_FILTER });
   const others = [...new Set(stores.map((s) => s.name))]
     .filter((name) => name && name !== login)
     .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
