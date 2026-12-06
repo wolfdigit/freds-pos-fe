@@ -23,10 +23,18 @@ export function MonthPicker({ value, onChange, id }: MonthPickerProps) {
   const [viewYear, setViewYear] = useState(selectedYear);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusMonthRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) setViewYear(isYearMonth(value) ? Number(value.slice(0, 4)) : selectedYear);
   }, [open, value, selectedYear]);
+
+  useEffect(() => {
+    const month = pendingFocusMonthRef.current;
+    if (!month || !open) return;
+    pendingFocusMonthRef.current = null;
+    rootRef.current?.querySelector<HTMLButtonElement>(`[data-month="${month}"]`)?.focus();
+  }, [viewYear, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,11 +115,14 @@ export function MonthPicker({ value, onChange, id }: MonthPickerProps) {
             {MONTH_LABELS.map((label, index) => {
               const month = `${viewYear}-${String(index + 1).padStart(2, '0')}`;
               const selected = value === month;
+              const isCurrent = month === taipeiMonth();
               return (
                 <button
                   key={month}
                   type="button"
+                  data-month={month}
                   aria-pressed={selected}
+                  aria-current={isCurrent ? 'date' : undefined}
                   aria-label={month}
                   onClick={() => {
                     setMonth(month);
@@ -120,6 +131,8 @@ export function MonthPicker({ value, onChange, id }: MonthPickerProps) {
                   className={
                     selected
                       ? 'rounded-lg bg-cyan-500 px-2 py-1.5 text-sm font-bold text-zinc-950'
+                      : isCurrent
+                      ? 'rounded-lg border border-cyan-500/70 bg-cyan-950/40 px-2 py-1.5 text-sm font-semibold text-cyan-200 ring-1 ring-cyan-500/40 hover:bg-cyan-950/60'
                       : 'rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-zinc-300 hover:border-cyan-500/50 hover:bg-cyan-950/40 hover:text-cyan-200'
                   }
                 >
@@ -131,15 +144,19 @@ export function MonthPicker({ value, onChange, id }: MonthPickerProps) {
           <div className="mt-2 border-t border-zinc-700 pt-2">
             <button
               type="button"
+              aria-label="顯示本月"
               onClick={() => {
-                setMonth(taipeiMonth());
-                setOpen(false);
+                const current = taipeiMonth();
+                const year = Number(current.slice(0, 4));
+                pendingFocusMonthRef.current = current;
+                if (viewYear !== year) {
+                  setViewYear(year);
+                } else {
+                  pendingFocusMonthRef.current = null;
+                  rootRef.current?.querySelector<HTMLButtonElement>(`[data-month="${current}"]`)?.focus();
+                }
               }}
-              className={
-                value === taipeiMonth()
-                  ? 'w-full rounded-lg bg-cyan-500 px-2 py-1.5 text-sm font-bold text-zinc-950'
-                  : 'w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-zinc-300 hover:border-cyan-500/50 hover:bg-cyan-950/40 hover:text-cyan-200'
-              }
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-zinc-300 hover:border-cyan-500/50 hover:bg-cyan-950/40 hover:text-cyan-200"
             >
               本月
             </button>

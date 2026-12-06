@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MonthPicker } from './MonthPicker';
 import { shiftYearMonth, taipeiMonth } from '@/utils/date';
 
@@ -43,23 +43,22 @@ describe('MonthPicker', () => {
     expect(onChange).toHaveBeenCalledWith('2027-03');
   });
 
-  it('has a 本月 footer control that selects the current Taipei month and closes the popover', () => {
+  it('uses the 本月 footer to jump the calendar view to the current Taipei month without selecting or closing', async () => {
     const onChange = vi.fn();
     const previous = shiftYearMonth(taipeiMonth(), -1);
     render(<MonthPicker value={previous} onChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: '選擇結算月份' }));
     const dialog = screen.getByRole('dialog', { name: '選擇月份' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '本月' }));
-    expect(onChange).toHaveBeenCalledWith(taipeiMonth());
-    expect(screen.queryByRole('dialog', { name: '選擇月份' })).toBeNull();
-  });
+    fireEvent.click(within(dialog).getByRole('button', { name: '上一年' }));
+    expect(screen.getByText(`${Number(taipeiMonth().slice(0, 4)) - 1} 年`)).toBeInTheDocument();
 
-  it('closes the popover when 本月 is clicked and the current month is already selected', () => {
-    const onChange = vi.fn();
-    render(<MonthPicker value={taipeiMonth()} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: '選擇結算月份' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: '選擇月份' })).getByRole('button', { name: '本月' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '顯示本月' }));
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: '選擇月份' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '選擇月份' })).toBeInTheDocument();
+    expect(screen.getByText(`${Number(taipeiMonth().slice(0, 4))} 年`)).toBeInTheDocument();
+    const currentCell = within(dialog).getByRole('button', { name: taipeiMonth() });
+    expect(currentCell).toHaveAttribute('aria-current', 'date');
+    await waitFor(() => expect(currentCell).toHaveFocus());
+    expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(previous);
   });
 });

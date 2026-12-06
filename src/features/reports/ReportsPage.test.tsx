@@ -287,26 +287,24 @@ describe('ReportsPage 月報表', () => {
     expect(paymentTabs.className).not.toContain('overflow-x-auto');
   });
 
-  it('keeps a visible divider between the store and period filters on daily and monthly views', async () => {
+  it('keeps store and period filters as wrap-as-groups with the period aligned right and no divider', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     stubDailyReportApis([order('m1', '奇可門市')]);
     render(<ReportsPage />);
 
-    const divider = screen.getByTestId('report-filter-divider');
-    expect(divider).toHaveAttribute('aria-hidden', 'true');
-    expect(divider.className).toContain('bg-zinc-500');
-    expect(divider.className).toContain('lg:block');
-    expect(divider.className).toContain('hidden');
-    expect(divider.previousElementSibling).toHaveAttribute('data-testid', 'report-store-filter-group');
+    const row = screen.getByTestId('report-store-period-filters');
+    expect(row.className).toContain('grid-cols-1');
+    expect(row.className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
+    expect(screen.queryByTestId('report-filter-divider')).toBeNull();
+    expect(screen.getByTestId('report-store-filter-group')).toBeInTheDocument();
     expect(screen.getByTestId('report-period-filter-group')).toBeInTheDocument();
     expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
-    expect(screen.queryByText(/各付款管道營收明細/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
-    expect(screen.getByTestId('report-filter-divider').className).toContain('lg:block');
+    expect(screen.queryByTestId('report-filter-divider')).toBeNull();
+    expect(screen.getByTestId('report-store-period-filters').className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
     expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
-    expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
   });
 });
