@@ -55,7 +55,7 @@ function AuthenticatedApp() {
 
 
   return (
-    <MainLayout>
+    <MainLayout flush={activeTab === 'reports'}>
       {activeTab === null && (
         <div className="flex h-full flex-col items-center justify-center text-center select-none px-4">
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-10 max-w-lg shadow-2xl backdrop-blur-sm">
