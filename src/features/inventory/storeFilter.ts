@@ -58,6 +58,41 @@ export function findStore(stores: readonly StoreDto[], name: string | null): Sto
   return stores.find((store) => store.name === name) ?? null;
 }
 
+export interface StoreFilterTabGroup {
+  label: string;
+  tabs: StoreFilterButton[];
+}
+
+/**
+ * 庫存商品頁的門市列：非門市按鈕（全部商品）在前，門市依販售範圍分成兩組。
+ * 範圍用的是提示條原本的判斷（productScope，缺欄位視為全部商品）。
+ * 登入門市若還沒出現在門市清單，先放進全商品門市。
+ */
+export function storeFilterTabGroups(
+  buttons: readonly StoreFilterButton[],
+  stores: readonly StoreDto[]
+): { loose: StoreFilterButton[]; groups: StoreFilterTabGroup[] } {
+  const byName = new Map(stores.map((store) => [store.name, store]));
+  const allStores: StoreFilterButton[] = [];
+  const listStores: StoreFilterButton[] = [];
+  const loose: StoreFilterButton[] = [];
+  for (const button of buttons) {
+    if (button.filter.kind !== 'store') {
+      loose.push(button);
+      continue;
+    }
+    const scope = storeProductScope(byName.get(button.filter.storeName));
+    (scope === 'list' ? listStores : allStores).push(button);
+  }
+  return {
+    loose,
+    groups: [
+      { label: '全商品門市', tabs: allStores },
+      { label: '限定商品門市', tabs: listStores },
+    ],
+  };
+}
+
 /** 所選門市的販售範圍；全部商品或還沒讀到門市時 null。 */
 export function selectedStoreScope(
   filter: InventoryStoreFilter,
