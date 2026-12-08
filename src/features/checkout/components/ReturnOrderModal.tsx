@@ -289,7 +289,7 @@ export function ReturnOrderModal({
         item,
         returnQty: 1,
         returnReason: '門市退換貨',
-        restock: true,
+        restock: false,
       },
     });
   };
@@ -433,7 +433,7 @@ export function ReturnOrderModal({
         },
         returnQty: 1,
         returnReason: '門市退換貨（無原單）',
-        restock: true,
+        restock: false,
       },
     });
   };
