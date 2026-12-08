@@ -408,7 +408,7 @@ export function StoreProductListPanel({
               ariaLabel="搜尋商品"
               value={keyword}
               onChange={setKeyword}
-              barcodePlaceholder="掃描或輸入數字條碼..."
+              barcodePlaceholder="掃描或輸入條碼..."
               textPlaceholder="搜尋貨號 / 品名 / 廠牌..."
               className="flex-1 min-w-[260px]"
               inputClassName="rounded-xl py-2"

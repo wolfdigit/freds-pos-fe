@@ -53,7 +53,7 @@ function toasts() {
 
 function input() {
   return (
-    screen.queryByPlaceholderText('掃描或輸入數字條碼...') ??
+    screen.queryByPlaceholderText('掃描或輸入條碼...') ??
     screen.getByPlaceholderText('輸入品名或貨號搜尋...')
   );
 }
@@ -210,12 +210,15 @@ describe('RestockModal 商品搜尋', () => {
     expect(searchProductPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'old-1', brand: 'ALL' }));
   });
 
-  it('locks barcode mode to digits only and clears search + shrinks back when 取消 is clicked', async () => {
+  it('keeps letters in barcode mode and clears search + shrinks back when 取消 is clicked', async () => {
     render(<RestockModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
-    const barcodeEl = screen.getByPlaceholderText('掃描或輸入數字條碼...');
+    const barcodeEl = screen.getByPlaceholderText('掃描或輸入條碼...');
     fireEvent.change(barcodeEl, { target: { value: '4710000000011XYZ' } });
+    expect(barcodeEl).toHaveValue('4710000000011XYZ');
+    expect(screen.queryByText(/不接受中文輸入法/)).not.toBeInTheDocument();
+    fireEvent.change(barcodeEl, { target: { value: '4710000000011中文' } });
     expect(barcodeEl).toHaveValue('4710000000011');
-    expect(screen.getByText(/條碼框僅限數字/)).toBeInTheDocument();
+    expect(screen.getByText(/不接受中文輸入法/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
     const textEl = screen.getByPlaceholderText('輸入品名或貨號搜尋...');
@@ -223,7 +226,7 @@ describe('RestockModal 商品搜尋', () => {
     expect(await screen.findByText('QA-OLD-1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('cancel-text-search'));
-    expect(screen.getByPlaceholderText('掃描或輸入數字條碼...')).toHaveValue('');
+    expect(screen.getByPlaceholderText('掃描或輸入條碼...')).toHaveValue('');
     expect(screen.queryByText('QA-OLD-1')).not.toBeInTheDocument();
   });
 

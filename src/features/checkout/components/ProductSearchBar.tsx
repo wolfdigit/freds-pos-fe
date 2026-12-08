@@ -35,7 +35,7 @@ export const ProductSearchBar = forwardRef<HTMLInputElement, ProductSearchBarPro
         value={keyword}
         onChange={onKeywordChange}
         onEnter={onEnter}
-        barcodePlaceholder="掃描或輸入數字條碼..."
+        barcodePlaceholder="掃描或輸入條碼..."
         textPlaceholder="輸入品名或貨號搜尋..."
         inputClassName="text-base py-2"
       />

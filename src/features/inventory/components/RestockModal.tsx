@@ -486,7 +486,7 @@ export function RestockModal({
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0 relative">
               <label htmlFor="restock-barcode-input" className="mb-1 block text-xs font-semibold text-cyan-300">
-                1. {searchMode === 'text' ? '輸入品名或貨號搜尋' : '掃描或輸入數字條碼'} <span className="text-rose-400">*</span>
+                1. {searchMode === 'text' ? '輸入品名或貨號搜尋' : '掃描或輸入條碼'} <span className="text-rose-400">*</span>
               </label>
               <BarcodeTextSearchInput
                 ref={inputRef}
@@ -496,7 +496,7 @@ export function RestockModal({
                 value={barcodeInput}
                 onChange={handleBarcodeSearch}
                 onEnter={() => void handleProcessBarcode()}
-                barcodePlaceholder="掃描或輸入數字條碼..."
+                barcodePlaceholder="掃描或輸入條碼..."
                 textPlaceholder="輸入品名或貨號搜尋..."
                 inputClassName="text-lg font-bold border-cyan-500/50"
                 expandedInputClassName="text-lg font-medium font-sans"

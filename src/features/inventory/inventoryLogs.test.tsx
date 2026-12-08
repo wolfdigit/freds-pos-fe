@@ -418,7 +418,7 @@ describe('inventory logs subtab and filters', () => {
     expect(screen.getByTestId('inventory-logs-type-group').className).toContain('border-l');
     expect(screen.getByRole('button', { name: '文字搜尋' }).className).toContain('h-7');
 
-    const barcode = screen.getByPlaceholderText('掃描或輸入數字條碼...');
+    const barcode = screen.getByPlaceholderText('掃描或輸入條碼...');
     barcode.focus();
     await user.hover(info);
     expect(document.activeElement).toBe(barcode);
