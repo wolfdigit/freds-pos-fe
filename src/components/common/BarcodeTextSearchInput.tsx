@@ -1,7 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Input } from '@/components/common/Input';
 import { cn } from '@/utils/cn';
-import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
+import {
+  barcodeScannerProps,
+  hasBlockedBarcodeChars,
+  isBarcodeImeEvent,
+  sanitizeBarcodeInput,
+} from '@/utils/barcodeInput';
 
 export type DualSearchMode = 'barcode' | 'text';
 
@@ -29,7 +34,7 @@ export interface BarcodeTextSearchInputProps {
 const SLIDE_DURATION_MS = 380;
 
 /**
- * 條碼（純數字）與文字搜尋（中英數）雙輸入框水平推擠動畫元件：
+ * 條碼（可列印 ASCII）與文字搜尋（中英數）雙輸入框水平推擠動畫元件：
  * - 兩個真實實體邊框輸入框在軌道內全程保持不透明（不套淡出 opacity），切換時保留被推走那一方的殘影文字直到收合完畢。
  * - 點擊「文字搜尋」：右側「文字搜尋框」從按鈕側（右）往左撐開（0% -> 100%），把左側「條碼框」一路往左擠壓縮小至 0%。
  * - 點擊「取消」：左側「條碼框」從左往右撐開（0% -> 100%），把右側「文字搜尋框」一路往右推回按鈕處縮小至 0%。
@@ -45,7 +50,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
       mode: controlledMode,
       onModeChange,
       onCancelTextMode,
-      barcodePlaceholder = '掃描或輸入數字條碼...',
+      barcodePlaceholder = '掃描或輸入條碼...',
       textPlaceholder = '輸入品名或貨號搜尋...',
       inputClassName,
       expandedInputClassName,
@@ -154,7 +159,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
         <div className="flex items-stretch gap-2">
           {/* 雙輸入框水平推擠軌道：兩框全程保持實體邊框與文字不淡出，純靠 flex-grow 1 <-> 0 搭配 8px 間距物理推走 */}
           <div data-testid="dual-search-track" className="flex flex-1 min-w-0 items-stretch overflow-hidden rounded-lg">
-            {/* 左側：純數字條碼輸入框（文字模式時被右側文字框一路往左擠壓至 0） */}
+            {/* 左側：條碼輸入框（文字模式時被右側文字框一路往左擠壓至 0） */}
             <div
               aria-hidden={isTextMode || undefined}
               style={{
@@ -175,8 +180,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
                 aria-label={!isTextMode ? ariaLabel : undefined}
                 tabIndex={isTextMode ? -1 : 0}
                 monospace
-                inputMode="numeric"
-                pattern="[0-9]*"
+                {...barcodeScannerProps}
                 placeholder={isTextMode ? undefined : barcodePlaceholder}
                 value={isTextMode ? ghostBarcodeValue : (barcodeCompositionDraft ?? value)}
                 onCompositionStart={(e) => {
@@ -185,18 +189,19 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
                 }}
                 onCompositionEnd={(e) => {
                   setBarcodeCompositionDraft(null);
-                  const cleaned = sanitizeDigitsOnly(e.currentTarget.value);
+                  const cleaned = sanitizeBarcodeInput(e.currentTarget.value);
                   if (cleaned !== value) {
                     emitChange(cleaned);
                   }
                 }}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.key === 'Process' || e.keyCode === 229) {
+                  if (isBarcodeImeEvent(e)) {
                     setImeWarning(true);
-                  } else if (/^[0-9]$/.test(e.key)) {
+                  } else if (e.key.length === 1 && e.key.charCodeAt(0) >= 0x20 && e.key.charCodeAt(0) <= 0x7e) {
                     setImeWarning(false);
                   }
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  // 組字中的 Enter（含 keyCode 229）只結束輸入法，不送出條碼。
+                  if (e.key === 'Enter' && !isBarcodeImeEvent(e)) {
                     e.preventDefault();
                     onEnter?.();
                   }
@@ -204,16 +209,12 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
                 onChange={(e) => {
                   const raw = e.target.value;
                   if (barcodeCompositionDraft !== null) {
-                    // 組字期間絕不把注音/中文傳給外部搜尋，僅暫存在內部直到組字結束後清除非數字
+                    // 組字期間絕不把注音/中文傳給外部搜尋，僅暫存在內部直到組字結束後剔除
                     setBarcodeCompositionDraft(raw);
                     return;
                   }
-                  if (hasNonHalfWidthDigits(raw)) {
-                    setImeWarning(true);
-                  } else if (raw.length > value.length) {
-                    setImeWarning(false);
-                  }
-                  emitChange(sanitizeDigitsOnly(raw));
+                  setImeWarning(hasBlockedBarcodeChars(raw));
+                  emitChange(sanitizeBarcodeInput(raw));
                 }}
                 onBlur={() => {
                   setBarcodeCompositionDraft(null);
@@ -326,7 +327,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
 
         {!isTextMode && imeWarning && (
           <p role="status" className="text-xs font-medium text-amber-300">
-            條碼框僅限數字，請切換至英數輸入法；若要搜品名或貨號請點右側「文字搜尋」
+            條碼框不接受中文輸入法與全形字，請改用英數；若要搜品名或貨號請點右側「文字搜尋」
           </p>
         )}
       </div>
