@@ -212,7 +212,7 @@ export function InventoryPage() {
                 <BarcodeTextSearchInput
                   value={keyword}
                   onChange={setKeyword}
-                  barcodePlaceholder="掃描或輸入數字條碼..."
+                  barcodePlaceholder="掃描或輸入條碼..."
                   textPlaceholder="搜尋貨號 / 車型品名 / 廠牌..."
                   inputClassName="rounded-xl py-2 text-sm"
                 />

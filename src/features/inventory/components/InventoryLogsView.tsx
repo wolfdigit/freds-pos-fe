@@ -327,7 +327,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
               onModeChange={setLogSearchMode}
               value={keyword}
               onChange={setKeyword}
-              barcodePlaceholder="掃描或輸入數字條碼..."
+              barcodePlaceholder="掃描或輸入條碼..."
               textPlaceholder="搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人..."
               inputClassName="min-h-10 bg-zinc-950 text-sm py-2"
             />
