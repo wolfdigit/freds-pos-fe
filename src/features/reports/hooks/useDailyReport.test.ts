@@ -388,6 +388,17 @@ describe('reportDiscountSplit', () => {
       items: [{ quantity: 1, unitPrice: 140, subtotal: 140 }],
     } as never)).toEqual({ discount: 100, points: 360 });
   });
+
+  it('counts an exchange returned line as 折讓 and does not reduce 點數折抵', () => {
+    expect(reportDiscountSplit({
+      discountAmount: 0,
+      pointsDiscountAmount: -360,
+      items: [
+        { originalPrice: 800, unitPrice: 440, quantity: -1, subtotal: -440, pointsDiscountApplied: true },
+        { originalPrice: 350, unitPrice: 350, quantity: 1, subtotal: 350 },
+      ],
+    } as never)).toEqual({ discount: 440, points: 0 });
+  });
 });
 
 

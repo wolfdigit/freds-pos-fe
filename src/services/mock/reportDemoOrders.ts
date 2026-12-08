@@ -1,5 +1,6 @@
 import type { CheckoutOrder, CheckoutOrderItem, PaymentMethodType } from '@/types/checkout';
-import { PAYMENT_METHOD_LABELS } from '@/types/report';
+import { POINTS_DISCOUNT_AMOUNT, orderKind } from '@/types/checkout';
+import { paymentTenderName } from '@/types/report';
 import { monthBounds, shiftYearMonth, shiftYmd, taipeiMonth, taipeiToday } from '@/utils/date';
 
 /** 假資料專用會員，不是真實個人資料。 */
@@ -60,8 +61,10 @@ function pickDay(days: string[], index: number): string {
   return days[Math.min(Math.max(index, 0), days.length - 1)] ?? days[0];
 }
 
+type DemoProduct = { productId: string; sku: string; name: string; originalPrice: number };
+
 function saleItem(
-  product: (typeof PRODUCTS)[number],
+  product: DemoProduct,
   extra: Partial<CheckoutOrderItem> = {},
 ): CheckoutOrderItem {
   const unitPrice = extra.unitPrice ?? product.originalPrice;
@@ -81,6 +84,53 @@ function saleItem(
   };
 }
 
+
+function afterPointsPrice(originalPrice: number): number {
+  return Math.max(0, originalPrice - POINTS_DISCOUNT_AMOUNT);
+}
+
+/** 點數折抵列。單價預設為 max(0, 原價 − 360)。 */
+function pointsItem(
+  product: DemoProduct,
+  extra: Partial<CheckoutOrderItem> = {},
+): CheckoutOrderItem {
+  const originalPrice = extra.originalPrice ?? product.originalPrice;
+  const unitPrice = extra.unitPrice ?? afterPointsPrice(originalPrice);
+  const quantity = extra.quantity ?? 1;
+  return saleItem(product, {
+    ...extra,
+    originalPrice,
+    unitPrice,
+    pointsDiscountApplied: true,
+    subtotal: extra.subtotal ?? unitPrice * quantity,
+  });
+}
+
+/** 不列入大量填充的示範商品，避免改變分頁筆數。 */
+const EXPENSIVE_POINTS_PRODUCT = {
+  productId: 'prod-demo-points-hi',
+  sku: 'DEMO-HI800',
+  name: '示範高價點數折抵商品',
+  originalPrice: 800,
+} as const;
+
+/** 跨日示範用的原單日：優先本月今天之前，月初則用上月。 */
+export function earlierDemoDay(currentDays: string[], previousDays: string[], today: string): string {
+  const earlier = currentDays.filter((ymd) => ymd < today);
+  if (earlier.length > 0) return earlier[Math.min(2, earlier.length - 1)] ?? earlier[0];
+  return previousDays[Math.min(9, Math.max(0, previousDays.length - 1))] ?? previousDays[0] ?? '';
+}
+
+function markReturned(orders: CheckoutOrder[], orderId: string): void {
+  const target = orders.find((row) => row.id === orderId);
+  if (!target) return;
+  target.items = target.items.map((item) => ({
+    ...item,
+    returnedQuantity: item.quantity,
+  }));
+  target.status = 'refunded';
+}
+
 function order(params: {
   id: string;
   ymd: string;
@@ -93,12 +143,15 @@ function order(params: {
   customer?: { name: string; phone: string } | 'retail';
   note?: string;
   status?: CheckoutOrder['status'];
+  /** 歸屬營業日；不給 = ymd（辦理當天）。跨日退貨是原單那天或店員填的日期。 */
+  businessDate?: string;
 }): CheckoutOrder {
   const createdAt = taipeiIso(params.ymd, params.hour ?? 12, params.minute ?? 0);
   const itemsSubtotal = params.items.reduce((sum, item) => sum + item.subtotal, 0);
   const pointsDiscountAmount = params.items.reduce((sum, item) => {
     if (!item.pointsDiscountApplied) return sum;
-    return sum + (item.originalPrice - item.unitPrice) * Math.abs(item.quantity);
+    // 與後端相同：min(原價, 360) × 數量（退貨為負），不用成交單價差、也不取絕對值。
+    return sum + Math.min(item.originalPrice, POINTS_DISCOUNT_AMOUNT) * item.quantity;
   }, 0);
   const discountAmount = params.items.reduce((sum, item) => {
     if (item.pointsDiscountApplied) return sum;
@@ -115,6 +168,8 @@ function order(params: {
     cashierId: 'staff-001',
     cashierName: params.cashierName ?? 'Fay',
     status: params.status ?? 'completed',
+    kind: orderKind({ items: params.items }),
+    businessDate: params.businessDate ?? params.ymd,
     ...customer,
     items: params.items,
     itemsSubtotal,
@@ -125,7 +180,7 @@ function order(params: {
     payments: [
       {
         type: params.paymentType,
-        name: params.paymentType === 'cash' && totalAmount < 0 ? '現金退款' : PAYMENT_METHOD_LABELS[params.paymentType],
+        name: paymentTenderName(params.paymentType, totalAmount),
         amount: totalAmount,
       },
     ],
@@ -161,6 +216,39 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
     if (ymd) orders.push(built);
   };
 
+  const pointsOriginalDay = earlierDemoDay(currentDays, previousDays, today);
+  const pointsReturnOriginalId = `so-demo-${pointsOriginalDay}-points-original`;
+  const exchangeOriginalId = `so-demo-${pointsOriginalDay}-points-exchange-src`;
+  if (pointsOriginalDay) {
+    add(
+      pointsOriginalDay,
+      order({
+        id: pointsReturnOriginalId,
+        ymd: pointsOriginalDay,
+        hour: 11,
+        store: STORES[0],
+        items: [pointsItem(PRODUCTS[2])],
+        paymentType: 'cash',
+        customer: DEMO_CUSTOMERS[0],
+        note: '示範點數折抵（跨日退貨原單）',
+      }),
+    );
+    add(
+      pointsOriginalDay,
+      order({
+        id: exchangeOriginalId,
+        ymd: pointsOriginalDay,
+        hour: 11,
+        minute: 30,
+        store: STORES[0],
+        items: [pointsItem(EXPENSIVE_POINTS_PRODUCT)],
+        paymentType: 'bank_transfer_ctbc',
+        customer: DEMO_CUSTOMERS[1],
+        note: '示範點數折抵（換貨原單）',
+      }),
+    );
+  }
+
   if (currentDays.length > 0) {
     const d = (index: number) => pickDay(currentDays, index);
     add(
@@ -187,8 +275,6 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         customer: 'retail',
       }),
     );
-    const pointsProduct = PRODUCTS[2];
-    const pointsUnit = Math.max(0, pointsProduct.originalPrice - 360);
     add(
       d(2),
       order({
@@ -196,13 +282,7 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         ymd: d(2),
         hour: 16,
         store: STORES[0],
-        items: [
-          saleItem(pointsProduct, {
-            unitPrice: pointsUnit,
-            pointsDiscountApplied: true,
-            subtotal: pointsUnit,
-          }),
-        ],
+        items: [pointsItem(PRODUCTS[2])],
         paymentType: 'cash',
         customer: DEMO_CUSTOMERS[1],
         note: '示範點數折抵',
@@ -273,9 +353,101 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         cashierName: 'Martin',
         customer: DEMO_CUSTOMERS[0],
         status: 'refunded',
-        note: '示範退貨',
+        note: '示範跨日退貨',
+        // 綁原單的退貨歸屬原單營業日：今天辦理、記在原單那天，日報另列「跨日退款」。
+        businessDate: d(0),
       }),
     );
+    // 跨日退回點數折抵列：今天辦理，歸屬原單日；退款 |小計| = 110，點數 −360 記在原單那天。
+    if (pointsOriginalDay) {
+      add(
+        d(currentDays.length - 1),
+        order({
+          id: `so-demo-${d(currentDays.length - 1)}-points-return`,
+          ymd: d(currentDays.length - 1),
+          hour: 18,
+          minute: 15,
+          store: STORES[0],
+          items: [
+            pointsItem(PRODUCTS[2], {
+              quantity: -1,
+              originalOrderId: pointsReturnOriginalId,
+              returnReason: '示範跨日退貨（點數折抵）',
+              restock: true,
+            }),
+          ],
+          paymentType: 'cash',
+          cashierName: 'Martin',
+          customer: DEMO_CUSTOMERS[0],
+          status: 'refunded',
+          note: '示範跨日退貨（點數折抵）',
+          businessDate: pointsOriginalDay,
+        }),
+      );
+      markReturned(orders, pointsReturnOriginalId);
+    }
+    // 換貨淨額為負：換回點數折抵後 800→440 的原貨（|小計| 記為折讓，點數不扣），換購 350，退客人 90，走原單付款方式。
+    add(
+      d(currentDays.length - 1),
+      order({
+        id: `so-demo-${d(currentDays.length - 1)}-exchange`,
+        ymd: d(currentDays.length - 1),
+        hour: 18,
+        minute: 30,
+        store: STORES[0],
+        items: [
+          ...(pointsOriginalDay
+            ? [
+                pointsItem(EXPENSIVE_POINTS_PRODUCT, {
+                  quantity: -1,
+                  originalOrderId: exchangeOriginalId,
+                  returnReason: '示範換貨',
+                  restock: true,
+                }),
+              ]
+            : [
+                saleItem(PRODUCTS[1], {
+                  quantity: -1,
+                  subtotal: -PRODUCTS[1].originalPrice,
+                  originalOrderId: `so-demo-${d(5)}-ctbc`,
+                  returnReason: '示範換貨',
+                  restock: true,
+                }),
+              ]),
+          saleItem(PRODUCTS[0]),
+        ],
+        paymentType: 'bank_transfer_ctbc',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[1],
+        note: '示範換貨（淨額為負，原貨有點數折抵）',
+      }),
+    );
+    if (pointsOriginalDay) markReturned(orders, exchangeOriginalId);
+
+    // 今天幾筆一般銷售使用點數折抵（晚上，預設日報第一頁就看得到）。
+    const todaySalesDay = d(currentDays.length - 1);
+    (
+      [
+        { tag: 'a', product: PRODUCTS[0], minute: 0, paymentType: 'cash' as const, customer: DEMO_CUSTOMERS[0] },
+        { tag: 'b', product: PRODUCTS[1], minute: 10, paymentType: 'line_pay' as const, customer: DEMO_CUSTOMERS[1] },
+        { tag: 'c', product: PRODUCTS[2], minute: 20, paymentType: 'credit_card_physical' as const, customer: 'retail' as const },
+      ] as const
+    ).forEach((row) => {
+      add(
+        todaySalesDay,
+        order({
+          id: `so-demo-${todaySalesDay}-points-${row.tag}`,
+          ymd: todaySalesDay,
+          hour: 20,
+          minute: row.minute,
+          store: STORES[0],
+          items: [pointsItem(row.product)],
+          paymentType: row.paymentType,
+          customer: row.customer,
+          note: '示範點數折抵（今日）',
+        }),
+      );
+    });
 
     const todayYmd = currentDays[currentDays.length - 1] ?? '';
     addVolumeOrders(add, {
@@ -353,6 +525,32 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         items: [saleItem(PRODUCTS[2])],
         paymentType: 'credit_card_physical',
         customer: DEMO_CUSTOMERS[0],
+      }),
+    );
+  }
+
+  // 未綁原單的退貨，店員把營業日填在上個月：今天的日報另列「跨日退款」、本月月報另列「跨月退款」。
+  if (previousDays.length > 0 && currentDays.length > 0) {
+    add(
+      today,
+      order({
+        id: `so-demo-${today}-backdated-return`,
+        ymd: today,
+        hour: 19,
+        minute: 10,
+        store: STORES[0],
+        items: [
+          saleItem(PRODUCTS[2], {
+            quantity: -1,
+            subtotal: -PRODUCTS[2].originalPrice,
+            returnReason: '示範補登退貨（無原單）',
+            restock: true,
+          }),
+        ],
+        paymentType: 'cash',
+        customer: 'retail',
+        note: '示範補登退貨',
+        businessDate: pickDay(previousDays, 9),
       }),
     );
   }

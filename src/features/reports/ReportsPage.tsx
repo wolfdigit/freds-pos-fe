@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
+import { CrossPeriodRefundsPanel } from './components/CrossPeriodRefundsPanel';
+import { useCrossPeriodRefundList } from './hooks/useCrossPeriodRefundList';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
@@ -46,6 +48,27 @@ export function ReportsPage() {
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
   const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);
   const allStores = storeFilter.kind === 'all';
+  const crossSummary = summary.crossPeriodRefunds;
+  const hasCrossRefunds = (crossSummary?.count ?? 0) > 0;
+  const [crossExpanded, setCrossExpanded] = useState(false);
+  const crossList = useCrossPeriodRefundList({
+    enabled: crossExpanded && hasCrossRefunds,
+    isMonthly,
+    period: periodLabel,
+    storeName: reportStoreName(storeFilter),
+    paymentMethod: selectedPaymentMethod,
+  });
+  const { refresh: refreshCross, reload: reloadCross } = crossList;
+  // 換日期／月份或日報、月報時收合跨期退款明細。
+  useEffect(() => {
+    setCrossExpanded(false);
+  }, [isMonthly, periodLabel]);
+  const handleOrderUpdated = useCallback(async () => {
+    await Promise.all([refreshOrders(), refreshCross()]);
+  }, [refreshOrders, refreshCross]);
+  const handleReload = useCallback(async () => {
+    await Promise.all([reload(), reloadCross()]);
+  }, [reload, reloadCross]);
   const orderExportParams = useMemo(
     () => ({
       ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
@@ -116,7 +139,7 @@ export function ReportsPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={reload}
+            onClick={handleReload}
             loading={isLoading}
             className="flex items-center gap-1 text-xs px-2.5 py-1"
             title="重新整理訂單數據"
@@ -270,7 +293,7 @@ export function ReportsPage() {
             onSelectDate={setSelectedDate}
             showStoreColumn={allStores}
             storeNames={storeNames}
-            onOrderUpdated={refreshOrders}
+            onOrderUpdated={handleOrderUpdated}
             pageTotal={pageTotal}
             hasMore={hasMore}
             isLoadingMore={isLoadingMore}
@@ -278,6 +301,27 @@ export function ReportsPage() {
             onLoadMore={loadMore}
           />
         </div>
+      )}
+
+      {!isLoading && hasCrossRefunds && crossSummary && (
+        <CrossPeriodRefundsPanel
+          periodKind={isMonthly ? 'month' : 'day'}
+          summary={crossSummary}
+          expanded={crossExpanded}
+          onToggle={() => setCrossExpanded((value) => !value)}
+          orders={crossList.orders}
+          total={crossList.total}
+          isLoading={crossList.isLoading}
+          loadFailed={crossList.loadFailed}
+          hasMore={crossList.hasMore}
+          isLoadingMore={crossList.isLoadingMore}
+          loadMoreFailed={crossList.loadMoreFailed}
+          onLoadMore={crossList.loadMore}
+          onRetry={reloadCross}
+          showStoreColumn={allStores}
+          storeNames={storeNames}
+          onOrderUpdated={handleOrderUpdated}
+        />
       )}
     </div>
   );

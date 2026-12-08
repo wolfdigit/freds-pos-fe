@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { getBoundCartUserId } from '@/auth/cartOwner';
 import type { Product, ModelScale } from '@/types/product';
 import type { Customer } from '@/types/customer';
-import { POINTS_DISCOUNT_AMOUNT, type CheckoutOrder, type CheckoutOrderItem } from '@/types/checkout';
+import { POINTS_DISCOUNT_AMOUNT, type CheckoutOrder, type CheckoutOrderItem, type PaymentMethodType } from '@/types/checkout';
+import { PAYMENT_METHOD_LABELS } from '@/types/report';
+import { orderBusinessDate } from '@/utils/orderDates';
 import { safeAdd } from '@/utils/currency';
 
 export interface CartItem {
@@ -28,6 +30,10 @@ export interface CartItem {
   originalOrderItemId?: string;
   originalOrderCustomerId?: string;
   originalOrderCustomerName?: string;
+  /** 原單的主要付款方式（金額最大的那筆）；退款預設用這個。 */
+  originalOrderPaymentType?: PaymentMethodType;
+  /** 原單的歸屬營業日；一張退貨單只能退同一個營業日的原單。 */
+  originalOrderBusinessDate?: string;
   maxReturnableQty?: number;
   restock?: boolean;
   returnReason?: string;
@@ -42,6 +48,33 @@ export interface CartItem {
 }
 
 export { POINTS_DISCOUNT_AMOUNT };
+
+/** 原單的主要付款方式：金額絕對值最大的那筆（同額取先出現的）。沒有付款或不認得的方式回 undefined。 */
+export function mainPaymentType(order: Pick<CheckoutOrder, 'payments'>): PaymentMethodType | undefined {
+  let best: { type: string; amount: number } | null = null;
+  for (const payment of order.payments ?? []) {
+    const amount = Math.abs(payment.amount);
+    if (!best || amount > best.amount) best = { type: payment.type, amount };
+  }
+  return best && best.type in PAYMENT_METHOD_LABELS ? (best.type as PaymentMethodType) : undefined;
+}
+
+/** 付款預設方式：有原單的列用第一張原單的主要付款方式，否則現金。 */
+export function defaultTenderType(items: readonly CartItem[]): PaymentMethodType {
+  return items.find((i) => i.originalOrderId && i.originalOrderPaymentType)?.originalOrderPaymentType ?? 'cash';
+}
+
+/** 整張只有負數量列、而且都沒綁原單：結帳時要讓店員填歸屬營業日。 */
+export function isUnlinkedReturnCart(items: readonly CartItem[]): boolean {
+  return items.length > 0 && items.every((i) => i.quantity < 0 && !i.originalOrderId);
+}
+
+/** 整張是退貨（只有負數量列），且綁的原單分屬不同營業日。 */
+export function hasMixedOriginalDates(items: readonly CartItem[]): boolean {
+  if (items.length === 0 || !items.every((i) => i.quantity < 0)) return false;
+  const dates = new Set(items.map((i) => i.originalOrderBusinessDate).filter((d): d is string => Boolean(d)));
+  return dates.size > 1;
+}
 
 export function pointsDiscountedPrice(basePrice: number): number {
   return Math.max(0, basePrice - POINTS_DISCOUNT_AMOUNT);
@@ -324,6 +357,8 @@ export const useCartStore = create<CartStore>()((set, get) => ({
             originalOrderNumber: order.orderNumber,
             originalOrderCustomerId: order.customerId,
             originalOrderCustomerName: order.customerName,
+            originalOrderPaymentType: mainPaymentType(order),
+            originalOrderBusinessDate: orderBusinessDate(order),
             maxReturnableQty: maxReturnable,
             returnReason: reason,
             restock,
@@ -349,6 +384,8 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           originalOrderItemId: (item as any).id || item.productId,
           originalOrderCustomerId: order.customerId,
           originalOrderCustomerName: order.customerName,
+          originalOrderPaymentType: mainPaymentType(order),
+          originalOrderBusinessDate: orderBusinessDate(order),
           maxReturnableQty: maxReturnable,
           restock,
           returnReason: reason,

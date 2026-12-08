@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AutoLoadSentinel, AUTO_LOAD_ROOT_ATTR, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import type { CheckoutOrder } from '@/types/checkout';
+import { orderKind } from '@/types/checkout';
+import { orderBusinessDate, orderProcessedDate } from '@/utils/orderDates';
 import type { DailyReportSummary } from '@/types/report';
 import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
@@ -43,7 +45,7 @@ const NO_STORES: ReadonlySet<string> = new Set();
  * 日報表的實收金額已含折抵／折讓，所以用正向表示：
  * 減價顯示 NT$ 40，加價（負折讓）顯示 −NT$ 40，讓 原價 = 實收 + 點數折抵 + 折讓 成立。
  */
-function reportAddonAmount(amount: number): string {
+export function reportAddonAmount(amount: number): string {
   if (Math.round(amount) < 0) return `−${formatCurrency(Math.abs(amount))}`;
   return formatCurrency(amount);
 }
@@ -180,10 +182,13 @@ export function DailyReportTable({
             </thead>
             <tbody className="divide-y divide-zinc-800/60 font-sans">
               {orders.map((order) => {
-                const timeStr = formatDateTime(order.createdAt).split(' ')[1] || order.createdAt;
+                const fullTime = formatDateTime(order.createdAt);
+                // 跨日退貨列在原單那天：辦理日不是這天時顯示完整日期。
+                const processedElsewhere = periodKind === 'day' && orderProcessedDate(order) !== orderBusinessDate(order);
+                const timeStr = processedElsewhere ? fullTime : fullTime.split(' ')[1] || order.createdAt;
                 const returnItems = order.items.filter((i) => i.quantity < 0);
                 const returnQtyTotal = returnItems.reduce((s, i) => s + Math.abs(i.quantity), 0);
-                const isReturnOrder = returnItems.length > 0;
+                const kind = orderKind(order);
                 const { discount, points } = reportDiscountSplit(order);
 
                 return (
@@ -196,8 +201,11 @@ export function DailyReportTable({
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="font-mono text-sm font-bold leading-tight text-zinc-100">{order.orderNumber}</span>
                         {renderStatusBadge(order.status)}
-                        {isReturnOrder && (
-                          <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">含退換貨</Badge>
+                        {kind === 'return' && (
+                          <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">退貨</Badge>
+                        )}
+                        {kind === 'exchange' && (
+                          <Badge color="amber" className="px-1.5 py-0 text-[11px] leading-4">換貨</Badge>
                         )}
                       </div>
                     </td>
@@ -273,7 +281,9 @@ export function DailyReportTable({
 
                     {/* 退貨件數 */}
                     <td className="px-2 py-1 text-center">
-                      {returnQtyTotal > 0 ? (
+                      {returnQtyTotal > 0 && kind === 'exchange' ? (
+                        <span className="font-mono text-xs text-zinc-300">-{returnQtyTotal} 件</span>
+                      ) : returnQtyTotal > 0 ? (
                         <span className="inline-flex items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/20 px-1.5 py-0 font-mono text-[11px] font-bold leading-4 text-rose-300">
                           -{returnQtyTotal} 件
                         </span>
