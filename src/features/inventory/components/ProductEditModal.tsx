@@ -8,7 +8,12 @@ import { productService } from '@/services';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
-import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
+import {
+  barcodeScannerProps,
+  hasBlockedBarcodeChars,
+  isBarcodeImeEvent,
+  sanitizeBarcodeInput,
+} from '@/utils/barcodeInput';
 import { ProductDelistModal, setProductListed } from './ProductListingModal';
 
 interface ProductEditModalProps {
@@ -51,7 +56,7 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
     if (product) {
       setBrand(product.brand || '');
       setSku(product.sku || '');
-      setBarcode(sanitizeDigitsOnly(product.barcode || ''));
+      setBarcode(sanitizeBarcodeInput(product.barcode || ''));
       setBarcodeImeWarning(false);
       setIsBarcodeComposing(false);
       setName(product.name || '');
@@ -111,9 +116,9 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
       return;
     }
 
-    const cleanBarcode = sanitizeDigitsOnly(barcode);
+    const cleanBarcode = sanitizeBarcodeInput(barcode).trim();
     if (!cleanBarcode) {
-      showToast('請填寫純數字的國際條碼 (Barcode)', 'error');
+      showToast('請填寫國際條碼 (Barcode)', 'error');
       return;
     }
 
@@ -243,8 +248,7 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
             <Input
               id="edit-product-barcode"
               monospace
-              inputMode="numeric"
-              pattern="[0-9]*"
+              {...barcodeScannerProps}
               value={barcode}
               onCompositionStart={() => {
                 setIsBarcodeComposing(true);
@@ -252,12 +256,12 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
               }}
               onCompositionEnd={(e) => {
                 setIsBarcodeComposing(false);
-                setBarcode(sanitizeDigitsOnly(e.currentTarget.value));
+                setBarcode(sanitizeBarcodeInput(e.currentTarget.value));
               }}
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.key === 'Process' || e.keyCode === 229) {
+                if (isBarcodeImeEvent(e)) {
                   setBarcodeImeWarning(true);
-                } else if (/^[0-9]$/.test(e.key)) {
+                } else if (e.key.length === 1 && e.key.charCodeAt(0) >= 0x20 && e.key.charCodeAt(0) <= 0x7e) {
                   setBarcodeImeWarning(false);
                 }
               }}
@@ -267,20 +271,16 @@ export function ProductEditModal({ product, onClose, onSuccess }: ProductEditMod
                   setBarcode(raw);
                   return;
                 }
-                if (hasNonHalfWidthDigits(raw)) {
-                  setBarcodeImeWarning(true);
-                } else if (raw.length > barcode.length) {
-                  setBarcodeImeWarning(false);
-                }
-                setBarcode(sanitizeDigitsOnly(raw));
+                setBarcodeImeWarning(hasBlockedBarcodeChars(raw));
+                setBarcode(sanitizeBarcodeInput(raw));
               }}
               onBlur={() => setBarcodeImeWarning(false)}
-              placeholder="掃描或手動輸入數字條碼"
+              placeholder="掃描或手動輸入條碼"
               required
             />
             {barcodeImeWarning && (
               <p role="status" className="mt-1 text-xs font-medium text-amber-300">
-                僅允許輸入數字，請切換至英數輸入法後輸入或重新掃描
+                僅接受英數與符號，中文與全形字不會寫入，請切換至英數輸入法後輸入或重新掃描
               </p>
             )}
           </div>

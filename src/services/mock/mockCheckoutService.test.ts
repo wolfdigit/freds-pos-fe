@@ -188,6 +188,19 @@ describe('mock order history filters', () => {
     ]);
   });
 
+  it('matches alphanumeric barcodes without requiring the same letter case', async () => {
+    setProducts([{ ...product(1, 0), barcode: 'ABC-12/3' }]);
+    setOrders([historyOrder('alpha', 100, '模型')]);
+    const found = await new MockCheckoutService().getOrderHistory({ productKeyword: 'abc-12/3' });
+    expect(found.map((row) => row.id)).toEqual(['alpha']);
+    const byKeyword = await new MockCheckoutService().searchOrderPage({
+      keyword: 'ABC-12/3',
+      page: 1,
+      pageSize: 20,
+    });
+    expect(byKeyword.items.map((row) => row.id)).toEqual(['alpha']);
+  });
+
   it('returns an array and applies productKeyword plus zero amount bounds', async () => {
     const service = new MockCheckoutService();
 

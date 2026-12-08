@@ -458,7 +458,7 @@ export function ReturnOrderModal({
                 id="return-product-keyword"
                 mode={productSearchMode}
                 onModeChange={setProductSearchMode}
-                barcodePlaceholder="掃描或輸入數字條碼..."
+                barcodePlaceholder="掃描或輸入條碼..."
                 textPlaceholder="輸入品名或貨號搜尋..."
                 value={productKeyword}
                 onChange={handleProductKeywordChange}
