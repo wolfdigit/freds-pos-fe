@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CartItem } from './cartStore';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { getHashFromState, type SettingsSectionRoute } from '@/utils/hashRouter';
 import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
 
@@ -16,6 +17,8 @@ export interface InventoryLogProductTarget {
 /** 從別的畫面跳到庫存異動紀錄並帶入篩選（例如匯入完成後看那張匯入單）。 */
 export interface InventoryLogSearchTarget {
   keyword: string;
+  /** 搜尋框模式。與 keyword 一起帶入，回到分頁時原樣還原，不依字元推測。 */
+  mode: DualSearchMode;
   category?: 'import';
   storeName?: string;
 }
@@ -33,6 +36,8 @@ interface UiStore {
   isStockTransferModalOpen: boolean;
   isProductCreateModalOpen: boolean;
   productCreateKeyword: string;
+  /** 結帳搜尋帶過來的模式。barcode 填國際條碼；text 沿用品名＋貨號。null 表示不是從搜尋帶入。 */
+  productCreateMode: DualSearchMode | null;
   selectedCustomerId: string | null;
   currentEditingCartItem: CartItem | null;
 
@@ -60,7 +65,7 @@ interface UiStore {
   closePaymentModal: () => void;
   openStockTransferModal: () => void;
   closeStockTransferModal: () => void;
-  openProductCreateModal: (keyword?: string) => void;
+  openProductCreateModal: (keyword: string, mode: DualSearchMode) => void;
   closeProductCreateModal: () => void;
   closeAllOverlays: () => void;
 }
@@ -92,6 +97,7 @@ export const useUiStore = create<UiStore>((set) => ({
   isStockTransferModalOpen: false,
   isProductCreateModalOpen: false,
   productCreateKeyword: '',
+  productCreateMode: null,
   selectedCustomerId: null,
   currentEditingCartItem: null,
 
@@ -212,9 +218,14 @@ export const useUiStore = create<UiStore>((set) => ({
   closePaymentModal: () => set({ isPaymentModalOpen: false }),
   openStockTransferModal: () => set({ isStockTransferModalOpen: true }),
   closeStockTransferModal: () => set({ isStockTransferModalOpen: false }),
-  openProductCreateModal: (keyword?: string) =>
-    set({ isProductCreateModalOpen: true, productCreateKeyword: keyword?.trim() ?? '' }),
-  closeProductCreateModal: () => set({ isProductCreateModalOpen: false, productCreateKeyword: '' }),
+  openProductCreateModal: (keyword: string, mode: DualSearchMode) =>
+    set({
+      isProductCreateModalOpen: true,
+      productCreateKeyword: keyword.trim(),
+      productCreateMode: mode,
+    }),
+  closeProductCreateModal: () =>
+    set({ isProductCreateModalOpen: false, productCreateKeyword: '', productCreateMode: null }),
   closeAllOverlays: () =>
     set({
       isManualPriceModalOpen: false,
@@ -222,6 +233,7 @@ export const useUiStore = create<UiStore>((set) => ({
       isStockTransferModalOpen: false,
       isProductCreateModalOpen: false,
       productCreateKeyword: '',
+      productCreateMode: null,
       currentEditingCartItem: null,
     }),
 }));

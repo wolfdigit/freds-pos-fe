@@ -406,7 +406,7 @@ export class MockCheckoutService implements ICheckoutService {
           return (
             i.name.toLowerCase().includes(pkw) ||
             i.sku.toLowerCase().includes(pkw) ||
-            barcode.includes(pkw)
+            barcode.toLowerCase().includes(pkw)
           );
         });
         if (!hasProduct) return false;
@@ -422,7 +422,7 @@ export class MockCheckoutService implements ICheckoutService {
           return (
             i.name.toLowerCase().includes(kw) ||
             i.sku.toLowerCase().includes(kw) ||
-            barcode.includes(kw)
+            barcode.toLowerCase().includes(kw)
           );
         });
         if (!matchNumber && !matchCustomer && !matchProduct) return false;

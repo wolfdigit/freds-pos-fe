@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
-import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput, type DualSearchMode, type DualSearchPrefill } from '@/components/common/BarcodeTextSearchInput';
 import { SEARCH_DEBOUNCE_MS } from '@/hooks/useDebouncedValue';
 import { Badge } from '@/components/common/Badge';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -66,7 +66,11 @@ interface ReturnOrderModalProps {
   open: boolean;
   onClose: () => void;
   prefillProductId?: string;
-  prefillKeyword?: string;
+  /**
+   * 預填商品搜尋。有關鍵字就必須帶 mode（barcode 或 text），
+   * 不再依關鍵字裡有沒有非數字來決定模式。
+   */
+  prefill?: DualSearchPrefill;
   /** 從商品清單點進來時的商品；找不到原單時可以直接以這個商品辦理「無原單退貨」。 */
   prefillProduct?: Product;
 }
@@ -85,14 +89,14 @@ export function ReturnOrderModal({
   open,
   onClose,
   prefillProductId,
-  prefillKeyword,
+  prefill,
   prefillProduct,
 }: ReturnOrderModalProps) {
+  const seededKeyword = prefill?.keyword ?? '';
+  const seededMode: DualSearchMode = prefill?.mode ?? 'barcode';
   // 搜尋條件欄位
-  const [productKeyword, setProductKeyword] = useState(prefillKeyword || '');
-  const [productSearchMode, setProductSearchMode] = useState<DualSearchMode>(() =>
-    prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode'
-  );
+  const [productKeyword, setProductKeyword] = useState(seededKeyword);
+  const [productSearchMode, setProductSearchMode] = useState<DualSearchMode>(seededMode);
   const productDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [startDateTime, setStartDateTime] = useState('');
   const [endDateTime, setEndDateTime] = useState('');
@@ -126,8 +130,8 @@ export function ReturnOrderModal({
     setTrackedOpen(open);
     if (open) {
       setIsLoading(true);
-      setProductKeyword(prefillKeyword || '');
-      setProductSearchMode(prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode');
+      setProductKeyword(seededKeyword);
+      setProductSearchMode(seededMode);
       setSelectedItems({});
     }
   }
@@ -234,13 +238,13 @@ export function ReturnOrderModal({
   useEffect(() => {
     if (open) {
       clearProductDebounce();
-      setProductKeyword(prefillKeyword || '');
-      setProductSearchMode(prefillKeyword && /[^0-9]/.test(prefillKeyword) ? 'text' : 'barcode');
+      setProductKeyword(seededKeyword);
+      setProductSearchMode(seededMode);
       setSelectedItems({});
       // 打開時只看最近一頁（或帶入的商品），不再把全部歷史訂單抓回來。
       runSearch(
         buildReturnOrderFilters({
-          productKeyword: prefillKeyword || '',
+          productKeyword: seededKeyword,
           startDateTime,
           endDateTime,
           amountInput,
@@ -252,7 +256,7 @@ export function ReturnOrderModal({
     }
     // 只在打開或帶入條件改變時查詢；欄位變動要等使用者按查詢。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, prefillProductId, prefillKeyword]);
+  }, [open, prefillProductId, seededKeyword, seededMode]);
 
   // 單獨品項勾選 / 取消勾選 (支援複選)
   const handleToggleItem = (order: CheckoutOrder, item: CheckoutOrderItem) => {
@@ -289,7 +293,7 @@ export function ReturnOrderModal({
         item,
         returnQty: 1,
         returnReason: '門市退換貨',
-        restock: true,
+        restock: false,
       },
     });
   };
@@ -433,7 +437,7 @@ export function ReturnOrderModal({
         },
         returnQty: 1,
         returnReason: '門市退換貨（無原單）',
-        restock: true,
+        restock: false,
       },
     });
   };
@@ -458,7 +462,7 @@ export function ReturnOrderModal({
                 id="return-product-keyword"
                 mode={productSearchMode}
                 onModeChange={setProductSearchMode}
-                barcodePlaceholder="掃描或輸入數字條碼..."
+                barcodePlaceholder="掃描或輸入條碼..."
                 textPlaceholder="輸入品名或貨號搜尋..."
                 value={productKeyword}
                 onChange={handleProductKeywordChange}

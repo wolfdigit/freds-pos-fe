@@ -120,7 +120,7 @@ describe('ReturnOrderModal', () => {
     });
   });
 
-  it('locks barcode mode to digits only, expands on 文字搜尋 with debounced search, and clears + shrinks on 取消', async () => {
+  it('keeps letters in the barcode field, expands on 文字搜尋 with debounced search, and clears + shrinks on 取消', async () => {
     searchOrderPage
       .mockResolvedValueOnce(pageOf([order(1)], 1, 1))
       .mockResolvedValueOnce(pageOf([order(2)], 1, 1))
@@ -131,12 +131,12 @@ describe('ReturnOrderModal', () => {
     render(<ReturnOrderModal open onClose={vi.fn()} />);
     await screen.findByText('SO-20261118-180001-0001');
 
-    // 預設為商品條碼純數字模式
+    // 條碼框接受英數，搜尋關鍵字帶著字母送出。
     const barcodeInput = screen.getByLabelText('商品條碼');
     fireEvent.change(barcodeInput, { target: { value: '4981932abc' } });
-    expect(barcodeInput).toHaveValue('4981932');
+    expect(barcodeInput).toHaveValue('4981932abc');
     await waitFor(() =>
-      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: '4981932', page: 1 }))
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: '4981932abc', page: 1 }))
     );
 
     // 點擊「文字搜尋」放大為品名/貨號輸入框，debounce 後自動搜尋（不需按查詢鈕）
@@ -153,6 +153,27 @@ describe('ReturnOrderModal', () => {
     await waitFor(() =>
       expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: undefined, page: 1 }))
     );
+  });
+
+  it('keeps a letter-containing barcode prefill in barcode mode and a SKU prefill in text mode', async () => {
+    searchOrderPage.mockResolvedValue(pageOf([order(1)], 1, 1));
+
+    const { rerender } = render(
+      <ReturnOrderModal open onClose={vi.fn()} prefill={{ keyword: 'ABC-12/3', mode: 'barcode' }} />
+    );
+    const barcode = await screen.findByLabelText('商品條碼');
+    expect(barcode).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '文字搜尋' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: 'ABC-12/3' }))
+    );
+
+    rerender(<ReturnOrderModal open onClose={vi.fn()} prefill={{ keyword: '12345', mode: 'text' }} />);
+    const text = await screen.findByLabelText('商品品名 / 貨號 (SKU)');
+    expect(text).toHaveValue('12345');
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '文字搜尋' })).not.toBeInTheDocument();
   });
 });
 

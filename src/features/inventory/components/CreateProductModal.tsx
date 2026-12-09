@@ -17,13 +17,24 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
-import { hasNonHalfWidthDigits, sanitizeDigitsOnly } from '@/utils/barcodeInput';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
+import {
+  barcodeScannerProps,
+  hasBlockedBarcodeChars,
+  isBarcodeImeEvent,
+  sanitizeBarcodeInput,
+} from '@/utils/barcodeInput';
 
 interface CreateProductModalProps {
   open: boolean;
   onClose: () => void;
   onSuccess: (product: Product) => void;
   initialKeyword?: string;
+  /**
+   * 結帳搜尋帶入時的模式。barcode 只填國際條碼（經 sanitizeBarcodeInput）；
+   * text 或未指定則維持品名＋貨號啟發式。
+   */
+  initialMode?: DualSearchMode;
 }
 
 const SCALE_OPTIONS: ModelScale[] = ['1:18', '1:43', '1:64', '1:24', '1:12', '配件周邊'];
@@ -37,7 +48,7 @@ const CREATE_ROLE_LABELS: Record<FeaturedLocationRole, string> = {
   systemReturned: '系統退貨',
 };
 
-export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = '' }: CreateProductModalProps) {
+export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = '', initialMode }: CreateProductModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const storeName = useSessionStore((s) => s.storeName);
   const { locations, isLoading: locationsLoading } = useLocations();
@@ -64,17 +75,18 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // 每次進入彈窗時重置欄位，並帶入結帳搜尋關鍵字
+  // 每次進入彈窗時重置欄位，並帶入結帳搜尋關鍵字。模式由呼叫端指定。
   useEffect(() => {
     if (open) {
       const seed = initialKeyword.trim();
+      const barcodeSeed = initialMode === 'barcode';
       const looksLikeSku = seed.length > 0 && !/\s/.test(seed);
       setBrand('');
-      setSku(looksLikeSku ? seed : '');
-      setBarcode('');
+      setSku(barcodeSeed ? '' : looksLikeSku ? seed : '');
+      setBarcode(barcodeSeed ? sanitizeBarcodeInput(seed).trim() : '');
       setBarcodeImeWarning(false);
       setIsBarcodeComposing(false);
-      setName(seed);
+      setName(barcodeSeed ? '' : seed);
       setScale('');
       setSpec('');
       setListPrice('');
@@ -82,12 +94,12 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
       setInitialStocks({});
       setErrors({});
     }
-  }, [open, initialKeyword]);
+  }, [open, initialKeyword, initialMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
-    const cleanBarcode = sanitizeDigitsOnly(barcode);
+    const cleanBarcode = sanitizeBarcodeInput(barcode).trim();
     if (!brand.trim()) next.brand = '請填寫商品廠牌';
     if (!sku.trim()) next.sku = '請填寫商品貨號';
     if (!cleanBarcode) next.barcode = '請填寫國際條碼';
@@ -217,8 +229,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
             <Input
               id="create-product-barcode"
               monospace
-              inputMode="numeric"
-              pattern="[0-9]*"
+              {...barcodeScannerProps}
               value={barcode}
               onCompositionStart={() => {
                 setIsBarcodeComposing(true);
@@ -226,12 +237,12 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
               }}
               onCompositionEnd={(e) => {
                 setIsBarcodeComposing(false);
-                setBarcode(sanitizeDigitsOnly(e.currentTarget.value));
+                setBarcode(sanitizeBarcodeInput(e.currentTarget.value));
               }}
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.key === 'Process' || e.keyCode === 229) {
+                if (isBarcodeImeEvent(e)) {
                   setBarcodeImeWarning(true);
-                } else if (/^[0-9]$/.test(e.key)) {
+                } else if (e.key.length === 1 && e.key.charCodeAt(0) >= 0x20 && e.key.charCodeAt(0) <= 0x7e) {
                   setBarcodeImeWarning(false);
                 }
               }}
@@ -241,19 +252,15 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
                   setBarcode(raw);
                   return;
                 }
-                if (hasNonHalfWidthDigits(raw)) {
-                  setBarcodeImeWarning(true);
-                } else if (raw.length > barcode.length) {
-                  setBarcodeImeWarning(false);
-                }
-                setBarcode(sanitizeDigitsOnly(raw));
+                setBarcodeImeWarning(hasBlockedBarcodeChars(raw));
+                setBarcode(sanitizeBarcodeInput(raw));
               }}
               onBlur={() => setBarcodeImeWarning(false)}
-              placeholder="掃描或手動輸入數字條碼"
+              placeholder="掃描或手動輸入條碼"
             />
             {barcodeImeWarning && (
               <p role="status" className="mt-1 text-xs font-medium text-amber-300">
-                僅允許輸入數字，請切換至英數輸入法後輸入或重新掃描
+                僅接受英數與符號，中文與全形字不會寫入，請切換至英數輸入法後輸入或重新掃描
               </p>
             )}
             {errors.barcode && <p className="mt-1 text-xs font-medium text-rose-300">{errors.barcode}</p>}
