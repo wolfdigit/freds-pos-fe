@@ -158,11 +158,17 @@ export interface OrderSearchParams {
   storeName?: string;
   /** 只看含此付款方式的訂單。與日報表付款篩選相同；不送或 all = 不限。 */
   paymentMethod?: PaymentMethodType | 'all';
+  /**
+   * 只看這位收銀員結的訂單（後端比對 cashierId，值是 oauth 帳號 id）。
+   * 空白 = 不送 = 全部收銀員。找不到帳號時後端回 404 CASHIER_NOT_FOUND。
+   */
+  cashierId?: string;
 }
 
-/** getRecentOrders 的選項：storeName 只看那間門市（空白 = 全部門市）。 */
+/** getRecentOrders 的選項：storeName 只看那間門市，cashierId 只看那位收銀員（空白 = 不限）。 */
 export interface RecentOrdersOptions {
   storeName?: string;
+  cashierId?: string;
 }
 
 /**

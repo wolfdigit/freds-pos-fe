@@ -5,6 +5,7 @@ import type {
   UpdateStoreBindingRequest,
   DeleteStoreResponse,
   OAuthAccountDto,
+  CashierChoice,
   CreateOAuthAccountRequest,
   UpdateOAuthAccountRequest,
   StoreProductScope,
@@ -54,6 +55,11 @@ export class HttpSystemService implements ISystemService {
   async listStoreChoices(options?: { fresh?: boolean }): Promise<StoreDto[]> {
     const rows = await loadLoginStores(options);
     return rows.map((row) => ({ ...row }));
+  }
+
+  async listCashierChoices(): Promise<CashierChoice[]> {
+    const rows = await httpClient.get<CashierChoice[]>('/auth/cashiers');
+    return Array.isArray(rows) ? rows.map((row) => ({ id: row.id, email: row.email })) : [];
   }
 
   async setStoreProductScope(storeName: string, productScope: StoreProductScope): Promise<StoreDto> {

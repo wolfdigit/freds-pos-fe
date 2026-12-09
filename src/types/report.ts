@@ -83,6 +83,8 @@ export interface DailyReportQuery {
   businessDate: string;
   storeName?: string;
   paymentMethod?: PaymentMethodType | 'all';
+  /** oauth 帳號 id。不送 = 全部收銀員。 */
+  cashierId?: string;
 }
 
 
@@ -96,4 +98,6 @@ export interface MonthlyReportQuery {
   month: string;
   storeName?: string;
   paymentMethod?: PaymentMethodType | 'all';
+  /** oauth 帳號 id。不送 = 全部收銀員。 */
+  cashierId?: string;
 }

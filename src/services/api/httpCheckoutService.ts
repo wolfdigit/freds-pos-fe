@@ -55,6 +55,7 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   if (params.paymentMethod && params.paymentMethod !== 'all') {
     query.set('paymentMethod', params.paymentMethod);
   }
+  setText(query, 'cashierId', params.cashierId?.trim());
   return query;
 }
 
@@ -130,6 +131,7 @@ export class HttpCheckoutService implements ICheckoutService {
     const pageSize = Math.min(Math.max(1, Math.floor(limit)), ORDER_HISTORY_PAGE_SIZE);
     const query = new URLSearchParams({ page: '1', pageSize: String(pageSize) });
     setText(query, 'storeName', options?.storeName?.trim());
+    setText(query, 'cashierId', options?.cashierId?.trim());
     // 後端依建立時間新到舊排序，第一頁就是最近的訂單。
     return readOrderPage(await httpClient.get<unknown>(`/checkout/orders?${query.toString()}`)).items;
   }
@@ -149,6 +151,7 @@ export class HttpCheckoutService implements ICheckoutService {
     if (params.paymentMethod && params.paymentMethod !== 'all') {
       query.set('paymentMethod', params.paymentMethod);
     }
+    setText(query, 'cashierId', params.cashierId?.trim());
     return httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
   }
 
@@ -159,6 +162,7 @@ export class HttpCheckoutService implements ICheckoutService {
     if (params.paymentMethod && params.paymentMethod !== 'all') {
       query.set('paymentMethod', params.paymentMethod);
     }
+    setText(query, 'cashierId', params.cashierId?.trim());
     return httpClient.get<MonthlyReportTotals>(`/checkout/reports/monthly?${query.toString()}`);
   }
 

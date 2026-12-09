@@ -332,9 +332,11 @@ export class MockCheckoutService implements ICheckoutService {
   async getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]> {
     await simulateDelay();
     const storeName = options?.storeName?.trim();
+    const cashierId = options?.cashierId?.trim();
     if (storeName) assertStoreExists(storeName);
     return getOrders()
       .filter((o) => !storeName || o.branchId === storeName)
+      .filter((o) => !cashierId || o.cashierId === cashierId)
       .slice()
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
       .slice(0, Math.max(0, limit));
@@ -382,6 +384,8 @@ export class MockCheckoutService implements ICheckoutService {
       if (params.status && params.status !== 'all' && o.status !== params.status) return false;
       const storeName = params.storeName?.trim();
       if (storeName && o.branchId !== storeName) return false;
+      const cashierId = params.cashierId?.trim();
+      if (cashierId && o.cashierId !== cashierId) return false;
       if (params.businessDate && taipeiDate(o.createdAt) !== params.businessDate) return false;
       const day = taipeiDate(o.createdAt);
       if (params.month && isYearMonth(params.month)) {
@@ -439,6 +443,7 @@ export class MockCheckoutService implements ICheckoutService {
     const dayOrders = this.filterOrders({
       businessDate: params.businessDate,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     // 動態載入，避免 mock 結帳服務在模組初始化時拉回 services（isMockService 還沒賦值）。
     const { buildDailyReportSummary } = await import('@/features/reports/hooks/useDailyReport');
@@ -456,6 +461,7 @@ export class MockCheckoutService implements ICheckoutService {
     const monthOrders = this.filterOrders({
       month: params.month,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     const { buildDailyReportSummary } = await import('@/features/reports/hooks/useDailyReport');
     const { orders: _orders, date: _date, ...totals } = buildDailyReportSummary(

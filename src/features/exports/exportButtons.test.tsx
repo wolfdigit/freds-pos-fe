@@ -41,6 +41,7 @@ describe('per-page CSV export buttons', () => {
     const user = userEvent.setup();
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南快閃店')]);
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([{ id: 'acct-clerk', email: 'clerk@example.com' }]);
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([]);
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
@@ -73,6 +74,20 @@ describe('per-page CSV export buttons', () => {
     await user.click(screen.getByTestId('export-orders'));
     expect(lastParams().storeName).toBeUndefined();
     expect(lastParams().detail).toBeUndefined();
+
+    await user.click(await screen.findByRole('button', { name: 'clerk@example.com' }));
+    await user.click(screen.getByTestId('export-orders'));
+    expect(lastParams().cashierId).toBe('acct-clerk');
+    await user.click(screen.getByTestId('export-daily-report'));
+    expect(lastParams().cashierId).toBe('acct-clerk');
+
+    await user.click(screen.getByRole('button', { name: '月報表' }));
+    await user.click(screen.getByTestId('export-monthly-report'));
+    expect(downloadExport).toHaveBeenLastCalledWith(
+      '/checkout/reports/monthly/export',
+      expect.objectContaining({ cashierId: 'acct-clerk', month: expect.any(String) }),
+      'monthly-report.csv',
+    );
   });
 
   it('exports product stock with the store scope, low-stock filter, and search', async () => {

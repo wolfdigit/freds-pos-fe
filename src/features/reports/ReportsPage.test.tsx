@@ -308,3 +308,46 @@ describe('ReportsPage 月報表', () => {
     expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
   });
 });
+
+describe('ReportsPage cashier buttons', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  it('shows each cashier email and keeps only that cashier on the daily and monthly reports', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([
+      { id: 'acct-b', email: 'clerk@example.com' },
+      { id: 'acct-a', email: 'cashier@example.com' },
+    ]);
+    const mine = order('a', '奇可門市');
+    const theirs = { ...order('b', '奇可門市'), cashierId: 'acct-b' };
+    const { daily, monthly } = stubDailyReportApis([mine, theirs]);
+
+    render(<ReportsPage />);
+    const tabs = screen.getByTestId('report-cashier-tabs');
+    await waitFor(() =>
+      expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '全部收銀員',
+        'cashier@example.com',
+        'clerk@example.com',
+      ])
+    );
+    expect(within(tabs).getByRole('button', { name: '全部收銀員' })).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByText('SO-a');
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    fireEvent.click(within(tabs).getByRole('button', { name: 'clerk@example.com' }));
+    await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: 'acct-b', storeName: '奇可門市' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: 'acct-b' })));
+    expect(screen.queryByText('SO-a')).toBeNull();
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+  });
+});

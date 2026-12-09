@@ -20,9 +20,11 @@ export function stubDailyReportApis(orders: unknown[] = [], recent?: unknown[]) 
     if (params.businessDateTo && day > params.businessDateTo) return false;
     return true;
   };
+  const byCashier = (orders: CheckoutOrder[], cashierId?: string) =>
+    cashierId ? orders.filter((order) => order.cashierId === cashierId) : orders;
   const daily = vi.spyOn(checkoutService, 'getDailyReport').mockImplementation(async (params) => {
     const day = list.filter((order) => inPeriod(order, params));
-    const scoped = params.storeName ? day.filter((order) => order.branchId === params.storeName) : day;
+    const scoped = byCashier(params.storeName ? day.filter((order) => order.branchId === params.storeName) : day, params.cashierId);
     const { orders: _orders, ...totals } = buildDailyReportSummary(
       scoped,
       params.businessDate,
@@ -32,7 +34,10 @@ export function stubDailyReportApis(orders: unknown[] = [], recent?: unknown[]) 
   });
   const monthly = vi.spyOn(checkoutService, 'getMonthlyReport').mockImplementation(async (params) => {
     const monthOrders = list.filter((order) => inPeriod(order, params));
-    const scoped = params.storeName ? monthOrders.filter((order) => order.branchId === params.storeName) : monthOrders;
+    const scoped = byCashier(
+      params.storeName ? monthOrders.filter((order) => order.branchId === params.storeName) : monthOrders,
+      params.cashierId,
+    );
     const { orders: _orders, date: _date, ...totals } = buildDailyReportSummary(
       scoped,
       params.month,
@@ -43,6 +48,7 @@ export function stubDailyReportApis(orders: unknown[] = [], recent?: unknown[]) 
   const pages = vi.spyOn(checkoutService, 'searchOrderPage').mockImplementation(async (params) => {
     let matched = list.filter((order) => inPeriod(order, params));
     if (params.storeName) matched = matched.filter((order) => order.branchId === params.storeName);
+    if (params.cashierId) matched = matched.filter((order) => order.cashierId === params.cashierId);
     if (params.paymentMethod && params.paymentMethod !== 'all') {
       matched = matched.filter((order) => order.payments?.some((payment) => payment.type === params.paymentMethod));
     }

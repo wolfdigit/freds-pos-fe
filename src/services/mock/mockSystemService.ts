@@ -5,6 +5,7 @@ import type {
   UpdateStoreBindingRequest,
   DeleteStoreResponse,
   OAuthAccountDto,
+  CashierChoice,
   CreateOAuthAccountRequest,
   UpdateOAuthAccountRequest,
   StoreProductScope,
@@ -138,6 +139,13 @@ export class MockSystemService implements ISystemService {
   async listStoreChoices(): Promise<StoreDto[]> {
     await simulateDelay(20, 60);
     return getStoredStores().map((store) => ({ ...store, productScope: storeProductScope(store) }));
+  }
+
+  async listCashierChoices(): Promise<CashierChoice[]> {
+    await simulateDelay(20, 60);
+    return readMockAccounts()
+      .map((account) => ({ id: account.id, email: account.email }))
+      .sort((a, b) => a.email.localeCompare(b.email));
   }
 
   async setStoreProductScope(storeName: string, productScope: StoreProductScope): Promise<StoreDto> {

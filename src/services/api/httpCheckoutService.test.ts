@@ -384,11 +384,13 @@ describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
       businessDate: '2026-06-13',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
     });
     const list = await service.searchOrderPage({
       businessDate: '2026-06-13',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
       page: 2,
       pageSize: 50,
     });
@@ -398,8 +400,8 @@ describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
     expect(list.total).toBe(51);
     expect(list.items.map((row) => row.id)).toEqual(['p1']);
     expect(calls).toEqual([
-      '/api/v1/checkout/reports/daily?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash',
-      '/api/v1/checkout/orders?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&page=2&pageSize=50',
+      '/api/v1/checkout/reports/daily?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk',
+      '/api/v1/checkout/orders?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk&page=2&pageSize=50',
     ]);
   });
 });
@@ -455,11 +457,13 @@ describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPag
       month: '2026-06',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
     });
     const list = await service.searchOrderPage({
       month: '2026-06',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
       page: 1,
       pageSize: 50,
     });
@@ -468,8 +472,8 @@ describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPag
     expect(totals.totalRevenue).toBe(250);
     expect(list.total).toBe(3);
     expect(calls).toEqual([
-      '/api/v1/checkout/reports/monthly?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash',
-      '/api/v1/checkout/orders?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&page=1&pageSize=50',
+      '/api/v1/checkout/reports/monthly?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk',
+      '/api/v1/checkout/orders?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk&page=1&pageSize=50',
     ]);
   });
 });
