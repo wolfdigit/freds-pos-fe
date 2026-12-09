@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Badge } from '@/components/common/Badge';
@@ -9,6 +10,7 @@ import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { formatDateTime, formatReceiptDateTime } from '@/utils/date';
 import type { PaymentChange } from '@/types/checkout';
+import { receiptMoneyRows } from './ReceiptDocument';
 
 interface OrderDetailModalProps {
   open: boolean;
@@ -23,6 +25,11 @@ interface OrderDetailModalProps {
   onEditPayments?: () => void;
   /** 日報表裡沒有權限改付款方式時（店員看別家門市的單）傳 true：按鈕位置改顯示提示膠囊。 */
   paymentEditLocked?: boolean;
+  /**
+   * 日報／月報的「查看明細」傳 true：品項改用收據「結帳明細」的寫法，
+   * 改價或點數折抵的列先列原價單價，下一列縮排列出「價格調整」或「點數折抵」（減價為負、加價為正）。
+   */
+  receiptLineBreakdown?: boolean;
 }
 
 /** 一次變更裡有換方式的那幾筆：「現金 → 信用卡」。多筆付款時前面加金額區分。 */
@@ -52,6 +59,7 @@ export function OrderDetailModal({
   storeName,
   onEditPayments,
   paymentEditLocked = false,
+  receiptLineBreakdown = false,
 }: OrderDetailModalProps) {
   const navigateToCustomer = useUiStore((s) => s.navigateToCustomer);
 
@@ -298,14 +306,18 @@ export function OrderDetailModal({
                     )}
                   </div>
 
-                  <div className="font-mono text-right shrink-0 text-sm">
-                    <span className="text-zinc-400 select-none">
-                      {formatCurrency(item.unitPrice)} × {item.quantity} ={' '}
-                    </span>
-                    <span className="font-bold text-cyan-200 select-text">
-                      {formatCurrency(item.subtotal)}
-                    </span>
-                  </div>
+                  {receiptLineBreakdown ? (
+                    <ReceiptStyleLineAmounts item={item} />
+                  ) : (
+                    <div className="font-mono text-right shrink-0 text-sm">
+                      <span className="text-zinc-400 select-none">
+                        {formatCurrency(item.unitPrice)} × {item.quantity} ={' '}
+                      </span>
+                      <span className="font-bold text-cyan-200 select-text">
+                        {formatCurrency(item.subtotal)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -395,5 +407,34 @@ export function OrderDetailModal({
 
       </div>
     </Modal>
+  );
+}
+
+/**
+ * 與收據「結帳明細」相同的品項金額：沒有差額時一列「成交單價 × 數量 = 小計」；
+ * 有改價或點數折抵時，第一列是原價單價 × 數量 = 原價小計，第二列縮排是「價格調整」或「點數折抵」（帶正負號）。
+ */
+function ReceiptStyleLineAmounts({ item }: { item: CheckoutOrder['items'][number] }) {
+  const rows = receiptMoneyRows(item);
+  return (
+    <div
+      className="grid shrink-0 grid-cols-[max-content_max-content_max-content_max-content_max-content] items-baseline gap-y-0.5 font-mono text-sm"
+      data-testid="order-detail-line-amounts"
+    >
+      {rows.map((row) => {
+        const tone = row.indent ? 'text-xs text-amber-300' : '';
+        return (
+          <Fragment key={row.key}>
+            <span className={row.indent ? 'whitespace-nowrap pl-4 pr-3 text-right text-xs text-amber-300' : 'whitespace-nowrap pr-3'}>
+              {row.indent ? row.label : ''}
+            </span>
+            <span className={`whitespace-nowrap text-right ${tone || 'text-zinc-400'}`}>{row.unitLabel}</span>
+            <span className={`whitespace-nowrap px-1 text-center ${tone || 'text-zinc-400'}`}>×</span>
+            <span className={`whitespace-nowrap pr-2 text-left ${tone || 'text-zinc-300'}`}>{row.quantity}</span>
+            <span className={`whitespace-nowrap text-right font-bold ${tone || 'text-cyan-200'}`}>{row.amountLabel}</span>
+          </Fragment>
+        );
+      })}
+    </div>
   );
 }
