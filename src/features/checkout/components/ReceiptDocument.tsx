@@ -6,7 +6,7 @@ import { formatReceiptDateTimeWithZone } from '@/utils/date';
 import { RECEIPT_PRINT_SHEET_ID } from '../printReceipt';
 import '../receipt-print.css';
 
-interface ReceiptMoneyRow {
+export interface ReceiptMoneyRow {
   key: string;
   label: string;
   /** 單價，靠右對齊到共用的乘號欄。 */
@@ -67,7 +67,7 @@ function itemTitle(item: CheckoutOrder['items'][number], hasDelta: boolean): str
   return item.pointsDiscountApplied && !hasDelta ? `${name}（點數折抵）` : name;
 }
 
-function moneyRows(item: CheckoutOrder['items'][number]): ReceiptMoneyRow[] {
+export function receiptMoneyRows(item: CheckoutOrder['items'][number]): ReceiptMoneyRow[] {
   const delta = unitPriceDelta(item);
   const title = itemTitle(item, delta !== null);
   if (delta === null) {
@@ -128,7 +128,7 @@ function buildReceiptModel(order: CheckoutOrder): ReceiptModel {
     createdAtLabel: formatReceiptDateTimeWithZone(order.createdAt),
     lines: items.map((item, index) => ({
       key: `${item.productId}-${index}`,
-      rows: moneyRows(item),
+      rows: receiptMoneyRows(item),
     })),
     originalTotalCaption: hasReturns ? '銷售原價' : '商品原價',
     originalTotalLabel: formatCurrency(hasReturns ? salesBreakdown.originalTotal : breakdown.originalTotal),

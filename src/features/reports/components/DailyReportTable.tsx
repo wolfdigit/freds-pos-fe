@@ -6,7 +6,7 @@ import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Spinner } from '@/components/feedback/Spinner';
-import { formatCurrency } from '@/utils/currency';
+import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import { reportDiscountSplit } from '../hooks/useDailyReport';
 import { OrderDetailModal } from '@/features/checkout/components/OrderDetailModal';
@@ -40,12 +40,19 @@ interface DailyReportTableProps {
 const NO_STORES: ReadonlySet<string> = new Set();
 
 /**
- * 日報表的實收金額已含折抵／折讓，所以用正向表示：
- * 減價顯示 NT$ 40，加價（負折讓）顯示 −NT$ 40，讓 原價 = 實收 + 點數折抵 + 折讓 成立。
+ * 日報表的點數折抵用正向表示：點數折抵 NT$ 40。
  */
 function reportAddonAmount(amount: number): string {
   if (Math.round(amount) < 0) return `−${formatCurrency(Math.abs(amount))}`;
   return formatCurrency(amount);
+}
+
+/**
+ * 報表的「價格調整」與結帳、收據相同：手動改價的減價顯示 -NT$ 40，加價顯示 +NT$ 40。
+ * 報表資料（discount）減價為正，所以這裡反號。
+ */
+function reportPriceAdjustmentAmount(discount: number): string {
+  return formatSignedCurrency(-discount || 0);
 }
 
 export function DailyReportTable({
@@ -298,7 +305,7 @@ export function DailyReportTable({
                       )}
                       {discount !== 0 && (
                         <div className="font-mono text-xs leading-tight text-amber-400">
-                          折讓 {reportAddonAmount(discount)}
+                          價格調整 {reportPriceAdjustmentAmount(discount)}
                         </div>
                       )}
                     </td>
@@ -432,7 +439,7 @@ export function DailyReportTable({
                         <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}</span>
                       )}
                       {summary.totalDiscountAmount !== 0 && (
-                        <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">折讓 {reportAddonAmount(summary.totalDiscountAmount)}</span>
+                        <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">價格調整 {reportPriceAdjustmentAmount(summary.totalDiscountAmount)}</span>
                       )}
                     </div>
                   </div>
@@ -452,6 +459,7 @@ export function DailyReportTable({
         onClose={() => setSelectedOrder(null)}
         onEditPayments={canEditSelected ? () => setEditingPayments(true) : undefined}
         paymentEditLocked={selectedOrder !== null && !canEditSelected}
+        receiptLineBreakdown
       />
       <EditOrderPaymentsModal
         open={editingPayments && selectedOrder !== null}
@@ -500,10 +508,10 @@ function ReportSummaryStrip({ summary, filtered, periodKind = 'day' }: ReportSum
         valueClassName={summary.totalPointsDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
       />
       <SummaryCell
-        label="折讓"
+        label="價格調整"
         value={
           summary.totalDiscountAmount !== 0
-            ? reportAddonAmount(summary.totalDiscountAmount)
+            ? reportPriceAdjustmentAmount(summary.totalDiscountAmount)
             : formatCurrency(0)
         }
         valueClassName={summary.totalDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}

@@ -96,7 +96,7 @@ describe('ReportsPage 點數折抵', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('shows 點數折抵 before 折讓 as positive add-backs on the strip, order row and totals', async () => {
+  it('shows 點數折抵 (positive) before 價格調整 (discount negative) on the strip, order row and totals', async () => {
     useSessionStore.setState({ storeName: '' });
     useUiStore.setState({ reportsSubTab: 'daily' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
@@ -136,25 +136,25 @@ describe('ReportsPage 點數折抵', () => {
     render(<ReportsPage />);
     await screen.findByText('SO-points');
 
-    // 摘要列：先點數折抵再折讓（400 元點數折抵後再改成 0 → 實收 0，點數 360、折讓 40）
+    // 摘要列：先點數折抵再價格調整（400 元點數折抵後再改成 0 → 實收 0，點數 360、手動減價 40 → 價格調整 -NT$ 40）
     const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
     const stripLabels = [...strip.querySelectorAll('.text-zinc-400')].map((el) => el.textContent);
     expect(stripLabels.indexOf('點數折抵')).toBeGreaterThanOrEqual(0);
-    expect(stripLabels.indexOf('點數折抵')).toBeLessThan(stripLabels.indexOf('折讓'));
+    expect(stripLabels.indexOf('點數折抵')).toBeLessThan(stripLabels.indexOf('價格調整'));
     expect(within(strip).getByText('NT$ 360')).toBeInTheDocument();
-    expect(within(strip).getByText('NT$ 40')).toBeInTheDocument();
-    expect(within(strip).queryByText(/^-NT\$/)).toBeNull();
+    expect(within(strip).getByText('-NT$ 40')).toBeInTheDocument();
+    expect(within(strip).queryByText('NT$ 40')).toBeNull();
 
     const orderRow = screen.getByText('SO-points').closest('tr') as HTMLElement;
     const orderAddons = [...orderRow.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(orderAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    expect(orderAddons).toEqual(['點數折抵 NT$ 360', '價格調整 -NT$ 40']);
 
     const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
     const totalAddons = [...totals.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(totalAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    expect(totalAddons).toEqual(['點數折抵 NT$ 360', '價格調整 -NT$ 40']);
   });
 
-  it('shows a net markup day as 折讓 −NT$ 40 instead of 0', async () => {
+  it('shows a net markup day as 價格調整 +NT$ 40 instead of 0', async () => {
     useSessionStore.setState({ storeName: '' });
     useUiStore.setState({ reportsSubTab: 'daily' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
@@ -194,14 +194,14 @@ describe('ReportsPage 點數折抵', () => {
     await screen.findByText('SO-markup');
 
     const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
-    expect(within(strip).getByText('−NT$ 40')).toBeInTheDocument();
+    expect(within(strip).getByText('+NT$ 40')).toBeInTheDocument();
 
     const orderRow = screen.getByText('SO-markup').closest('tr') as HTMLElement;
-    expect(within(orderRow).getByText('折讓 −NT$ 40')).toBeInTheDocument();
+    expect(within(orderRow).getByText('價格調整 +NT$ 40')).toBeInTheDocument();
     expect(within(orderRow).queryByText(/點數折抵/)).toBeNull();
 
     const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
-    expect(within(totals).getByText('折讓 −NT$ 40')).toBeInTheDocument();
+    expect(within(totals).getByText('價格調整 +NT$ 40')).toBeInTheDocument();
     expect(within(totals).queryByText(/點數折抵/)).toBeNull();
   });
 });
