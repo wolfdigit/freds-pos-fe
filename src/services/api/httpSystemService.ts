@@ -59,7 +59,9 @@ export class HttpSystemService implements ISystemService {
 
   async listCashierChoices(): Promise<CashierChoice[]> {
     const rows = await httpClient.get<CashierChoice[]>('/auth/cashiers');
-    return Array.isArray(rows) ? rows.map((row) => ({ id: row.id, email: row.email })) : [];
+    return Array.isArray(rows)
+      ? rows.map((row) => ({ id: row.id, email: row.email, name: row.name ?? null }))
+      : [];
   }
 
   async setStoreProductScope(storeName: string, productScope: StoreProductScope): Promise<StoreDto> {
