@@ -12,7 +12,7 @@ import { ProductEditModal } from './components/ProductEditModal';
 import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams, ProductStatusFilter } from '@/types/product';
 import { Button } from '@/components/common/Button';
-import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -108,6 +108,8 @@ export function InventoryPage() {
   const {
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     appliedFilters,
     products,
     total,
@@ -130,16 +132,27 @@ export function InventoryPage() {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState('');
+  const [createPrefillMode, setCreatePrefillMode] = useState<DualSearchMode | null>(null);
   const pendingCreate = useUiStore((s) => s.isProductCreateModalOpen);
   const pendingKeyword = useUiStore((s) => s.productCreateKeyword);
+  const pendingMode = useUiStore((s) => s.productCreateMode);
   const closeProductCreateModal = useUiStore((s) => s.closeProductCreateModal);
+  // 異動紀錄的搜尋關鍵字與模式留在這一層：子分頁卸載後再進來，兩者一起還原。
+  // 若是帶著預填跳進來（例如匯入單），第一幀就用那個模式，不要先畫成條碼再改。
+  const [logKeyword, setLogKeyword] = useState(
+    () => useUiStore.getState().inventoryLogSearch?.keyword ?? ''
+  );
+  const [logSearchMode, setLogSearchMode] = useState<DualSearchMode>(
+    () => useUiStore.getState().inventoryLogSearch?.mode ?? 'barcode'
+  );
 
   useEffect(() => {
     if (!pendingCreate) return;
     setCreatePrefill(pendingKeyword);
+    setCreatePrefillMode(pendingMode);
     setIsCreateModalOpen(true);
     closeProductCreateModal();
-  }, [pendingCreate, pendingKeyword, closeProductCreateModal]);
+  }, [pendingCreate, pendingKeyword, pendingMode, closeProductCreateModal]);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
   const [isMoveAllModalOpen, setIsMoveAllModalOpen] = useState(false);
 
@@ -204,7 +217,15 @@ export function InventoryPage() {
       </div>
 
       {inventorySubTab === 'logs' ? (
-        <InventoryLogsView enabled={inventorySubTab === 'logs'} />
+        <InventoryLogsView
+          enabled={inventorySubTab === 'logs'}
+          persistedSearch={{
+            keyword: logKeyword,
+            mode: logSearchMode,
+            setKeyword: setLogKeyword,
+            setMode: setLogSearchMode,
+          }}
+        />
       ) : (
         <>
           {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
@@ -213,6 +234,8 @@ export function InventoryPage() {
               {/* 1. 條碼 / 文字搜尋切換框 */}
               <div className="relative flex-1 min-w-[180px]">
                 <BarcodeTextSearchInput
+                  mode={searchMode}
+                  onModeChange={setSearchMode}
                   value={keyword}
                   onChange={setKeyword}
                   barcodePlaceholder="掃描或輸入條碼..."
@@ -289,6 +312,7 @@ export function InventoryPage() {
                 size="sm"
                 onClick={() => {
                   setCreatePrefill('');
+                  setCreatePrefillMode(null);
                   setIsCreateModalOpen(true);
                 }}
                 className="flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-semibold border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40"
@@ -361,6 +385,7 @@ export function InventoryPage() {
           <CreateProductModal
             open={isCreateModalOpen}
             initialKeyword={createPrefill}
+            initialMode={createPrefillMode ?? undefined}
             onClose={() => setIsCreateModalOpen(false)}
             onSuccess={handleCreateProductSuccess}
           />

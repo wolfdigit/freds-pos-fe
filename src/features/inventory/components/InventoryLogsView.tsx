@@ -13,12 +13,13 @@ import {
   useInventoryLogs,
   type DatePreset,
   type LogStoreFilter,
+  type PersistedLogSearch,
 } from '../hooks/useInventoryLogs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
-import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { StockAdjustmentReceiptModal } from './StockAdjustmentReceiptModal';
@@ -93,6 +94,8 @@ function sourceBadge(log: InventoryLog): { label: string; className: string } {
 
 interface InventoryLogsViewProps {
   enabled: boolean;
+  /** 與關鍵字一起留在父層，切換子分頁再回來時模式不會被重新推測。 */
+  persistedSearch: PersistedLogSearch;
 }
 
 function logScopeCopy(filter: LogStoreFilter): string {
@@ -225,7 +228,7 @@ function LogScopeInfo({ filter, onShowAll }: { filter: LogStoreFilter; onShowAll
   );
 }
 
-export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
+export function InventoryLogsView({ enabled, persistedSearch }: InventoryLogsViewProps) {
   const { locations } = useLocations({ enabled });
   const { stores } = useStoreChoices();
   const {
@@ -240,6 +243,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     setLocationId,
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     startDate,
     endDate,
     datePreset,
@@ -258,7 +263,7 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
     loadMoreFailed,
     loadMore,
     reload,
-  } = useInventoryLogs(enabled);
+  } = useInventoryLogs(enabled, persistedSearch);
 
   const storeButtons = useMemo(
     () => logStoreButtons(stores, loginStoreName),
@@ -284,9 +289,6 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
 
   // 記錄手動折疊／展開：所有單據預設展開，可點單頭收合
   const [toggledIds, setToggledIds] = useState<Record<string, boolean>>({});
-  const [logSearchMode, setLogSearchMode] = useState<DualSearchMode>(() =>
-    keyword && /[^0-9]/.test(keyword) ? 'text' : 'barcode'
-  );
   const [tallyTarget, setTallyTarget] = useState<InventoryLog | null>(null);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -347,8 +349,8 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-y-1" data-testid="inventory-logs-row-search">
           <div className="min-w-[160px] max-w-full flex-[1_1_160px]">
             <BarcodeTextSearchInput
-              mode={logSearchMode}
-              onModeChange={setLogSearchMode}
+              mode={searchMode}
+              onModeChange={setSearchMode}
               value={keyword}
               onChange={setKeyword}
               barcodePlaceholder="掃描或輸入條碼..."
@@ -517,7 +519,6 @@ export function InventoryLogsView({ enabled }: InventoryLogsViewProps) {
                 type="button"
                 onClick={() => {
                   resetFilters();
-                  setLogSearchMode('barcode');
                 }}
                 className="text-zinc-400 hover:text-cyan-300 underline ml-auto"
               >

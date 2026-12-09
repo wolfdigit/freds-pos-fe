@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { bindCartToUser } from '@/auth/cartPersistence';
-import { productService } from '@/services';
+import { checkoutService, productService } from '@/services';
 import { useCartStore } from '@/store/cartStore';
 import { useToastStore } from '@/components/feedback/toastStore';
+import { useUiStore } from '@/store/uiStore';
 import type { Product, ProductPageParams } from '@/types/product';
 import { CheckoutPage } from './CheckoutPage';
 
@@ -49,6 +50,11 @@ describe('CheckoutPage search Enter & barcode/text toggle', () => {
     vi.restoreAllMocks();
     useCartStore.getState().clearCart();
     bindCartToUser(null);
+    useUiStore.setState({
+      isProductCreateModalOpen: false,
+      productCreateKeyword: '',
+      productCreateMode: null,
+    });
   });
 
   it('adds the product for the code just scanned, not the previous result', async () => {
@@ -196,5 +202,73 @@ describe('CheckoutPage search Enter & barcode/text toggle', () => {
     fireEvent.click(screen.getByTestId('return-cart-section'));
     expect(screen.getByText(/退貨模式中/)).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(barcodeInput));
+  });
+
+  it('prefills the return search with the checkout mode, and SKU adds as text', async () => {
+    vi.spyOn(checkoutService, 'searchOrderPage').mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    render(<CheckoutPage />);
+
+    fireEvent.click(screen.getByTestId('return-cart-section'));
+    const barcodeInput = screen.getByPlaceholderText('掃描或輸入條碼...');
+    fireEvent.change(barcodeInput, { target: { value: 'ABC-12/3' } });
+    await act(async () => {
+      fireEvent.keyDown(barcodeInput, { key: 'Enter' });
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('商品條碼')).toHaveValue('ABC-12/3');
+    expect(within(dialog).getByRole('button', { name: '文字搜尋' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const textInput = screen.getByPlaceholderText('輸入品名或貨號搜尋...');
+    fireEvent.change(textInput, { target: { value: '沒有這個品名' } });
+    await act(async () => {
+      fireEvent.keyDown(textInput, { key: 'Enter' });
+    });
+    const textDialog = await screen.findByRole('dialog');
+    expect(within(textDialog).getByLabelText('商品品名 / 貨號 (SKU)')).toHaveValue('沒有這個品名');
+    expect(within(textDialog).getByRole('button', { name: '取消' })).toBeInTheDocument();
+
+    fireEvent.click(within(textDialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // 回到條碼模式後掃到商品：退貨仍以貨號預填文字搜尋。
+    fireEvent.click(screen.getByTestId('cancel-text-search'));
+    const barcodeAgain = screen.getByPlaceholderText('掃描或輸入條碼...');
+    fireEvent.change(barcodeAgain, { target: { value: '4710000000011' } });
+    await act(async () => {
+      fireEvent.keyDown(barcodeAgain, { key: 'Enter' });
+    });
+    const skuDialog = await screen.findByRole('dialog');
+    expect(within(skuDialog).getByLabelText('商品品名 / 貨號 (SKU)')).toHaveValue('OLD-1');
+    expect(within(skuDialog).getByRole('button', { name: '取消' })).toBeInTheDocument();
+  });
+
+  it('opens product create with barcode mode seeding the barcode, and text mode seeding the name', async () => {
+    render(<CheckoutPage />);
+    const barcodeInput = screen.getByPlaceholderText('掃描或輸入條碼...');
+    fireEvent.change(barcodeInput, { target: { value: 'ABC-12/3' } });
+    const createButton = () => screen.getByRole('button', { name: /新增此商品建檔/ });
+    await waitFor(() => expect(createButton()).toBeInTheDocument());
+    fireEvent.click(createButton());
+    expect(useUiStore.getState().productCreateKeyword).toBe('ABC-12/3');
+    expect(useUiStore.getState().productCreateMode).toBe('barcode');
+
+    useUiStore.setState({ isProductCreateModalOpen: false, productCreateKeyword: '', productCreateMode: null });
+    fireEvent.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const textInput = screen.getByPlaceholderText('輸入品名或貨號搜尋...');
+    fireEvent.change(textInput, { target: { value: '沒有這個品名' } });
+    await waitFor(() => expect(createButton()).toBeInTheDocument());
+    fireEvent.click(createButton());
+    expect(useUiStore.getState().productCreateKeyword).toBe('沒有這個品名');
+    expect(useUiStore.getState().productCreateMode).toBe('text');
   });
 });
