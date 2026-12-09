@@ -149,7 +149,7 @@ const STORE_CODE: Record<(typeof STORES)[number]['branchId'], string> = {
 /**
  * 依台北「現在」動態產生當月與上月示範訂單，讓 mock 模式的月報有資料可看。
  * 跨門市、七種付款，並包含點數折抵、加價、退貨。
- * 當月點數兌換賣 2 件、再退 1 件（退貨算在退貨單當天）；上月另有一筆原價未滿 360 的兌換。
+ * 當月點數兌換在 3 號賣 2 件、7 號退 1 件（還沒到 7 號就退在最新一天）；上月另有一筆原價未滿 360 的兌換。
  * 今天與上月每個門市都補足至少 130 筆，讓預設門市篩選下日報、當月與上月月報都能捲動載入多頁。
  */
 export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
@@ -259,6 +259,8 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
     const returnDay = d(currentDays.length - 1);
+    // 7 號已過就固定退在 7 號，不跟著「今天」往後移。還沒到 7 號時退在目前最後一天。
+    const pointsReturnDay = currentDays.find((day) => day.endsWith('-07')) ?? returnDay;
     add(
       returnDay,
       order({
@@ -283,10 +285,10 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
     add(
-      returnDay,
+      pointsReturnDay,
       order({
-        id: `so-demo-${returnDay}-points-return`,
-        ymd: returnDay,
+        id: `so-demo-${pointsReturnDay}-points-return`,
+        ymd: pointsReturnDay,
         hour: 19,
         store: STORES[0],
         items: [

@@ -79,6 +79,16 @@ describe('buildReportDemoOrders', () => {
     }
   });
 
+  it('keeps the points sale on the 3rd and the return on the 7th once that day has passed', () => {
+    const orders = buildReportDemoOrders(new Date('2026-12-09T12:00:00+08:00'));
+    const points = orders.filter((order) => order.items.some((item) => item.pointsDiscountApplied && item.sku === 'MGT00895-R'));
+    const sale = points.find((order) => order.items.some((item) => item.quantity > 0));
+    const returned = points.find((order) => order.items.some((item) => item.quantity < 0));
+    expect(sale && taipeiYmd(sale.createdAt)).toBe('2026-12-03');
+    expect(returned && taipeiYmd(returned.createdAt)).toBe('2026-12-07');
+    expect(returned?.items.find((item) => item.sku === 'MGT00895-R')?.quantity).toBe(-1);
+  });
+
   it('still includes points, markup, and a return when today is the first of the month', () => {
     const orders = buildReportDemoOrders(new Date('2026-12-01T09:00:00+08:00'));
     const current = orders.filter((order) => order.createdAt.startsWith('2026-11-30') || order.createdAt.startsWith('2026-12-'));
@@ -103,6 +113,9 @@ describe('mock checkout monthly summary and filters', () => {
     ]);
     setProducts([]);
     setOrders(buildReportDemoOrders(NOW));
+    // 報表服務會載入 services，未標版本時 ensureInitialized 會用「今天」重寫訂單。
+    localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+    localStorage.setItem(STORAGE_KEYS.SCHEMA_VERSION, JSON.stringify(CURRENT_SCHEMA_VERSION));
   });
 
   it('totals the current Taipei month, including points, a markup, and a return', async () => {
@@ -232,7 +245,7 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('11');
+    expect(CURRENT_SCHEMA_VERSION).toBe('12');
   });
 });
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
+import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
@@ -18,6 +19,8 @@ export function ReportsPage() {
     loginStoreName,
     reportTab,
     setReportTab,
+    pointsPeriod,
+    setPointsPeriod,
     selectedDate,
     setSelectedDate,
     selectedMonth,
@@ -39,7 +42,8 @@ export function ReportsPage() {
     loadMore,
   } = useDailyReport();
 
-  const isMonthly = reportTab === 'monthly';
+  const isPoints = reportTab === 'points';
+  const isMonthly = reportTab === 'monthly' || (isPoints && pointsPeriod === 'month');
   const isToday = selectedDate === taipeiToday();
   const isCurrentMonth = selectedMonth === taipeiMonth();
   const { stores } = useStoreChoices();
@@ -60,14 +64,14 @@ export function ReportsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            {isMonthly ? '營運月報表' : '營運日報表'}
+            {isPoints ? '點數兌換報表' : isMonthly ? '營運月報表' : '營運日報表'}
           </h1>
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
             <button
               type="button"
               onClick={() => setReportTab('daily')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                !isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'daily' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               日報表
@@ -76,10 +80,19 @@ export function ReportsPage() {
               type="button"
               onClick={() => setReportTab('monthly')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               月報表
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換
             </button>
           </div>
         </div>
@@ -144,6 +157,9 @@ export function ReportsPage() {
           </div>
           {isMonthly ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
+              {isPoints && (
+                <PointsPeriodToggle period={pointsPeriod} onChange={setPointsPeriod} />
+              )}
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算月份：
               </span>
@@ -169,6 +185,9 @@ export function ReportsPage() {
             </div>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
+              {isPoints && (
+                <PointsPeriodToggle period={pointsPeriod} onChange={setPointsPeriod} />
+              )}
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算日期：
               </span>
@@ -260,25 +279,56 @@ export function ReportsPage() {
       ) : (
         /* 結帳明細表格與最末行總計 */
         <div className="flex min-h-0 flex-1 flex-col">
-          <DailyReportTable
-            orders={summary.orders}
-            summary={summary}
-            selectedDate={periodLabel}
-            periodKind={isMonthly ? 'month' : 'day'}
-            selectedPaymentMethod={selectedPaymentMethod}
-            availableDates={availableDatesWithOrders}
-            onSelectDate={setSelectedDate}
-            showStoreColumn={allStores}
-            storeNames={storeNames}
-            onOrderUpdated={refreshOrders}
-            pageTotal={pageTotal}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            loadMoreFailed={loadMoreFailed}
-            onLoadMore={loadMore}
-          />
+          {isPoints ? (
+            <PointsRedemptionScreen
+              report={summary.pointsRedemption}
+              periodKind={isMonthly ? 'month' : 'day'}
+              periodLabel={periodLabel}
+            />
+          ) : (
+            <DailyReportTable
+              orders={summary.orders}
+              summary={summary}
+              selectedDate={periodLabel}
+              periodKind={reportTab === 'monthly' ? 'month' : 'day'}
+              selectedPaymentMethod={selectedPaymentMethod}
+              availableDates={availableDatesWithOrders}
+              onSelectDate={setSelectedDate}
+              showStoreColumn={allStores}
+              storeNames={storeNames}
+              onOrderUpdated={refreshOrders}
+              pageTotal={pageTotal}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              loadMoreFailed={loadMoreFailed}
+              onLoadMore={loadMore}
+            />
+          )}
         </div>
       )}
+    </div>
+  );
+}
+
+function PointsPeriodToggle({
+  period,
+  onChange,
+}: {
+  period: 'day' | 'month';
+  onChange: (period: 'day' | 'month') => void;
+}) {
+  const tabClass = (active: boolean) =>
+    `rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+      active ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+    }`;
+  return (
+    <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="points-period-tabs">
+      <button type="button" onClick={() => onChange('day')} className={tabClass(period === 'day')}>
+        日
+      </button>
+      <button type="button" onClick={() => onChange('month')} className={tabClass(period === 'month')}>
+        月
+      </button>
     </div>
   );
 }

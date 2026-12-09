@@ -338,7 +338,7 @@ describe('ReportsPage 點數兌換報表', () => {
     };
   }
 
-  it('lists redeemed items under the summary strip on both daily and monthly reports', async () => {
+  it('keeps redeemed items off the daily and monthly sales lists, on their own screen', async () => {
     useSessionStore.setState({ storeName: '' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     stubDailyReportApis([
@@ -395,13 +395,24 @@ describe('ReportsPage 點數兌換報表', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-sale');
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '點數兌換報表' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換' }));
+    expect(await screen.findByRole('heading', { name: '點數兌換報表' })).toBeInTheDocument();
+    expect(screen.queryByText('SO-sale')).toBeNull();
+    expect(screen.queryByText('結帳與退換貨明細清單')).toBeNull();
+    expect(screen.getByTestId('report-store-tabs')).toBeInTheDocument();
+    expect(screen.getByTestId('report-payment-tabs')).toBeInTheDocument();
+    expect(screen.getByTestId('points-period-tabs')).toBeInTheDocument();
+    expect(document.querySelector('input[type="date"]')).not.toBeNull();
 
     const section = screen.getByTestId('points-redemption-report');
-    expect(screen.getByText('營業額').compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(section.compareDocumentPosition(screen.getByText('SO-sale')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(section).getByText('點數兌換報表')).toBeInTheDocument();
-    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 2');
-    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 NT$ 440');
+    expect(within(section).getByText('總計件數')).toBeInTheDocument();
+    expect(within(section).getAllByText('折扣金額').length).toBeGreaterThanOrEqual(1);
+    expect(within(section).getByText('品名')).toBeInTheDocument();
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('2');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('NT$ 440');
 
     const rows = within(section).getAllByTestId('points-redemption-row');
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -413,14 +424,19 @@ describe('ReportsPage 點數兌換報表', () => {
     expect(rows[1].textContent).toContain('SKU-PTS-B');
     expect(rows[1].textContent).toContain('NT$ 80');
     expect(within(section).queryByText('一般車')).toBeNull();
-    expect(within(section).queryByText(/prd-hidden/)).toBeNull();
+    expect(screen.queryByText(/prd-hidden/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
-    const monthly = screen.getByTestId('points-redemption-report');
-    expect(within(monthly).getByText('車A')).toBeInTheDocument();
-    expect(within(monthly).queryByText('當日沒有點數兌換')).toBeNull();
-    expect(within(monthly).queryByText('當月沒有點數兌換')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('points-period-tabs')).getByRole('button', { name: '月' }));
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+    expect(within(screen.getByTestId('points-redemption-report')).getByText('車A')).toBeInTheDocument();
+    expect(screen.queryByText('當月沒有點數兌換')).toBeNull();
+    expect(screen.getByRole('heading', { name: '點數兌換報表' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '日報表' }));
+    expect(await screen.findByText('SO-sale')).toBeInTheDocument();
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+    expect(screen.getByRole('heading', { name: '營運日報表' })).toBeInTheDocument();
   });
 
   it('shows the section with zeros when the day has no points redemptions', async () => {
@@ -429,11 +445,15 @@ describe('ReportsPage 點數兌換報表', () => {
     stubDailyReportApis([]);
 
     render(<ReportsPage />);
+    expect(await screen.findByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
+    expect(screen.queryByText('當日沒有點數兌換')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換' }));
     expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
     const section = screen.getByTestId('points-redemption-report');
-    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 0');
-    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 NT$ 0');
-    expect(screen.getByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('0');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('NT$ 0');
+    expect(screen.queryByText(/查無符合條件的結帳紀錄/)).toBeNull();
   });
 
   it('shows a return-only day as negative quantity and discount', async () => {
@@ -457,9 +477,13 @@ describe('ReportsPage 點數兌換報表', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-ret');
-    const section = screen.getByTestId('points-redemption-report');
-    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 -1');
-    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('折扣金額 −NT$ 360');
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換' }));
+    const section = await screen.findByTestId('points-redemption-report');
+    expect(screen.queryByText('SO-ret')).toBeNull();
+    expect(within(section).getByTestId('points-redemption-total-quantity')).toHaveTextContent('-1');
+    expect(within(section).getByTestId('points-redemption-total-discount')).toHaveTextContent('−NT$ 360');
     expect(within(section).getByTestId('points-redemption-row')).toHaveTextContent('-1');
     expect(screen.queryByText('prd-hidden-a')).toBeNull();
   });
@@ -475,7 +499,11 @@ describe('ReportsPage 點數兌換報表', () => {
 
     render(<ReportsPage />);
     expect(await screen.findByText('SO-keep')).toBeInTheDocument();
-    expect(screen.getByText('當日沒有點數兌換')).toBeInTheDocument();
-    expect(screen.getByTestId('points-redemption-total-quantity')).toHaveTextContent('總計件數 0');
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換' }));
+    expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
+    expect(screen.getByTestId('points-redemption-total-quantity')).toHaveTextContent('0');
+    expect(screen.queryByText('SO-keep')).toBeNull();
   });
 });

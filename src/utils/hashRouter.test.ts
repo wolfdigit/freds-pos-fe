@@ -6,7 +6,9 @@ describe('reports hash routes', () => {
     expect(getStateFromHash('#/reports')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'daily' });
     expect(getStateFromHash('#/reports/daily')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'daily' });
     expect(getStateFromHash('#/reports/monthly')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'monthly' });
+    expect(getStateFromHash('#/reports/points')).toMatchObject({ activeTab: 'reports', reportsSubTab: 'points' });
     expect(getHashFromState('reports', null, 'products', null, 'daily')).toBe('#/reports');
     expect(getHashFromState('reports', null, 'products', null, 'monthly')).toBe('#/reports/monthly');
+    expect(getHashFromState('reports', null, 'products', null, 'points')).toBe('#/reports/points');
   });
 });

@@ -449,6 +449,21 @@ describe('useDailyReport monthly tab', () => {
     });
     expect(monthly.mock.calls.length).toBeGreaterThan(monthCalls);
   });
+
+  it('loads a daily points report, then a monthly one from the points screen period', async () => {
+    const { daily, monthly } = stubDailyReportApis([]);
+    const { result } = renderHook(() => useDailyReport());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.setReportTab('points'));
+    await waitFor(() => expect(daily.mock.calls.length).toBeGreaterThan(1));
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ businessDate: taipeiToday() }));
+
+    act(() => result.current.setPointsPeriod('month'));
+    await waitFor(() => expect(monthly).toHaveBeenCalled());
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
+    expect(result.current.periodLabel).toBe(taipeiMonth());
+  });
 });
 
 describe('buildPointsRedemption', () => {

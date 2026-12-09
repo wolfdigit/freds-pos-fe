@@ -265,6 +265,8 @@ export function useDailyReport() {
   const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => taipeiMonth());
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType | 'all'>('all');
+  // 點數兌換畫面自己的日／月切換，不影響日報表、月報表分頁。
+  const [pointsPeriod, setPointsPeriod] = useState<'day' | 'month'>('day');
   // 門市篩選：預設登入門市（沒有登入門市時是所有門市總計）。換日期、付款方式時保留；
   // 重新載入頁面或換登入門市時回到登入門市。
   const [storeFilter, setStoreFilter] = useState<ReportStoreFilter>(() => defaultReportStoreFilter(loginStoreName));
@@ -304,12 +306,12 @@ export function useDailyReport() {
   };
 
   const periodFilters = useCallback(() => {
-    const isMonthly = reportTab === 'monthly';
+    const isMonthly = reportTab === 'monthly' || (reportTab === 'points' && pointsPeriod === 'month');
     const range = isMonthly ? monthQuery(selectedMonth) : businessDateQuery(selectedDate);
     const periodLabel = isMonthly ? selectedMonth : selectedDate;
     const filters = range ? { ...range, ...storeParam(storeName), ...paymentParam(selectedPaymentMethod) } : null;
     return { isMonthly, periodLabel, filters };
-  }, [selectedDate, selectedMonth, reportTab, storeName, selectedPaymentMethod]);
+  }, [selectedDate, selectedMonth, reportTab, pointsPeriod, storeName, selectedPaymentMethod]);
 
   const loadDay = useCallback(async (options?: { quiet?: boolean }) => {
     const requestId = ++dayRequest.current;
@@ -348,7 +350,7 @@ export function useDailyReport() {
       if (requestId !== dayRequest.current) return;
       console.error('Failed to load daily report:', err);
       if (shownDayStore.current !== storeName) {
-        setTotals(emptyDailyReportTotals(reportTab === 'monthly' ? selectedMonth : selectedDate));
+        setTotals(emptyDailyReportTotals(periodFilters().periodLabel));
         rememberOrders([]);
         rememberTotal(0);
         rememberPage(1);
@@ -357,7 +359,7 @@ export function useDailyReport() {
     } finally {
       if (requestId === dayRequest.current) setIsLoading(false);
     }
-  }, [periodFilters, storeName, reportTab, selectedMonth, selectedDate]);
+  }, [periodFilters, storeName]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current) return;
@@ -458,7 +460,9 @@ export function useDailyReport() {
     }
   }, [periodFilters]);
 
-  const periodLabel = reportTab === 'monthly' ? selectedMonth : selectedDate;
+  const periodLabel = reportTab === 'monthly' || (reportTab === 'points' && pointsPeriod === 'month')
+    ? selectedMonth
+    : selectedDate;
   const summary: DailyReportSummary = useMemo(
     () => ({ ...totals, date: periodLabel, orders: pageOrders }),
     [totals, periodLabel, pageOrders],
@@ -490,6 +494,8 @@ export function useDailyReport() {
     loginStoreName,
     reportTab,
     setReportTab,
+    pointsPeriod,
+    setPointsPeriod,
     selectedDate,
     setSelectedDate,
     selectedMonth,

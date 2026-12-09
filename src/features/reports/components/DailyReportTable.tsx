@@ -11,7 +11,6 @@ import { formatDateTime } from '@/utils/date';
 import { reportDiscountSplit } from '../hooks/useDailyReport';
 import { OrderDetailModal } from '@/features/checkout/components/OrderDetailModal';
 import { orderStoreName } from '../orderStore';
-import { PointsRedemptionSection } from './PointsRedemptionSection';
 import { EditOrderPaymentsModal } from './EditOrderPaymentsModal';
 import { canEditOrderPayments } from '@/auth/permissions';
 import { useSessionStore } from '@/store/sessionStore';
@@ -133,8 +132,6 @@ export function DailyReportTable({
       </div>
 
       <ReportSummaryStrip summary={summary} filtered={selectedPaymentMethod !== 'all'} periodKind={periodKind} />
-
-      <PointsRedemptionSection report={summary.pointsRedemption} periodKind={periodKind} />
 
       {orders.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center px-4">
