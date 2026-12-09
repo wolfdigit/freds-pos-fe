@@ -41,10 +41,10 @@ export type StockFilterType =
 const STOCK_FILTER_OPTIONS: { value: StockFilterType; label: string }[] = [
   { value: 'ALL', label: '全部庫存狀況' },
   { value: 'STORE_LOW', label: '⚠️ 門市低庫存 (≤ 2)' },
-  { value: 'STORE_OUT', label: '🚫 門市缺貨 (= 0)' },
+  { value: 'STORE_OUT', label: '🚫 門市缺貨 (≤ 0)' },
   { value: 'STORE_HAS_STOCK', label: '門市有現貨 (> 0)' },
   { value: 'TOTAL_LOW', label: '⚠️ 全據點低庫存 (≤ 2)' },
-  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (= 0)' },
+  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (≤ 0)' },
   { value: 'HAS_STOCK', label: '任一據點有現貨 (> 0)' },
 ];
 
@@ -60,11 +60,11 @@ export function stockFilterParams(filter: StockFilterType): ProductSearchParams 
     case 'STORE_LOW':
       return { loginStoreQuantityMax: 2 };
     case 'STORE_OUT':
-      return { loginStoreQuantityMin: 0, loginStoreQuantityMax: 0 };
+      return { loginStoreQuantityMax: 0 };
     case 'TOTAL_LOW':
       return { totalInventoryMax: 2 };
     case 'TOTAL_OUT':
-      return { totalInventoryMin: 0, totalInventoryMax: 0 };
+      return { totalInventoryMax: 0 };
     case 'STORE_HAS_STOCK':
       return { loginStoreQuantityMin: 1 };
     case 'HAS_STOCK':
