@@ -5,7 +5,8 @@ import type { CashierChoice } from '@/types/system';
 import { useSessionStore } from '@/store/sessionStore';
 
 /**
- * 報表收銀員按鈕（GET /auth/cashiers）。讀不到時是空陣列，畫面仍有「全部收銀員」。
+ * 報表收銀員按鈕（GET /auth/cashiers）。讀不到時是空陣列，畫面仍有「所有收銀員」。
+ * 有顯示名稱時按鈕用名稱，否則用 email。
  */
 export function useCashierChoices(service: ISystemService = systemService): { cashiers: CashierChoice[]; loaded: boolean } {
   const storeName = useSessionStore((state) => state.storeName);

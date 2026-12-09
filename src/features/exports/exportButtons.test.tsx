@@ -41,7 +41,10 @@ describe('per-page CSV export buttons', () => {
     const user = userEvent.setup();
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('台南快閃店')]);
-    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([{ id: 'acct-clerk', email: 'clerk@example.com' }]);
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([
+      { id: 'acct-clerk', email: 'clerk@example.com' },
+      { id: 'acct-lead', email: 'lead@example.com' },
+    ]);
     vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([]);
     vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue([]);
 
@@ -53,7 +56,7 @@ describe('per-page CSV export buttons', () => {
     await user.click(screen.getByTestId('export-orders'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/orders/export',
-      { ...day, storeName: '奇可門市' },
+      { ...day },
       'orders.csv'
     );
 
@@ -62,30 +65,33 @@ describe('per-page CSV export buttons', () => {
     await user.click(screen.getByTestId('export-daily-report'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/reports/daily/export',
-      { ...day, storeName: '奇可門市', paymentMethod: 'all' },
+      { ...day },
       'daily-report.csv'
     );
+    await user.click(screen.getByRole('button', { name: '所有付款方式' }));
     await user.click(screen.getByRole('button', { name: '現金' }));
     await user.click(screen.getByTestId('export-daily-report'));
-    expect(lastParams()).toMatchObject({ businessDate: day?.businessDate, paymentMethod: 'cash' });
+    expect(lastParams()).toMatchObject({ businessDate: day?.businessDate, paymentMethod: ['cash'] });
     expect(lastParams().startDate).toBeUndefined();
 
-    await user.click(screen.getByRole('button', { name: '所有門市總計' }));
+    await user.click(screen.getByRole('button', { name: '所有門市' }));
     await user.click(screen.getByTestId('export-orders'));
-    expect(lastParams().storeName).toBeUndefined();
+    expect(lastParams().storeName).toEqual(['__none__']);
     expect(lastParams().detail).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: '所有門市' }));
 
+    await user.click(screen.getByRole('button', { name: '所有收銀員' }));
     await user.click(await screen.findByRole('button', { name: 'clerk@example.com' }));
     await user.click(screen.getByTestId('export-orders'));
-    expect(lastParams().cashierId).toBe('acct-clerk');
+    expect(lastParams().cashierId).toEqual(['acct-clerk']);
     await user.click(screen.getByTestId('export-daily-report'));
-    expect(lastParams().cashierId).toBe('acct-clerk');
+    expect(lastParams().cashierId).toEqual(['acct-clerk']);
 
     await user.click(screen.getByRole('button', { name: '月報表' }));
     await user.click(screen.getByTestId('export-monthly-report'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/reports/monthly/export',
-      expect.objectContaining({ cashierId: 'acct-clerk', month: expect.any(String) }),
+      expect.objectContaining({ cashierId: ['acct-clerk'], month: expect.any(String) }),
       'monthly-report.csv',
     );
   });

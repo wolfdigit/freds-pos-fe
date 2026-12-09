@@ -24,7 +24,7 @@ interface DailyReportTableProps {
   selectedPaymentMethod: string;
   availableDates: string[];
   onSelectDate: (date: string) => void;
-  /** 所有門市總計時多一欄「門市」。 */
+  /** 所有門市，或選了不只一間門市時，多一欄「門市」。 */
   showStoreColumn?: boolean;
   /** 現有門市名稱；訂單 branchId 對不到時門市留空。 */
   storeNames?: ReadonlySet<string>;
@@ -140,7 +140,7 @@ export function DailyReportTable({
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
             {selectedPaymentMethod !== 'all'
-              ? `請嘗試切換至「全部付款方式」或選擇其他有營業資料的${periodKind === 'month' ? '月份' : '日期'}`
+              ? `請嘗試切換至「所有付款方式」或選擇其他有營業資料的${periodKind === 'month' ? '月份' : '日期'}`
               : periodKind === 'month'
                 ? '該月份尚無任何銷售或退貨交易'
                 : '該日期尚無任何銷售或退貨交易'}

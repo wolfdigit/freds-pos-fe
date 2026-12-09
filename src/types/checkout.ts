@@ -152,23 +152,23 @@ export interface OrderSearchParams {
   maxAmount?: number;
   status?: OrderStatus | 'all';
   /**
-   * 只看在這間門市結帳的訂單（後端比對 branchId）。空白 = 不送 = 全部門市。
-   * 找不到門市時後端回 404 STORE_NOT_FOUND。不算限縮條件（見 hasOrderHistoryFilter）。
+   * 只看在這些門市結帳的訂單（後端比對 branchId，可多個，OR）。
+   * 不送或 all = 全部門市。['__none__'] = 沒有任何一筆。找不到門市時後端回 404 STORE_NOT_FOUND。
    */
-  storeName?: string;
-  /** 只看含此付款方式的訂單。與日報表付款篩選相同；不送或 all = 不限。 */
-  paymentMethod?: PaymentMethodType | 'all';
+  storeName?: string | string[];
+  /** 只看含這些付款方式的訂單（OR）。不送或 all = 不限。['__none__'] = 沒有任何一筆。 */
+  paymentMethod?: PaymentMethodType | PaymentMethodType[] | 'all';
   /**
-   * 只看這位收銀員結的訂單（後端比對 cashierId，值是 oauth 帳號 id）。
-   * 空白 = 不送 = 全部收銀員。找不到帳號時後端回 404 CASHIER_NOT_FOUND。
+   * 只看這些收銀員結的訂單（後端比對 cashierId，值是 oauth 帳號 id，可多個，OR）。
+   * 不送或 all = 全部收銀員。['__none__'] = 沒有任何一筆。找不到帳號時後端回 404 CASHIER_NOT_FOUND。
    */
-  cashierId?: string;
+  cashierId?: string | string[];
 }
 
-/** getRecentOrders 的選項：storeName 只看那間門市，cashierId 只看那位收銀員（空白 = 不限）。 */
+/** getRecentOrders 的選項。不送 = 不限；陣列是 OR；['__none__'] = 沒有任何一筆。 */
 export interface RecentOrdersOptions {
-  storeName?: string;
-  cashierId?: string;
+  storeName?: string | string[];
+  cashierId?: string | string[];
 }
 
 /**

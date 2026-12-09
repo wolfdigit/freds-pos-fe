@@ -32,6 +32,15 @@ describe('buildExportPath', () => {
     );
 
     expect(
+      buildExportPath('/checkout/orders/export', {
+        storeName: ['奇可門市', '台南快閃店'],
+        cashierId: ['__none__'],
+      })
+    ).toBe(
+      '/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82&storeName=%E5%8F%B0%E5%8D%97%E5%BF%AB%E9%96%83%E5%BA%97&cashierId=__none__'
+    );
+
+    expect(
       buildExportPath('/products/export?page=3', {
         allProducts: false,
         loginStoreQuantityMax: 0,

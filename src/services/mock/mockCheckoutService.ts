@@ -28,6 +28,7 @@ import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
 import { isYearMonth, monthBounds, nowIso, taipeiDate, taipeiToday } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
+import { matchesAny, matchesMulti, normalizeMultiQuery } from '@/features/reports/reportMultiFilter';
 import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { MockCustomerService } from './mockCustomerService';
@@ -47,6 +48,12 @@ function assertStoreExists(storeName: string): void {
   if (!getStoredStores().some((store) => store.name === storeName)) {
     throw new BusinessError('STORE_NOT_FOUND', `找不到門市「${storeName}」`);
   }
+}
+
+function assertStores(value: string | readonly string[] | undefined): void {
+  const names = normalizeMultiQuery(value);
+  if (!names) return;
+  for (const name of names) assertStoreExists(name);
 }
 
 export class MockCheckoutService implements ICheckoutService {
@@ -331,12 +338,10 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]> {
     await simulateDelay();
-    const storeName = options?.storeName?.trim();
-    const cashierId = options?.cashierId?.trim();
-    if (storeName) assertStoreExists(storeName);
+    assertStores(options?.storeName);
     return getOrders()
-      .filter((o) => !storeName || o.branchId === storeName)
-      .filter((o) => !cashierId || o.cashierId === cashierId)
+      .filter((o) => matchesMulti(o.branchId, options?.storeName))
+      .filter((o) => matchesMulti(o.cashierId, options?.cashierId))
       .slice()
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
       .slice(0, Math.max(0, limit));
@@ -345,7 +350,7 @@ export class MockCheckoutService implements ICheckoutService {
   async searchOrderPage(params: OrderPageParams): Promise<CheckoutOrderPage> {
     const { page, pageSize, ...filters } = params;
     await simulateOrderPageDelay();
-    if (filters.storeName?.trim()) assertStoreExists(filters.storeName.trim());
+    assertStores(filters.storeName);
     const matched = this.filterOrders(filters)
       .slice()
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -359,7 +364,7 @@ export class MockCheckoutService implements ICheckoutService {
     if (!hasOrderHistoryFilter(typeof params === 'string' ? { customerId: params } : params)) {
       throw new Error(ORDER_HISTORY_FILTER_REQUIRED);
     }
-    if (typeof params === 'object' && params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    if (typeof params === 'object') assertStores(params.storeName);
     return this.filterOrders(params);
   }
 
@@ -382,10 +387,8 @@ export class MockCheckoutService implements ICheckoutService {
       if (params.orderNumber && !o.orderNumber.toLowerCase().includes(params.orderNumber.toLowerCase())) return false;
       if (params.productId && !o.items.some((i) => i.productId === params.productId)) return false;
       if (params.status && params.status !== 'all' && o.status !== params.status) return false;
-      const storeName = params.storeName?.trim();
-      if (storeName && o.branchId !== storeName) return false;
-      const cashierId = params.cashierId?.trim();
-      if (cashierId && o.cashierId !== cashierId) return false;
+      if (!matchesMulti(o.branchId, params.storeName)) return false;
+      if (!matchesMulti(o.cashierId, params.cashierId)) return false;
       if (params.businessDate && taipeiDate(o.createdAt) !== params.businessDate) return false;
       const day = taipeiDate(o.createdAt);
       if (params.month && isYearMonth(params.month)) {
@@ -394,7 +397,7 @@ export class MockCheckoutService implements ICheckoutService {
       }
       if (params.businessDateFrom && day < params.businessDateFrom) return false;
       if (params.businessDateTo && day > params.businessDateTo) return false;
-      if (params.paymentMethod && params.paymentMethod !== 'all' && !o.payments.some((p) => p.type === params.paymentMethod)) return false;
+      if (!matchesAny(o.payments.map((payment) => payment.type), params.paymentMethod)) return false;
       if (params.startDate && o.createdAt < params.startDate) return false;
       if (params.endDate) {
         // If endDate has time (e.g. YYYY-MM-DDTHH:mm), compare directly, otherwise append end of day
@@ -439,7 +442,7 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getDailyReport(params: import('@/types/report').DailyReportQuery): Promise<import('@/types/report').DailyReportTotals> {
     await simulateDelay();
-    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    assertStores(params.storeName);
     const dayOrders = this.filterOrders({
       businessDate: params.businessDate,
       storeName: params.storeName,
@@ -457,7 +460,7 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getMonthlyReport(params: import('@/types/report').MonthlyReportQuery): Promise<import('@/types/report').MonthlyReportTotals> {
     await simulateDelay();
-    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    assertStores(params.storeName);
     const monthOrders = this.filterOrders({
       month: params.month,
       storeName: params.storeName,

@@ -39,7 +39,7 @@ describe('ReportsPage store buttons', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('lists the login store, other stores, then 所有門市總計, and adds a store column only for all stores', async () => {
+  it('puts 所有門市 first, lights every store, and shows the store column until only one store stays on', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('台南快閃店'), store('奇可門市')]);
     const { daily } = stubDailyReportApis([
@@ -52,22 +52,37 @@ describe('ReportsPage store buttons', () => {
     const tabs = screen.getByTestId('report-store-tabs');
     await waitFor(() =>
       expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '所有門市',
         '奇可門市',
         '台南快閃店',
-        '所有門市總計',
       ])
     );
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'true');
     await screen.findByText('SO-a');
-    expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull();
-
-    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市總計' }));
-    await screen.findByText('SO-b');
-    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
+    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     // 對不到現有門市的舊訂單門市留空，不顯示 branchName / branchId。
     expect(screen.getAllByTestId('report-order-store').map((cell) => cell.textContent).sort()).toEqual(['', '台南快閃店', '奇可門市']);
     expect(screen.queryByText(/台北旗艦店|branch-store/)).toBeNull();
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['__none__'] }));
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
+    await screen.findByText('SO-b');
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '奇可門市' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('SO-a')).toBeNull();
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
 
     const rowOf = (orderNumber: string) => screen.getByText(orderNumber).closest('tr') as HTMLElement;
     fireEvent.click(within(rowOf('SO-b')).getByRole('button', { name: '查看明細' }));
@@ -239,8 +254,10 @@ describe('ReportsPage 月報表', () => {
     expect(screen.getByText(taipeiMonth(), { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
     expect(document.querySelector('input[type="month"]')).toBeNull();
-    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市' }));
-    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市', page: 1 }));
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
+    expect(monthly).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), page: 1 }));
+    expect(pages).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     expect(screen.getByText('SO-m1')).toBeInTheDocument();
     expect(screen.queryByText('SO-m0')).toBeNull();
     expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
@@ -316,12 +333,12 @@ describe('ReportsPage cashier buttons', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('shows each cashier email and keeps only that cashier on the daily and monthly reports', async () => {
+  it('shows a display name when set, otherwise the email, and keeps only that cashier', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
     vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([
-      { id: 'acct-b', email: 'clerk@example.com' },
-      { id: 'acct-a', email: 'cashier@example.com' },
+      { id: 'acct-b', email: 'clerk@example.com', name: '   ' },
+      { id: 'acct-a', email: 'cashier@example.com', name: '店長' },
     ]);
     const mine = order('a', '奇可門市');
     const theirs = { ...order('b', '奇可門市'), cashierId: 'acct-b' };
@@ -331,22 +348,26 @@ describe('ReportsPage cashier buttons', () => {
     const tabs = screen.getByTestId('report-cashier-tabs');
     await waitFor(() =>
       expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
-        '全部收銀員',
-        'cashier@example.com',
+        '所有收銀員',
+        '店長',
         'clerk@example.com',
       ])
     );
-    expect(within(tabs).getByRole('button', { name: '全部收銀員' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '所有收銀員' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'true');
     await screen.findByText('SO-a');
     expect(screen.getByText('SO-b')).toBeInTheDocument();
 
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有收銀員' }));
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'false'));
     fireEvent.click(within(tabs).getByRole('button', { name: 'clerk@example.com' }));
     await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
     expect(screen.getByText('SO-b')).toBeInTheDocument();
-    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: 'acct-b', storeName: '奇可門市' }));
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] }));
+    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
-    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: 'acct-b' })));
+    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] })));
     expect(screen.queryByText('SO-a')).toBeNull();
     expect(screen.getByText('SO-b')).toBeInTheDocument();
   });

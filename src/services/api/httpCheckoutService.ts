@@ -23,6 +23,17 @@ function setText(query: URLSearchParams, key: string, value: string | undefined)
   if (value) query.set(key, value);
 }
 
+/** 單值或陣列都重複附上。空白與 all 略過，讓「全部」維持不送參數。 */
+function appendMulti(query: URLSearchParams, key: string, value: string | readonly string[] | undefined): void {
+  if (value == null) return;
+  const raw = typeof value === 'string' ? [value] : [...value];
+  for (const item of raw) {
+    const text = item.trim();
+    if (!text || text === 'all') continue;
+    query.append(key, text);
+  }
+}
+
 function setAmount(query: URLSearchParams, key: string, value: number | undefined): void {
   if (typeof value === 'number' && Number.isFinite(value)) {
     query.set(key, String(value));
@@ -51,11 +62,9 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   setAmount(query, 'minAmount', params.minAmount);
   setAmount(query, 'maxAmount', params.maxAmount);
   if (params.status && params.status !== 'all') query.set('status', params.status);
-  setText(query, 'storeName', params.storeName?.trim());
-  if (params.paymentMethod && params.paymentMethod !== 'all') {
-    query.set('paymentMethod', params.paymentMethod);
-  }
-  setText(query, 'cashierId', params.cashierId?.trim());
+  appendMulti(query, 'storeName', params.storeName);
+  appendMulti(query, 'paymentMethod', params.paymentMethod);
+  appendMulti(query, 'cashierId', params.cashierId);
   return query;
 }
 
@@ -130,8 +139,8 @@ export class HttpCheckoutService implements ICheckoutService {
   async getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]> {
     const pageSize = Math.min(Math.max(1, Math.floor(limit)), ORDER_HISTORY_PAGE_SIZE);
     const query = new URLSearchParams({ page: '1', pageSize: String(pageSize) });
-    setText(query, 'storeName', options?.storeName?.trim());
-    setText(query, 'cashierId', options?.cashierId?.trim());
+    appendMulti(query, 'storeName', options?.storeName);
+    appendMulti(query, 'cashierId', options?.cashierId);
     // 後端依建立時間新到舊排序，第一頁就是最近的訂單。
     return readOrderPage(await httpClient.get<unknown>(`/checkout/orders?${query.toString()}`)).items;
   }
@@ -147,22 +156,18 @@ export class HttpCheckoutService implements ICheckoutService {
   async getDailyReport(params: DailyReportQuery): Promise<DailyReportTotals> {
     const query = new URLSearchParams();
     query.set('businessDate', params.businessDate);
-    setText(query, 'storeName', params.storeName?.trim());
-    if (params.paymentMethod && params.paymentMethod !== 'all') {
-      query.set('paymentMethod', params.paymentMethod);
-    }
-    setText(query, 'cashierId', params.cashierId?.trim());
+    appendMulti(query, 'storeName', params.storeName);
+    appendMulti(query, 'paymentMethod', params.paymentMethod);
+    appendMulti(query, 'cashierId', params.cashierId);
     return httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
   }
 
   async getMonthlyReport(params: MonthlyReportQuery): Promise<MonthlyReportTotals> {
     const query = new URLSearchParams();
     query.set('month', params.month);
-    setText(query, 'storeName', params.storeName?.trim());
-    if (params.paymentMethod && params.paymentMethod !== 'all') {
-      query.set('paymentMethod', params.paymentMethod);
-    }
-    setText(query, 'cashierId', params.cashierId?.trim());
+    appendMulti(query, 'storeName', params.storeName);
+    appendMulti(query, 'paymentMethod', params.paymentMethod);
+    appendMulti(query, 'cashierId', params.cashierId);
     return httpClient.get<MonthlyReportTotals>(`/checkout/reports/monthly?${query.toString()}`);
   }
 

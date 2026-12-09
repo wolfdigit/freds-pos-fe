@@ -8,7 +8,7 @@ import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
-import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } from '../reportStoreFilter';
+import { ALL_SELECTED, selectionQuery, type MultiSelection } from '../reportMultiFilter';
 
 /** 「有紀錄」日期捷徑只看最近這麼多筆訂單，不再抓全部歷史。 */
 const RECENT_ORDERS_FOR_DATE_CHIPS = 100;
@@ -29,16 +29,20 @@ export function monthQuery(month: string): { month: string } | null {
   return isYearMonth(month) ? { month } : null;
 }
 
-function storeParam(storeName: string | undefined): { storeName?: string } {
-  return storeName ? { storeName } : {};
+function multiParam(key: 'storeName' | 'paymentMethod' | 'cashierId', selection: MultiSelection) {
+  const values = selectionQuery(selection);
+  return values ? { [key]: values } : {};
 }
 
-function paymentParam(method: PaymentMethodType | 'all'): { paymentMethod?: PaymentMethodType } {
-  return method === 'all' ? {} : { paymentMethod: method };
-}
+type PaymentArgument = PaymentMethodType | readonly PaymentMethodType[] | 'all' | string | undefined;
 
-function cashierParam(cashierId: string): { cashierId?: string } {
-  return cashierId && cashierId !== 'all' ? { cashierId } : {};
+/** all = 不限付款；none = 整張報表清空；陣列 = 含其中任一種。 */
+function chosenPayments(method: PaymentArgument): PaymentMethodType[] | 'all' | 'none' {
+  if (method == null || method === 'all') return 'all';
+  const list = (Array.isArray(method) ? method : [method]).map(String);
+  const names = list.filter((item) => item !== '' && item !== 'all' && item !== '__none__');
+  if (names.length === 0) return list.includes('__none__') ? 'none' : 'all';
+  return names as PaymentMethodType[];
 }
 
 /**
@@ -82,8 +86,11 @@ export function emptyDailyReportTotals(date: string): DailyReportTotals {
 export function buildDailyReportSummary(
   dayOrders: CheckoutOrder[],
   selectedDate: string,
-  selectedPaymentMethod: PaymentMethodType | 'all' = 'all',
+  selectedPaymentMethod: PaymentArgument = 'all',
 ): DailyReportSummary {
+  const chosen = chosenPayments(selectedPaymentMethod);
+  if (chosen === 'none') dayOrders = [];
+  const allowedPayments = chosen === 'all' || chosen === 'none' ? null : new Set(chosen);
   let cashInflow = 0;
   let cashOutflow = 0;
   for (const order of dayOrders) {
@@ -116,10 +123,9 @@ export function buildDailyReportSummary(
     }
   }
 
-  const filteredOrders =
-    selectedPaymentMethod === 'all'
-      ? dayOrders
-      : dayOrders.filter((o) => o.payments.some((p) => p.type === selectedPaymentMethod));
+  const filteredOrders = allowedPayments
+    ? dayOrders.filter((o) => o.payments.some((p) => allowedPayments.has(p.type)))
+    : dayOrders;
 
   let totalRevenue = 0;
   let totalSoldQuantity = 0;
@@ -141,7 +147,7 @@ export function buildDailyReportSummary(
   let positivePaymentsSum = 0;
   for (const order of filteredOrders) {
     for (const p of order.payments) {
-      if (selectedPaymentMethod !== 'all' && p.type !== selectedPaymentMethod) {
+      if (allowedPayments && !allowedPayments.has(p.type)) {
         continue;
       }
       const current = paymentMap.get(p.type) || { count: 0, totalAmount: 0 };
@@ -192,15 +198,9 @@ export function useDailyReport() {
   const setReportTab = useUiStore((state) => state.setReportsSubTab);
   const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => taipeiMonth());
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType | 'all'>('all');
-  const [selectedCashierId, setSelectedCashierId] = useState('all');
-  // 門市篩選：預設登入門市（沒有登入門市時是所有門市總計）。換日期、付款方式時保留；
-  // 重新載入頁面或換登入門市時回到登入門市。
-  const [storeFilter, setStoreFilter] = useState<ReportStoreFilter>(() => defaultReportStoreFilter(loginStoreName));
-  useEffect(() => {
-    setStoreFilter(defaultReportStoreFilter(loginStoreName));
-  }, [loginStoreName]);
-  const storeName = reportStoreName(storeFilter);
+  const [storeSelection, setStoreSelection] = useState<MultiSelection>(ALL_SELECTED);
+  const [paymentSelection, setPaymentSelection] = useState<MultiSelection>(ALL_SELECTED);
+  const [cashierSelection, setCashierSelection] = useState<MultiSelection>(ALL_SELECTED);
 
   const [totals, setTotals] = useState<DailyReportTotals>(() => emptyDailyReportTotals(taipeiToday()));
   const [pageOrders, setPageOrders] = useState<CheckoutOrder[]>([]);
@@ -218,7 +218,7 @@ export function useDailyReport() {
   const loadedCountRef = useRef(0);
   const shownDayStore = useRef<string | undefined | null>(null);
   const shownRecentStore = useRef<string | undefined | null>(null);
-  const reportScope = `${storeName ?? ''}|${selectedCashierId}`;
+  const reportScope = JSON.stringify({ store: storeSelection, pay: paymentSelection, cashier: cashierSelection });
 
   const rememberPage = (next: number) => {
     pageRef.current = next;
@@ -238,10 +238,15 @@ export function useDailyReport() {
     const range = isMonthly ? monthQuery(selectedMonth) : businessDateQuery(selectedDate);
     const periodLabel = isMonthly ? selectedMonth : selectedDate;
     const filters = range
-      ? { ...range, ...storeParam(storeName), ...paymentParam(selectedPaymentMethod), ...cashierParam(selectedCashierId) }
+      ? {
+          ...range,
+          ...multiParam('storeName', storeSelection),
+          ...multiParam('paymentMethod', paymentSelection),
+          ...multiParam('cashierId', cashierSelection),
+        }
       : null;
     return { isMonthly, periodLabel, filters };
-  }, [selectedDate, selectedMonth, reportTab, storeName, selectedPaymentMethod, selectedCashierId]);
+  }, [selectedDate, selectedMonth, reportTab, storeSelection, paymentSelection, cashierSelection]);
 
   const loadDay = useCallback(async (options?: { quiet?: boolean }) => {
     const requestId = ++dayRequest.current;
@@ -333,7 +338,7 @@ export function useDailyReport() {
   const loadRecentOrders = useCallback(async () => {
     const requestId = ++recentRequest.current;
     try {
-      const recentOptions = { ...storeParam(storeName), ...cashierParam(selectedCashierId) };
+      const recentOptions = { ...multiParam('storeName', storeSelection), ...multiParam('cashierId', cashierSelection) };
       const orders = Object.keys(recentOptions).length > 0
         ? await checkoutService.getRecentOrders(RECENT_ORDERS_FOR_DATE_CHIPS, recentOptions)
         : await checkoutService.getRecentOrders(RECENT_ORDERS_FOR_DATE_CHIPS);
@@ -348,7 +353,7 @@ export function useDailyReport() {
         shownRecentStore.current = reportScope;
       }
     }
-  }, [reportScope, storeName, selectedCashierId]);
+  }, [reportScope, storeSelection, cashierSelection]);
 
   useEffect(() => {
     void loadDay();
@@ -424,8 +429,12 @@ export function useDailyReport() {
   }, [pageOrders, recentOrders]);
 
   return {
-    storeFilter,
-    setStoreFilter,
+    storeSelection,
+    setStoreSelection,
+    paymentSelection,
+    setPaymentSelection,
+    cashierSelection,
+    setCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,
@@ -433,10 +442,6 @@ export function useDailyReport() {
     setSelectedDate,
     selectedMonth,
     setSelectedMonth,
-    selectedPaymentMethod,
-    setSelectedPaymentMethod,
-    selectedCashierId,
-    setSelectedCashierId,
     summary,
     isLoading,
     isLoadingMore,

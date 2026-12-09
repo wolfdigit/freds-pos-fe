@@ -144,7 +144,7 @@ export class MockSystemService implements ISystemService {
   async listCashierChoices(): Promise<CashierChoice[]> {
     await simulateDelay(20, 60);
     return readMockAccounts()
-      .map((account) => ({ id: account.id, email: account.email }))
+      .map((account) => ({ id: account.id, email: account.email, name: account.name ?? null }))
       .sort((a, b) => a.email.localeCompare(b.email));
   }
 
