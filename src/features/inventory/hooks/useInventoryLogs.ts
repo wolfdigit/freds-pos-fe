@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { productService } from '@/services';
 import type { ExportParams } from '@/services/export/downloadExport';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import type { InventoryLocationDto, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { StoreDto } from '@/types/system';
 import { isYmd, shiftYmd, taipeiToday } from '@/utils/date';
@@ -131,7 +132,18 @@ export function logExportParams(query: {
 
 export type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
 
-export function useInventoryLogs(enabled: boolean) {
+/**
+ * 異動紀錄搜尋框的關鍵字與模式。放在不會隨分頁卸載的父層，
+ * 離開「庫存異動紀錄」再回來時兩者一起還原，不再依關鍵字內容推測模式。
+ */
+export interface PersistedLogSearch {
+  keyword: string;
+  mode: DualSearchMode;
+  setKeyword: (keyword: string) => void;
+  setMode: (mode: DualSearchMode) => void;
+}
+
+export function useInventoryLogs(enabled: boolean, persistedSearch?: PersistedLogSearch) {
   const loginStoreName = useSessionStore((s) => s.storeName).trim();
   const targetProduct = useUiStore((s) => s.inventoryLogProduct);
   const clearTargetProduct = useUiStore((s) => s.clearInventoryLogProduct);
@@ -146,8 +158,13 @@ export function useInventoryLogs(enabled: boolean) {
   // 「全部類型」是否包含結帳銷售／退貨。預設不勾選（排除銷售／退貨）。
   const [includeCheckout, setIncludeCheckout] = useState<boolean>(false);
   const [locationId, setLocationId] = useState<string>('');
-  const [keyword, setKeyword] = useState<string>('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
+  const [ownKeyword, setOwnKeyword] = useState<string>('');
+  const [ownMode, setOwnMode] = useState<DualSearchMode>('barcode');
+  const keyword = persistedSearch?.keyword ?? ownKeyword;
+  const setKeyword = persistedSearch?.setKeyword ?? setOwnKeyword;
+  const searchMode = persistedSearch?.mode ?? ownMode;
+  const setSearchMode = persistedSearch?.setMode ?? setOwnMode;
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>(() => keyword.trim());
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
@@ -159,6 +176,7 @@ export function useInventoryLogs(enabled: boolean) {
     if (!searchTarget) return;
     setKeyword(searchTarget.keyword);
     setDebouncedKeyword(searchTarget.keyword);
+    setSearchMode(searchTarget.mode);
     setCategory(searchTarget.category ?? 'all');
     setLocationId('');
     setStartDate('');
@@ -166,7 +184,7 @@ export function useInventoryLogs(enabled: boolean) {
     setDatePreset('all');
     if (searchTarget.storeName) setStoreFilter({ kind: 'store', storeName: searchTarget.storeName });
     clearSearchTarget();
-  }, [searchTarget, clearSearchTarget]);
+  }, [searchTarget, clearSearchTarget, setKeyword, setSearchMode]);
 
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -288,9 +306,10 @@ export function useInventoryLogs(enabled: boolean) {
     setLocationId('');
     setKeyword('');
     setDebouncedKeyword('');
+    setSearchMode('barcode');
     applyDatePreset('all');
     clearTargetProduct();
-  }, [applyDatePreset, clearTargetProduct]);
+  }, [applyDatePreset, clearTargetProduct, setKeyword, setSearchMode]);
 
   return {
     loginStoreName,
@@ -304,6 +323,8 @@ export function useInventoryLogs(enabled: boolean) {
     setLocationId,
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     startDate,
     endDate,
     datePreset,

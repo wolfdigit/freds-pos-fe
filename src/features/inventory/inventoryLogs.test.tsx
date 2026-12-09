@@ -195,7 +195,12 @@ describe('inventory logs subtab and filters', () => {
     const { useSessionStore } = await import('@/store/sessionStore');
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     const { useUiStore } = await import('@/store/uiStore');
-    useUiStore.setState({ activeTab: 'inventory', inventorySubTab: 'products', inventoryLogProduct: null });
+    useUiStore.setState({
+      activeTab: 'inventory',
+      inventorySubTab: 'products',
+      inventoryLogProduct: null,
+      inventoryLogSearch: null,
+    });
   });
 
   afterEach(() => {
@@ -245,7 +250,12 @@ describe('inventory logs subtab and filters', () => {
     const user = userEvent.setup();
     const { useUiStore } = await import('@/store/uiStore');
     const { InventoryPage } = await import('./InventoryPage');
-    useUiStore.getState().navigateToInventoryLog({ keyword: 'imp-abc123', category: 'import', storeName: '台南快閃店' });
+    useUiStore.getState().navigateToInventoryLog({
+      keyword: 'imp-abc123',
+      mode: 'text',
+      category: 'import',
+      storeName: '台南快閃店',
+    });
     render(<InventoryPage />);
 
     await waitFor(() => {
@@ -254,12 +264,67 @@ describe('inventory logs subtab and filters', () => {
       expect(last?.get('keyword')).toBe('imp-abc123');
       expect(last?.get('storeName')).toBe('台南快閃店');
     });
+    expect(screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).toHaveValue(
+      'imp-abc123'
+    );
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
     expect(await screen.findByText('匯入商品清單：商品資料-台南.xlsx', { exact: false })).toBeInTheDocument();
     expect(screen.getAllByText('匯入').length).toBeGreaterThanOrEqual(2);
     expect(useUiStore.getState().inventoryLogSearch).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '全部類型' }));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).not.toBe('import'));
+  });
+
+  it('keeps a letter-containing barcode prefill in barcode mode', async () => {
+    const { useUiStore } = await import('@/store/uiStore');
+    const { InventoryPage } = await import('./InventoryPage');
+    useUiStore.getState().navigateToInventoryLog({ keyword: 'ABC-12/3', mode: 'barcode' });
+    render(<InventoryPage />);
+
+    const barcode = await screen.findByPlaceholderText('掃描或輸入條碼...');
+    expect(barcode).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '文字搜尋' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
+  });
+
+  it('restores the log search keyword and mode together when returning to the tab', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const text = screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...');
+    await user.type(text, 'imp-abc123');
+    expect(text).toHaveValue('imp-abc123');
+
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+    expect(screen.queryByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    expect(screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).toHaveValue(
+      'imp-abc123'
+    );
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+  });
+
+  it('restores the product search mode with its keyword after visiting logs', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const text = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...');
+    await user.type(text, 'ABC-12/3');
+    expect(text).toHaveValue('ABC-12/3');
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+
+    expect(screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...')).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('掃描或輸入條碼...')).not.toBeInTheDocument();
   });
 
   it('lets 全部類型 include or exclude 銷售 / 退貨 via includeCheckout (default: excluded)', async () => {

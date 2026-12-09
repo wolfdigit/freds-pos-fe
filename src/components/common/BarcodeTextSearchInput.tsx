@@ -10,13 +10,22 @@ import {
 
 export type DualSearchMode = 'barcode' | 'text';
 
+/**
+ * 把關鍵字預填進雙模式搜尋框時，模式必須由呼叫端指定。
+ * 條碼可以含英數與符號，不能再依「有沒有非數字」推測是文字搜尋。
+ */
+export interface DualSearchPrefill {
+  keyword: string;
+  mode: DualSearchMode;
+}
+
 export interface BarcodeTextSearchInputProps {
   id?: string;
   ariaLabel?: string;
   value: string;
   onChange: (value: string) => void;
   onEnter?: () => void;
-  /** 受控模式（選填）；未傳入時由元件內部自動依值與按鈕管理。 */
+  /** 受控模式（選填）。未傳入時預設條碼模式，只由「文字搜尋／取消」切換，不依關鍵字內容推測。 */
   mode?: DualSearchMode;
   onModeChange?: (mode: DualSearchMode) => void;
   /** 按下「取消」切回條碼模式時的額外回呼（預設已會呼叫 onChange('')）。 */
@@ -62,9 +71,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
     const barcodeRef = useRef<HTMLInputElement>(null);
     const textRef = useRef<HTMLInputElement>(null);
 
-    const [uncontrolledMode, setUncontrolledMode] = useState<DualSearchMode>(() =>
-      value && /[^0-9]/.test(value) ? 'text' : 'barcode'
-    );
+    const [uncontrolledMode, setUncontrolledMode] = useState<DualSearchMode>('barcode');
     const mode = controlledMode ?? uncontrolledMode;
     const isTextMode = mode === 'text';
 
@@ -96,23 +103,8 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
 
     const [imeWarning, setImeWarning] = useState(false);
     const [barcodeCompositionDraft, setBarcodeCompositionDraft] = useState<string | null>(null);
-    const lastEmittedValueRef = useRef(value);
-
-    // 若外部主動帶入含非數字的關鍵字（例如從匯入完成跳轉 `imp-abc123` 或退貨預填 `AA-100`，而非本元件內部輸入造成），自動展開為文字模式；外部清空時亦支援受控同步。
-    useEffect(() => {
-      if (value !== lastEmittedValueRef.current) {
-        lastEmittedValueRef.current = value;
-        if (value && /[^0-9]/.test(value) && mode === 'barcode') {
-          if (controlledMode === undefined) {
-            setUncontrolledMode('text');
-          }
-          onModeChange?.('text');
-        }
-      }
-    }, [value, mode, controlledMode, onModeChange]);
 
     const emitChange = (nextVal: string) => {
-      lastEmittedValueRef.current = nextVal;
       onChange(nextVal);
     };
 
