@@ -131,7 +131,7 @@ interface CartItemRowProps {
   /** 銷售列的「點數折抵 $360」勾選框。退貨列不傳。 */
   pointsDiscount?: {
     applied: boolean;
-    /** 有值時勾選框停用，並顯示這個原因（例如「此商品已有點數折抵項」）。 */
+    /** 有值時勾選框停用，並顯示這個原因（例如「已有點數折抵項」）。 */
     disabledReason?: string;
     /** 停用狀態下點擊時呼叫（例如高亮該商品的點數折抵列）。 */
     onDisabledClick?: () => void;
@@ -140,7 +140,7 @@ interface CartItemRowProps {
   /** 銷售列的「預購取貨」勾選框：勾選後分出 1 件，這一列從門市的預購保留地點扣庫存。退貨列不傳。 */
   preorderPickup?: {
     checked: boolean;
-    /** 有值時勾選框停用，並顯示這個原因（例如「此商品已有預購取貨項」）。 */
+    /** 有值時勾選框停用，並顯示這個原因（例如「已有預購取貨項」）。 */
     disabledReason?: string;
     /** 停用狀態下點擊時呼叫（例如高亮該商品的預購取貨列）。 */
     onDisabledClick?: () => void;

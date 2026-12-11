@@ -57,13 +57,13 @@ describe('CartItemRow 預購取貨', () => {
         onUpdateQuantity={vi.fn()}
         onUpdatePrice={vi.fn()}
         onRemove={vi.fn()}
-        preorderPickup={{ checked: false, disabledReason: '此商品已有預購取貨項', onDisabledClick, onToggle: vi.fn() }}
+        preorderPickup={{ checked: false, disabledReason: '已有預購取貨項', onDisabledClick, onToggle: vi.fn() }}
       />
     );
     expect(screen.queryByRole('checkbox', { name: '預購取貨' })).toBeNull();
-    const box = screen.getByRole('checkbox', { name: /此商品已有預購取貨項/ });
+    const box = screen.getByRole('checkbox', { name: /已有預購取貨項/ });
     expect(box).toBeDisabled();
-    await userEvent.click(screen.getByText('（此商品已有預購取貨項）'));
+    await userEvent.click(screen.getByText('（已有預購取貨項）'));
     expect(onDisabledClick).toHaveBeenCalled();
   });
 

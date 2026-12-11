@@ -426,12 +426,12 @@ export function CheckoutPage() {
                   const pointsDisabledReason = productPointsLine
                     ? productPointsLine.preorderPickup
                       ? '已有點數+預購項'
-                      : '此商品已有點數折抵項'
+                      : '已有點數折抵項'
                     : undefined;
                   const preorderDisabledReason = productPreorderLine
                     ? productPreorderLine.pointsDiscountApplied
                       ? '已有點數+預購項'
-                      : '此商品已有預購取貨項'
+                      : '已有預購取貨項'
                     : undefined;
                   const lineId = item.lineId ?? '';
 

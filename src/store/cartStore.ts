@@ -146,7 +146,7 @@ interface CartStore {
   /** 記錄各商品最近一次自動合併的遞增序號（productId -> seq），支援多筆商品同時各自獨立倒數提醒。 */
   highlightTokens: Record<string, number>;
   clearHighlightedProduct: (id: string, token?: number) => void;
-  /** 依 lineId 短暫高亮某一列（例如點擊「此商品已有點數折抵項」時標示點數列）。 */
+  /** 依 lineId 短暫高亮某一列（例如點擊「已有點數折抵項」時標示點數列）。 */
   highlightLineTokens: Record<string, number>;
   highlightLine: (lineId: string) => void;
   clearHighlightedLine: (lineId: string, token?: number) => void;
