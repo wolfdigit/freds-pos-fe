@@ -425,12 +425,12 @@ export function CheckoutPage() {
                   const productPreorderLine = findConflictingFlagLine(salesItems, item, 'preorder');
                   const pointsDisabledReason = productPointsLine
                     ? productPointsLine.preorderPickup
-                      ? '此商品已有點數折抵＋預購取貨項'
+                      ? '已有點數+預購項'
                       : '此商品已有點數折抵項'
                     : undefined;
                   const preorderDisabledReason = productPreorderLine
                     ? productPreorderLine.pointsDiscountApplied
-                      ? '此商品已有點數折抵＋預購取貨項'
+                      ? '已有點數+預購項'
                       : '此商品已有預購取貨項'
                     : undefined;
                   const lineId = item.lineId ?? '';

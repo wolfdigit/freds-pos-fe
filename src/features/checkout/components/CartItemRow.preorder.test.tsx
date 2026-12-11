@@ -67,6 +67,21 @@ describe('CartItemRow 預購取貨', () => {
     expect(onDisabledClick).toHaveBeenCalled();
   });
 
+  it('shows the shortened combined-row reason in the same parentheses', async () => {
+    render(
+      <CartItemRow
+        item={base}
+        index={1}
+        onUpdateQuantity={vi.fn()}
+        onUpdatePrice={vi.fn()}
+        onRemove={vi.fn()}
+        preorderPickup={{ checked: false, disabledReason: '已有點數+預購項', onToggle: vi.fn() }}
+      />
+    );
+    expect(screen.getByText('（已有點數+預購項）')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /已有點數\+預購項/ })).toBeDisabled();
+  });
+
   it('is not rendered when the prop is omitted', () => {
     render(<CartItemRow item={base} index={1} onUpdateQuantity={vi.fn()} onUpdatePrice={vi.fn()} onRemove={vi.fn()} />);
     expect(screen.queryByRole('checkbox', { name: '預購取貨' })).toBeNull();
