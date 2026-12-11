@@ -179,15 +179,6 @@ describe('ReportsPage 點數折抵', () => {
     render(<ReportsPage />);
     await screen.findByText('SO-points');
 
-    // 摘要列：先點數折抵再折讓（400 元點數折抵後再改成 0 → 實收 0，點數 360、折讓 40）
-    const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
-    const stripLabels = [...strip.querySelectorAll('.text-zinc-400')].map((el) => el.textContent);
-    expect(stripLabels.indexOf('點數折抵')).toBeGreaterThanOrEqual(0);
-    expect(stripLabels.indexOf('點數折抵')).toBeLessThan(stripLabels.indexOf('折讓'));
-    expect(within(strip).getByText('NT$ 360')).toBeInTheDocument();
-    expect(within(strip).getByText('NT$ 40')).toBeInTheDocument();
-    expect(within(strip).queryByText(/^-NT\$/)).toBeNull();
-
     const orderRow = screen.getByText('SO-points').closest('tr') as HTMLElement;
     const orderAddons = [...orderRow.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
     expect(orderAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
@@ -235,9 +226,6 @@ describe('ReportsPage 點數折抵', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-markup');
-
-    const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
-    expect(within(strip).getByText('−NT$ 40')).toBeInTheDocument();
 
     const orderRow = screen.getByText('SO-markup').closest('tr') as HTMLElement;
     expect(within(orderRow).getByText('折讓 −NT$ 40')).toBeInTheDocument();
@@ -478,7 +466,7 @@ describe('ReportsPage 點數兌換報表', () => {
     // 全選時按某一付款方式會改成「只選那一個」；用非現金篩掉示範訂單，確認點數連結會保留篩選。
     fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' }));
     await waitFor(() => expect(screen.queryByText('SO-sale')).toBeNull());
-    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
     expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
     expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('input[type="date"]')).not.toBeNull();
@@ -517,14 +505,14 @@ describe('ReportsPage 點數兌換報表', () => {
 
     render(<ReportsPage />);
     expect(await screen.findByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
-    expect(screen.getByTestId('points-discount-strip-link')).toHaveTextContent('NT$ 0');
-    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    expect(screen.getByTestId('points-discount-footer-link')).toHaveTextContent('點數折抵 NT$ 0');
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
     expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
     expect(screen.getByTestId('points-redemption-returned-quantity')).toHaveTextContent('0');
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
     expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
     expect(screen.getByText('當月沒有點數兌換')).toBeInTheDocument();
   });

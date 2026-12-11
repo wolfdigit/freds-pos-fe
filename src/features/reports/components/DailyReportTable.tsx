@@ -72,8 +72,6 @@ export function DailyReportTable({
   onLoadMore,
   onOpenPoints,
 }: DailyReportTableProps) {
-  // 底部加總列的說明欄跨到「品項摘要」為止；多一欄門市時多跨一欄。
-  const labelSpan = showStoreColumn ? 5 : 4;
   const [selectedOrder, setSelectedOrder] = useState<CheckoutOrder | null>(null);
   const [editingPayments, setEditingPayments] = useState(false);
   const userRole = useSessionStore((state) => state.userRole);
@@ -122,14 +120,9 @@ export function DailyReportTable({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-800/80 bg-zinc-950/40 px-3 py-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-zinc-100">結帳與退換貨明細清單</span>
-          <span className="rounded-full border border-cyan-500/20 bg-cyan-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-300">
-            共 {pageTotal} 筆紀錄
+          <span className="font-mono text-xs text-zinc-400" data-testid="report-load-progress">
+            已載入 {orders.length} / {pageTotal} 筆
           </span>
-          {pageTotal > 0 && orders.length < pageTotal && (
-            <span className="font-mono text-xs text-zinc-400" data-testid="report-load-progress">
-              已載入 {orders.length} / {pageTotal} 筆
-            </span>
-          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="font-mono text-xs text-zinc-400">
@@ -137,13 +130,6 @@ export function DailyReportTable({
           </div>
         </div>
       </div>
-
-      <ReportSummaryStrip
-        summary={summary}
-        filtered={selectedPaymentMethod !== 'all'}
-        periodKind={periodKind}
-        onOpenPoints={onOpenPoints}
-      />
 
       {orders.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center px-4">
@@ -183,18 +169,16 @@ export function DailyReportTable({
                 {showStoreColumn && <th className="w-[8%] whitespace-nowrap px-2 py-1">門市</th>}
                 <th className={`${showStoreColumn ? 'w-[10%]' : 'w-[11%]'} whitespace-nowrap px-2 py-1`}>時間 / 收銀員</th>
                 <th className={`${showStoreColumn ? 'w-[11%]' : 'w-[12%]'} whitespace-nowrap px-2 py-1`}>顧客 / 會員</th>
-                <th className={`${showStoreColumn ? 'w-[16%]' : 'w-[20%]'} whitespace-nowrap px-2 py-1`}>品項摘要</th>
-                <th className={`${showStoreColumn ? 'w-[14%]' : 'w-[16%]'} whitespace-nowrap px-2 py-1`}>付款方式與金額</th>
-                <th className="w-[8%] whitespace-nowrap px-2 py-1 text-center">退貨件數</th>
-                <th className="w-[11%] whitespace-nowrap px-2 py-1 text-right">訂單總額</th>
-                <th className={`${showStoreColumn ? 'w-[10%]' : 'w-[8%]'} whitespace-nowrap px-2 py-1 text-center`}>操作</th>
+                <th className={`${showStoreColumn ? 'w-[17%]' : 'w-[20%]'} whitespace-nowrap px-2 py-1`}>品項摘要</th>
+                <th className={`${showStoreColumn ? 'w-[16%]' : 'w-[18%]'} whitespace-nowrap px-2 py-1`}>付款方式與金額</th>
+                <th className="w-[12%] whitespace-nowrap px-2 py-1 text-right">訂單總額</th>
+                <th className="w-[12%] px-2 py-1 text-center">查看明細</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60 font-sans">
               {orders.map((order) => {
                 const timeStr = formatDateTime(order.createdAt).split(' ')[1] || order.createdAt;
                 const returnItems = order.items.filter((i) => i.quantity < 0);
-                const returnQtyTotal = returnItems.reduce((s, i) => s + Math.abs(i.quantity), 0);
                 const isReturnOrder = returnItems.length > 0;
                 const { discount, points } = reportDiscountSplit(order);
 
@@ -258,7 +242,6 @@ export function DailyReportTable({
                               }`}
                               title={item.name}
                             >
-                              {item.quantity < 0 && '🔄 [退貨] '}
                               {item.name}
                             </span>
                             <span
@@ -283,17 +266,6 @@ export function DailyReportTable({
                       {renderPaymentBadges(order.payments)}
                     </td>
 
-                    {/* 退貨件數 */}
-                    <td className="px-2 py-1 text-center">
-                      {returnQtyTotal > 0 ? (
-                        <span className="inline-flex items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/20 px-1.5 py-0 font-mono text-[11px] font-bold leading-4 text-rose-300">
-                          -{returnQtyTotal} 件
-                        </span>
-                      ) : (
-                        <span className="font-mono text-xs text-zinc-500">0</span>
-                      )}
-                    </td>
-
                     {/* 訂單總額 */}
                     <td className="px-2 py-1 text-right font-mono">
                       <div
@@ -315,15 +287,16 @@ export function DailyReportTable({
                       )}
                     </td>
 
-                    {/* 操作按鈕 */}
                     <td className="whitespace-nowrap px-2 py-1 text-center">
                       <Button
                         size="sm"
                         variant="secondary"
+                        aria-label="查看明細"
+                        title="查看明細"
                         onClick={() => setSelectedOrder(order)}
-                        className="whitespace-nowrap px-2.5 py-1 text-xs font-semibold"
+                        className="whitespace-nowrap px-2 py-1 text-sm leading-none"
                       >
-                        查看明細
+                        🔍︎
                       </Button>
                     </td>
                   </tr>
@@ -366,14 +339,16 @@ export function DailyReportTable({
             />
           )}
         </div>
-        {/* 付款加總與當日結算貼在內容區底部；明細不夠高時，空白留在最後一列和這裡之間。 */}
-        <div className="shrink-0 bg-zinc-950 shadow-[0_-2px_4px_rgba(0,0,0,0.45)]">
-          <table className="w-full border-collapse font-sans">
-            <tbody>
-              {/* 各付款方式加總收成一列，避免每種付款各佔一列把明細擠掉。 */}
-              {summary.paymentStats.length > 0 && (
-                <tr className="bg-zinc-900 [&>td]:bg-zinc-900 [&>td]:shadow-[inset_0_-1px_0_theme(colors.zinc.800)]">
-                  <td colSpan={labelSpan + 4} className="px-2 py-0.5">
+        </div>
+      )}
+
+      {/* 付款加總與當日結算貼在內容區底部；沒有明細時也留著，點數折抵仍可從這裡打開。 */}
+      <div className="shrink-0 bg-zinc-950 shadow-[0_-2px_4px_rgba(0,0,0,0.45)]">
+        <table className="w-full border-collapse font-sans">
+          <tbody>
+            {summary.paymentStats.length > 0 && (
+              <tr className="bg-zinc-900 [&>td]:bg-zinc-900 [&>td]:shadow-[inset_0_-1px_0_theme(colors.zinc.800)]">
+                <td className="px-2 py-0.5">
                     <div className="flex w-full min-w-0 items-stretch gap-1">
                       {summary.paymentStats.map((stat) => {
                         let accent = 'border-l-zinc-500';
@@ -410,7 +385,7 @@ export function DailyReportTable({
 
               {/* 當日結算總計列 */}
               <tr className="bg-zinc-950 font-bold [&>td]:bg-zinc-950 [&>td]:shadow-[inset_0_1px_0_theme(colors.zinc.700)]">
-                <td colSpan={labelSpan + 4} className="px-3 py-1.5">
+                <td className="px-3 py-1.5">
                   {/* 1536 維持單列；更窄時才換行，避免總計被切出畫面。 */}
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-[1536px]:flex-nowrap">
                     <div className="flex flex-wrap items-center gap-2">
@@ -421,19 +396,10 @@ export function DailyReportTable({
                       <span className="whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-sm leading-5 text-zinc-300">
                         正數銷售: <strong className="text-zinc-100">{summary.totalSoldQuantity}</strong> 件
                       </span>
-                      <span className="whitespace-nowrap font-mono text-sm font-medium text-zinc-300">
-                        共 {summary.paymentStats.length} 種付款管道
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-sm font-extrabold leading-5 text-rose-300">
+                        <span>退貨: {summary.totalReturnedQuantity > 0 ? `-${summary.totalReturnedQuantity} 件` : '0 件'}</span>
+                        <span>退款 {formatCurrency(summary.cashOutflow)}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-950/40 px-2 py-0.5 font-mono text-sm font-extrabold leading-5 text-rose-300">
-                        退貨: {summary.totalReturnedQuantity > 0 ? `-${summary.totalReturnedQuantity} 件` : '0 件'}
-                      </span>
-                      {(summary.cashInflow > 0 || summary.cashOutflow > 0) && (
-                        <span className="whitespace-nowrap font-mono text-sm font-medium text-zinc-300">
-                          (收現 <span className="text-emerald-400">+{formatCurrency(summary.cashInflow)}</span>
-                          {' / '}
-                          退款 <span className="text-rose-400">-{formatCurrency(summary.cashOutflow)}</span>)
-                        </span>
-                      )}
                     </div>
                     <div className="ml-auto flex flex-wrap items-baseline justify-end gap-x-2.5">
                       <span className="whitespace-nowrap text-sm font-medium text-zinc-300">總營業額 (實收淨額)</span>
@@ -463,9 +429,7 @@ export function DailyReportTable({
               </tr>
             </tbody>
           </table>
-        </div>
-        </div>
-      )}
+      </div>
 
       {/* 原始單據明細彈窗 */}
       <OrderDetailModal
@@ -485,97 +449,6 @@ export function DailyReportTable({
           setSelectedOrder(updated);
           void onOrderUpdated?.();
         }}
-      />
-    </div>
-  );
-}
-
-interface ReportSummaryStripProps {
-  summary: DailyReportSummary;
-  /** 有選付款方式時，退貨與現金仍是全天數字，要標示出來。 */
-  filtered: boolean;
-}
-
-function SummaryCell({
-  label,
-  value,
-  sub,
-  valueClassName,
-  onClick,
-  testId,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  valueClassName?: string;
-  onClick?: () => void;
-  testId?: string;
-}) {
-  const inner = (
-    <>
-      <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">{label}</div>
-      <div className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${valueClassName ?? 'text-zinc-100'}`}>{value}</div>
-      {sub && <div className="mt-0.5 truncate whitespace-nowrap font-mono text-[10px] leading-none text-zinc-400" title={sub}>{sub}</div>}
-    </>
-  );
-  if (!onClick) {
-    return <div className="min-w-0 px-2 py-0.5">{inner}</div>;
-  }
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      className="min-w-0 cursor-pointer border-0 bg-transparent px-2 py-0.5 text-left hover:underline underline-offset-2"
-    >
-      {inner}
-    </button>
-  );
-}
-
-function ReportSummaryStrip({
-  summary,
-  filtered,
-  periodKind = 'day',
-  onOpenPoints,
-}: ReportSummaryStripProps & { periodKind?: 'day' | 'month'; onOpenPoints?: () => void }) {
-  const wholeDay = filtered ? (periodKind === 'month' ? '（全月）' : '（全天）') : '';
-  return (
-    <div className="grid shrink-0 grid-cols-7 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 overflow-x-auto">
-      <SummaryCell label="營業額" value={formatCurrency(summary.totalRevenue)} valueClassName="text-cyan-300" />
-      <SummaryCell label="訂單數" value={`${summary.totalOrdersCount} 筆`} />
-      <SummaryCell label="銷售件數" value={`${summary.totalSoldQuantity} 件`} />
-      <SummaryCell
-        label="點數折抵"
-        value={
-          summary.totalPointsDiscountAmount !== 0
-            ? reportAddonAmount(summary.totalPointsDiscountAmount)
-            : formatCurrency(0)
-        }
-        valueClassName={summary.totalPointsDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
-        onClick={onOpenPoints}
-        testId="points-discount-strip-link"
-      />
-      <SummaryCell
-        label="折讓"
-        value={
-          summary.totalDiscountAmount !== 0
-            ? reportAddonAmount(summary.totalDiscountAmount)
-            : formatCurrency(0)
-        }
-        valueClassName={summary.totalDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
-      />
-      <SummaryCell
-        label={`退貨${wholeDay}`}
-        value={`${summary.totalReturnedQuantity} 件 / ${summary.totalReturnOrdersCount} 單`}
-        sub={`退款 ${formatCurrency(summary.totalRefundAmount)}`}
-        valueClassName={summary.totalReturnedQuantity > 0 ? 'text-rose-300' : 'text-zinc-100'}
-      />
-      <SummaryCell
-        label={`現金淨額${wholeDay}`}
-        value={formatCurrency(summary.totalCashAmount)}
-        sub={`流入 +${formatCurrency(summary.cashInflow)} / 流出 -${formatCurrency(summary.cashOutflow)}`}
-        valueClassName="text-emerald-300"
       />
     </div>
   );

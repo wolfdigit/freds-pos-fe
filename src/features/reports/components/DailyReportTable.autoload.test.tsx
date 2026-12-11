@@ -60,7 +60,7 @@ describe('DailyReportTable auto-load', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows loaded progress next to the total pill, appends on scroll, and hides progress when complete', async () => {
+  it('shows how many rows are loaded, appends on scroll, and keeps the count when complete', async () => {
     const onLoadMore = vi.fn();
     const first = Array.from({ length: 50 }, (_, index) => order(index + 1));
     const { rerender } = render(
@@ -77,7 +77,7 @@ describe('DailyReportTable auto-load', () => {
       />,
     );
 
-    expect(screen.getByText('共 70 筆紀錄')).toBeInTheDocument();
+    expect(screen.queryByText('共 70 筆紀錄')).toBeNull();
     expect(screen.getByTestId('report-load-progress')).toHaveTextContent('已載入 50 / 70 筆');
     expect(screen.queryByRole('button', { name: '上一頁' })).toBeNull();
     expect(screen.queryByTestId('daily-report-pager')).toBeNull();
@@ -100,12 +100,12 @@ describe('DailyReportTable auto-load', () => {
         onLoadMore={onLoadMore}
       />,
     );
-    expect(screen.getByText('共 70 筆紀錄')).toBeInTheDocument();
-    expect(screen.queryByTestId('report-load-progress')).toBeNull();
+    expect(screen.queryByText('共 70 筆紀錄')).toBeNull();
+    expect(screen.getByTestId('report-load-progress')).toHaveTextContent('已載入 70 / 70 筆');
     expect(noActiveAutoLoadObserver()).toBe(true);
   });
 
-  it('hides progress when the first page already has every row, and shows retry after a failed load', async () => {
+  it('shows a full first page as loaded, and shows retry after a failed load', async () => {
     const onLoadMore = vi.fn();
     const few = [order(1), order(2), order(3), order(4), order(5)];
     const { rerender } = render(
@@ -121,8 +121,8 @@ describe('DailyReportTable auto-load', () => {
         onLoadMore={onLoadMore}
       />,
     );
-    expect(screen.getByText('共 5 筆紀錄')).toBeInTheDocument();
-    expect(screen.queryByTestId('report-load-progress')).toBeNull();
+    expect(screen.queryByText('共 5 筆紀錄')).toBeNull();
+    expect(screen.getByTestId('report-load-progress')).toHaveTextContent('已載入 5 / 5 筆');
 
     const first = Array.from({ length: 50 }, (_, index) => order(index + 1));
     rerender(
