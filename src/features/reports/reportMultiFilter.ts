@@ -19,17 +19,34 @@ export function isItemOn(selection: MultiSelection, id: string, ids: readonly st
   return selection.ids.includes(id);
 }
 
-/** 全亮時改成全關；否則全部亮起。 */
-export function toggleAll(selection: MultiSelection, ids: readonly string[]): MultiSelection {
-  return isAllOn(selection, ids) ? { kind: 'none' } : { kind: 'all' };
+/** 「所有…」只負責全選；已經全選時再按不會變成全空。 */
+export function toggleAll(_selection: MultiSelection, _ids: readonly string[]): MultiSelection {
+  return { kind: 'all' };
 }
 
-/** 個別開關。選滿已知選項時回到 all，一個都不剩時是 none。 */
+/**
+ * 個別開關。全選時按某一個，改成只選那一個。
+ * 取消到一個都不剩時回到全選，篩選不會變成全空。選滿已知選項時也回到 all。
+ */
 export function toggleOne(selection: MultiSelection, id: string, ids: readonly string[]): MultiSelection {
-  const current = selection.kind === 'all' ? [...ids] : selection.kind === 'none' ? [] : [...selection.ids];
+  if (isAllOn(selection, ids)) return normalizeSome([id], ids);
+  const current = selection.kind === 'none' ? [] : selection.kind === 'all' ? [...ids] : [...selection.ids];
   const without = current.filter((item) => item !== id);
   const next = current.includes(id) ? without : [...without, id];
+  if (next.filter((item) => ids.includes(item)).length === 0) return { kind: 'all' };
   return normalizeSome(next, ids);
+}
+
+/** 門市篩選預設：有登入門市時只選該門市；沒選登入門市時全選。 */
+export function defaultStoreSelection(loginStoreName: string): MultiSelection {
+  const login = loginStoreName.trim();
+  return login ? { kind: 'some', ids: [login] } : { kind: 'all' };
+}
+
+/** 收銀員篩選預設：目前登入帳號在收銀員清單裡時只選自己，否則全選。 */
+export function defaultCashierSelection(currentUserId: string, cashierIds: readonly string[]): MultiSelection {
+  const me = currentUserId.trim();
+  return me && cashierIds.includes(me) ? { kind: 'some', ids: [me] } : { kind: 'all' };
 }
 
 /** 清單變了之後，拿掉已經不存在的 id。all / none 不動。 */

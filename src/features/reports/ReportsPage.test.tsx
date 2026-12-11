@@ -39,7 +39,7 @@ describe('ReportsPage store buttons', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('puts 所有門市 first, lights every store, and shows the store column until only one store stays on', async () => {
+  it('puts 所有門市 first, starts on the login store, and shows the store column until only one store stays on', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('台南快閃店'), store('奇可門市')]);
     const { daily } = stubDailyReportApis([
@@ -57,31 +57,59 @@ describe('ReportsPage store buttons', () => {
         '台南快閃店',
       ])
     );
-    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+    // 預設只選登入門市。
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
     await screen.findByText('SO-a');
+    expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull();
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
+    expect(screen.queryByText('SO-b')).toBeNull();
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
+    await screen.findByText('SO-b');
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
     expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     // 對不到現有門市的舊訂單門市留空，不顯示 branchName / branchId。
     expect(screen.getAllByTestId('report-order-store').map((cell) => cell.textContent).sort()).toEqual(['', '台南快閃店', '奇可門市']);
     expect(screen.queryByText(/台北旗艦店|branch-store/)).toBeNull();
 
+    // 「所有門市」已全選時再按不會變成全空。
     fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
-    await waitFor(() => expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'false'));
-    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
-    await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
-    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['__none__'] }));
-
-    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
-    await screen.findByText('SO-b');
     expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('SO-b')).toBeInTheDocument();
 
+    // 全選時按奇可門市，改成只選奇可門市。
     fireEvent.click(within(tabs).getByRole('button', { name: '奇可門市' }));
     await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
     expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('SO-a')).toBeInTheDocument();
+    expect(screen.queryByText('SO-b')).toBeNull();
+
+    // 只有兩間門市：再加上台南快閃店就等於全選。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await screen.findByText('SO-b');
+    expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 全選時按台南快閃店，改成只選台南快閃店。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
     expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByText('SO-a')).toBeNull();
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    // 取消最後一個時回到全選，不會變成全空。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await screen.findByText('SO-a');
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
     expect(screen.getByText('SO-b')).toBeInTheDocument();
 
     const rowOf = (orderNumber: string) => screen.getByText(orderNumber).closest('tr') as HTMLElement;
@@ -255,9 +283,9 @@ describe('ReportsPage 月報表', () => {
     expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
     expect(document.querySelector('input[type="month"]')).toBeNull();
     expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
-    expect(monthly).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
     expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), page: 1 }));
-    expect(pages).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
     expect(screen.getByText('SO-m1')).toBeInTheDocument();
     expect(screen.queryByText('SO-m0')).toBeNull();
     expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
@@ -358,13 +386,15 @@ describe('ReportsPage cashier buttons', () => {
     await screen.findByText('SO-a');
     expect(screen.getByText('SO-b')).toBeInTheDocument();
 
+    // 全選時按「所有收銀員」不會變成全空。
     fireEvent.click(within(tabs).getByRole('button', { name: '所有收銀員' }));
-    await waitFor(() => expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'false'));
+    expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'true');
+    // 全選時按某一個收銀員，改成只選那一個。
     fireEvent.click(within(tabs).getByRole('button', { name: 'clerk@example.com' }));
     await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
     expect(screen.getByText('SO-b')).toBeInTheDocument();
     expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] }));
-    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] })));

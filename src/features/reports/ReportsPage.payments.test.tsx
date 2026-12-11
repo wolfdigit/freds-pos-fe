@@ -106,6 +106,7 @@ describe('ReportsPage 更改付款方式', () => {
     stubDailyReportApis([order('t', '台南門市')]);
 
     render(<ReportsPage />);
+    fireEvent.click(within(screen.getByTestId('report-store-tabs')).getByRole('button', { name: '所有門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     expect(await screen.findByText(/銷售時間：/)).toBeInTheDocument();
@@ -119,6 +120,7 @@ describe('ReportsPage 更改付款方式', () => {
     stubDailyReportApis([order('t', '台南門市')]);
 
     const { container } = render(<ReportsPage />);
+    fireEvent.click(within(screen.getByTestId('report-store-tabs')).getByRole('button', { name: '所有門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     const dialog = await screen.findByRole('dialog');

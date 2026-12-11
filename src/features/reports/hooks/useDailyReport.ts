@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { checkoutService } from '@/services';
+import { useState, useEffect, useMemo, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import { checkoutService, systemService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
 import type { DailyReportSummary, DailyReportTotals, PaymentMethodStat } from '@/types/report';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
@@ -8,7 +8,7 @@ import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
-import { ALL_SELECTED, selectionQuery, type MultiSelection } from '../reportMultiFilter';
+import { ALL_SELECTED, defaultCashierSelection, defaultStoreSelection, pruneSelection, selectionQuery, type MultiSelection } from '../reportMultiFilter';
 
 /** 「有紀錄」日期捷徑只看最近這麼多筆訂單，不再抓全部歷史。 */
 const RECENT_ORDERS_FOR_DATE_CHIPS = 100;
@@ -198,9 +198,46 @@ export function useDailyReport() {
   const setReportTab = useUiStore((state) => state.setReportsSubTab);
   const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => taipeiMonth());
-  const [storeSelection, setStoreSelection] = useState<MultiSelection>(ALL_SELECTED);
+  // 門市預設只選登入門市（沒選門市時全選）；開啟報表頁時決定一次，之後使用者改的選擇不會被蓋掉。
+  const [storeSelection, setStoreSelection] = useState<MultiSelection>(() => defaultStoreSelection(loginStoreName));
   const [paymentSelection, setPaymentSelection] = useState<MultiSelection>(ALL_SELECTED);
-  const [cashierSelection, setCashierSelection] = useState<MultiSelection>(ALL_SELECTED);
+  const [cashierSelection, setCashierSelectionState] = useState<MultiSelection>(ALL_SELECTED);
+  // 收銀員預設要等收銀員清單讀完才知道自己在不在清單裡；決定前先不查報表，避免先閃出全部收銀員的資料。
+  const [cashierDefaultPending, setCashierDefaultPending] = useState(true);
+  const cashierTouched = useRef(false);
+  const setCashierSelection = useCallback<Dispatch<SetStateAction<MultiSelection>>>((next) => {
+    cashierTouched.current = true;
+    setCashierSelectionState(next);
+  }, []);
+
+  /** 清單變動後拿掉已不存在的收銀員；不算使用者操作。 */
+  const pruneCashierSelection = useCallback((ids: readonly string[]) => {
+    setCashierSelectionState((current) => {
+      const pruned = pruneSelection(current, ids);
+      // 選到的收銀員都已不在清單時，回到全選，不讓篩選變成全空。
+      return pruned.kind === 'none' && current.kind === 'some' ? ALL_SELECTED : pruned;
+    });
+  }, []);
+
+  // 收銀員預設只選目前登入帳號（不在收銀員清單時全選）。清單第一次讀完時決定一次；
+  // 決定前先不查報表，避免先閃出全部收銀員的資料。讀不到清單時視為不在清單，維持全選。
+  useEffect(() => {
+    let cancelled = false;
+    const decide = (ids: string[]) => {
+      if (cancelled) return;
+      if (!cashierTouched.current) {
+        setCashierSelectionState(defaultCashierSelection(useSessionStore.getState().cashierId, ids));
+      }
+      setCashierDefaultPending(false);
+    };
+    systemService
+      .listCashierChoices()
+      .then((rows) => decide(Array.isArray(rows) ? rows.map((row) => row.id) : []))
+      .catch(() => decide([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [totals, setTotals] = useState<DailyReportTotals>(() => emptyDailyReportTotals(taipeiToday()));
   const [pageOrders, setPageOrders] = useState<CheckoutOrder[]>([]);
@@ -356,12 +393,14 @@ export function useDailyReport() {
   }, [reportScope, storeSelection, cashierSelection]);
 
   useEffect(() => {
+    if (cashierDefaultPending) return;
     void loadDay();
-  }, [loadDay]);
+  }, [loadDay, cashierDefaultPending]);
 
   useEffect(() => {
+    if (cashierDefaultPending) return;
     void loadRecentOrders();
-  }, [loadRecentOrders]);
+  }, [loadRecentOrders, cashierDefaultPending]);
 
   const reload = useCallback(async () => {
     await Promise.all([loadDay(), loadRecentOrders()]);
@@ -435,6 +474,7 @@ export function useDailyReport() {
     setPaymentSelection,
     cashierSelection,
     setCashierSelection,
+    pruneCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,

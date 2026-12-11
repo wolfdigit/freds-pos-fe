@@ -28,6 +28,8 @@ interface DailyReportTableProps {
   showStoreColumn?: boolean;
   /** 現有門市名稱；訂單 branchId 對不到時門市留空。 */
   storeNames?: ReadonlySet<string>;
+  /** 收銀員帳號 id 對應篩選按鈕上的名稱；對不到時沿用訂單上的 cashierName。 */
+  cashierLabels?: ReadonlyMap<string, string>;
   /** 更改付款方式後重新載入報表（已載入的明細會保留）。 */
   onOrderUpdated?: () => void | Promise<void>;
   pageTotal?: number;
@@ -38,6 +40,7 @@ interface DailyReportTableProps {
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
+const NO_CASHIERS: ReadonlyMap<string, string> = new Map();
 
 /**
  * 日報表的實收金額已含折抵／折讓，所以用正向表示：
@@ -58,6 +61,7 @@ export function DailyReportTable({
   onSelectDate,
   showStoreColumn = false,
   storeNames = NO_STORES,
+  cashierLabels = NO_CASHIERS,
   onOrderUpdated,
   pageTotal = 0,
   hasMore = false,
@@ -211,7 +215,7 @@ export function DailyReportTable({
                     {/* 時間與收銀員 */}
                     <td className="px-2 py-1">
                       <div className="font-mono text-sm font-semibold leading-tight text-zinc-200">{timeStr}</div>
-                      <div className="text-xs leading-tight text-zinc-400">{order.cashierName}</div>
+                      <div className="text-xs leading-tight text-zinc-400">{cashierLabels.get(order.cashierId) || order.cashierName}</div>
                     </td>
 
                     {/* 顧客 */}
