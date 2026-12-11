@@ -397,6 +397,15 @@ describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
 
     expect(totals.totalRevenue).toBe(100);
     expect(totals.totalOrdersCount).toBe(2);
+    expect(totals.pointsRedemption).toEqual({
+      items: [],
+      redeemedQuantity: 0,
+      redeemedDiscountAmount: 0,
+      returnedQuantity: 0,
+      returnedDiscountAmount: 0,
+      totalQuantity: 0,
+      totalDiscountAmount: 0,
+    });
     expect(list.total).toBe(51);
     expect(list.items.map((row) => row.id)).toEqual(['p1']);
     expect(calls).toEqual([
@@ -446,6 +455,13 @@ describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPag
             totalDiscountAmount: -10,
             totalPointsDiscountAmount: 360,
             paymentStats: [],
+            pointsRedemption: {
+              items: [
+                { productId: 'prd-1', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360 },
+              ],
+              totalQuantity: 1,
+              totalDiscountAmount: 360,
+            },
           });
         }
         return json({ items: [order('p1', '2026-06-13T02:00:00.000Z')], page: 1, pageSize: 50, total: 3 });
@@ -470,6 +486,15 @@ describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPag
 
     expect(totals.month).toBe('2026-06');
     expect(totals.totalRevenue).toBe(250);
+    expect(totals.pointsRedemption).toEqual({
+      items: [{ productId: 'prd-1', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360, isReturn: false }],
+      redeemedQuantity: 1,
+      redeemedDiscountAmount: 360,
+      returnedQuantity: 0,
+      returnedDiscountAmount: 0,
+      totalQuantity: 1,
+      totalDiscountAmount: 360,
+    });
     expect(list.total).toBe(3);
     expect(calls).toEqual([
       '/api/v1/checkout/reports/monthly?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk',

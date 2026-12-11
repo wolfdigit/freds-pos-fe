@@ -11,6 +11,7 @@ import type {
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
 import type { DailyReportQuery, DailyReportTotals, MonthlyReportQuery, MonthlyReportTotals } from '@/types/report';
+import { normalizePointsRedemption } from '@/types/report';
 import { httpClient } from './httpClient';
 
 /** Backend rejects pageSize above 100. Callers still receive every matching order. */
@@ -159,7 +160,8 @@ export class HttpCheckoutService implements ICheckoutService {
     appendMulti(query, 'storeName', params.storeName);
     appendMulti(query, 'paymentMethod', params.paymentMethod);
     appendMulti(query, 'cashierId', params.cashierId);
-    return httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
+    const body = await httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
+    return { ...body, pointsRedemption: normalizePointsRedemption(body?.pointsRedemption) };
   }
 
   async getMonthlyReport(params: MonthlyReportQuery): Promise<MonthlyReportTotals> {
@@ -168,7 +170,8 @@ export class HttpCheckoutService implements ICheckoutService {
     appendMulti(query, 'storeName', params.storeName);
     appendMulti(query, 'paymentMethod', params.paymentMethod);
     appendMulti(query, 'cashierId', params.cashierId);
-    return httpClient.get<MonthlyReportTotals>(`/checkout/reports/monthly?${query.toString()}`);
+    const body = await httpClient.get<MonthlyReportTotals>(`/checkout/reports/monthly?${query.toString()}`);
+    return { ...body, pointsRedemption: normalizePointsRedemption(body?.pointsRedemption) };
   }
 
   async updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder> {

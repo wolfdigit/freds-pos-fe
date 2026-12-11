@@ -8,7 +8,7 @@ export interface RouteState {
   inventorySubTab: InventorySubTab;
   /** 系統設定裡的「資料匯出」分頁。#/exports 會導到這裡。 */
   settingsSection: SettingsSectionRoute;
-  /** 報表頁的日報／月報分頁。#/reports/monthly 會開月報表。 */
+  /** 報表分頁。#/reports、#/reports/monthly、#/reports/points、#/reports/points/monthly。 */
   reportsSubTab: ReportsSubTab;
 }
 
@@ -38,7 +38,10 @@ export function getHashFromState(
     return '#/settings/exports';
   }
   if (activeTab === 'reports') {
-    return reportsSubTab === 'monthly' ? '#/reports/monthly' : '#/reports';
+    if (reportsSubTab === 'monthly') return '#/reports/monthly';
+    if (reportsSubTab === 'points-monthly') return '#/reports/points/monthly';
+    if (reportsSubTab === 'points') return '#/reports/points';
+    return '#/reports';
   }
   return `#/${activeTab}`;
 }
@@ -102,13 +105,15 @@ export function getStateFromHash(hash: string): RouteState {
   }
 
   if (pathPart.startsWith('reports')) {
+    const isPointsMonthly = pathPart === 'reports/points/monthly' || pathPart.startsWith('reports/points/monthly/');
+    const isPoints = pathPart === 'reports/points' || pathPart.startsWith('reports/points/');
     const isMonthly = pathPart === 'reports/monthly' || pathPart.startsWith('reports/monthly/');
     return {
       activeTab: 'reports',
       selectedCustomerId: null,
       inventorySubTab: 'products',
       settingsSection: null,
-      reportsSubTab: isMonthly ? 'monthly' : 'daily',
+      reportsSubTab: isPointsMonthly ? 'points-monthly' : isPoints ? 'points' : isMonthly ? 'monthly' : 'daily',
     };
   }
 

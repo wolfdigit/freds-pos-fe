@@ -6,7 +6,7 @@ import { confirmDiscardUnsavedChanges } from '@/utils/unsavedChanges';
 
 export type ActiveTab = 'checkout' | 'inventory' | 'customers' | 'settings' | 'reports';
 export type InventorySubTab = 'products' | 'logs';
-export type ReportsSubTab = 'daily' | 'monthly';
+export type ReportsSubTab = 'daily' | 'monthly' | 'points' | 'points-monthly';
 
 export interface InventoryLogProductTarget {
   id: string;

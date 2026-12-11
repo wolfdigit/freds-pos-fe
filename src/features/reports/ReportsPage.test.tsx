@@ -245,7 +245,9 @@ describe('ReportsPage 點數折抵', () => {
 
     const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
     expect(within(totals).getByText('折讓 −NT$ 40')).toBeInTheDocument();
-    expect(within(totals).queryByText(/點數折抵/)).toBeNull();
+    expect(within(totals).getByTestId('points-discount-footer-link')).toHaveTextContent('點數折抵 NT$ 0');
+    fireEvent.click(within(totals).getByTestId('points-discount-footer-link'));
+    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
   });
 });
 
@@ -400,5 +402,158 @@ describe('ReportsPage cashier buttons', () => {
     await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] })));
     expect(screen.queryByText('SO-a')).toBeNull();
     expect(screen.getByText('SO-b')).toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage 點數兌換報表', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  function redeemed(id: string, items: CheckoutOrder['items'], totalAmount: number): CheckoutOrder {
+    const createdAt = new Date().toISOString();
+    return {
+      id,
+      orderNumber: `SO-${id}`,
+      cashierId: 'acct-1',
+      cashierName: '店員甲',
+      status: totalAmount < 0 ? 'refunded' : 'completed',
+      items,
+      itemsSubtotal: totalAmount,
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount,
+      payments: [{ type: 'cash', name: totalAmount < 0 ? '現金退款' : '現金', amount: totalAmount }],
+      branchId: '奇可門市',
+      branchName: '奇可門市',
+      createdAt,
+      updatedAt: createdAt,
+    };
+  }
+
+  it('keeps redemptions and returns on their own screens, and the points total opens that screen', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('sale', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: 2,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: 280,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], 280),
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-sale');
+    const tabs = screen.getByTestId('report-period-tabs');
+    expect(within(tabs).getByRole('button', { name: '日報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '月報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換日報' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換月報' })).toBeInTheDocument();
+    expect(screen.queryByTestId('points-period-tabs')).toBeNull();
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+
+    // 全選時按某一付款方式會改成「只選那一個」；用非現金篩掉示範訂單，確認點數連結會保留篩選。
+    fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' }));
+    await waitFor(() => expect(screen.queryByText('SO-sale')).toBeNull());
+    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('input[type="date"]')).not.toBeNull();
+
+    fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: '所有付款方式' }));
+    await waitFor(() => expect(screen.getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2'));
+    const section = screen.getByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2');
+    expect(within(section).getByTestId('points-redemption-redeemed-discount')).toHaveTextContent('NT$ 720');
+    expect(within(section).getByTestId('points-redemption-returned-quantity')).toHaveTextContent('退1');
+    expect(within(section).getByTestId('points-redemption-returned-discount')).toHaveTextContent('−NT$ 360');
+    const rows = within(section).getAllByTestId('points-redemption-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('2');
+    expect(rows[0].textContent).toContain('NT$ 720');
+    expect(rows[1].textContent).toContain('退1');
+    expect(rows[1].textContent).toContain('−NT$ 360');
+    expect(screen.queryByText(/prd-hidden/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換月報' }));
+    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+    expect(within(screen.getByTestId('points-redemption-report')).getAllByTestId('points-redemption-row')).toHaveLength(2);
+    expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: '所有付款方式' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: '日報表' }));
+    expect(await screen.findByText('SO-sale')).toBeInTheDocument();
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+  });
+
+  it('opens the monthly points report from a zero 點數折抵 total', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([]);
+
+    render(<ReportsPage />);
+    expect(await screen.findByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
+    expect(screen.getByTestId('points-discount-strip-link')).toHaveTextContent('NT$ 0');
+    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
+    expect(screen.getByTestId('points-redemption-returned-quantity')).toHaveTextContent('0');
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('points-discount-strip-link'));
+    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
+    expect(screen.getByText('當月沒有點數兌換')).toBeInTheDocument();
+  });
+
+  it('shows a return-only day as 退1 and does not crash when pointsRedemption is missing', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-ret');
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換日報' }));
+    const section = await screen.findByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-row')).toHaveTextContent('退1');
+    expect(screen.queryByText('prd-hidden-a')).toBeNull();
+    expect(screen.queryByText('SO-ret')).toBeNull();
   });
 });

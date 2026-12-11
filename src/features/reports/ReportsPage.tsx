@@ -1,6 +1,9 @@
 import { useEffect, useMemo } from 'react';
+import { checkoutService } from '@/services';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
+import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
+import type { OrderSearchParams, PaymentMethodType } from '@/types/checkout';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
@@ -11,8 +14,24 @@ import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { useCashierChoices } from '@/hooks/useCashierChoices';
 import { displayAccountName } from '@/auth/displayName';
 import { ReportMultiFilter } from './ReportMultiFilter';
-import { selectionQuery, showsStoreColumn } from './reportMultiFilter';
+import { selectionQuery, showsStoreColumn, type MultiSelection } from './reportMultiFilter';
 import { reportStoreNames } from './reportStoreFilter';
+import {
+  downloadPointsRedemptionCsv,
+  downloadPointsRedemptionDetailCsv,
+  pointsRedemptionDetailFilename,
+  pointsRedemptionExportFilename,
+} from './pointsRedemptionExport';
+
+function exportFilterLabel(
+  selection: MultiSelection,
+  options: ReadonlyArray<{ id: string; label: string }>,
+  allLabel: string,
+): string {
+  if (selection.kind === 'all') return allLabel;
+  if (selection.kind === 'none' || selection.ids.length === 0) return '無';
+  return selection.ids.map((id) => options.find((option) => option.id === id)?.label ?? id).join('、');
+}
 
 export function ReportsPage() {
   const {
@@ -45,7 +64,10 @@ export function ReportsPage() {
     loadMore,
   } = useDailyReport();
 
-  const isMonthly = reportTab === 'monthly';
+  const isPointsDaily = reportTab === 'points';
+  const isPointsMonthly = reportTab === 'points-monthly';
+  const isPoints = isPointsDaily || isPointsMonthly;
+  const isMonthly = reportTab === 'monthly' || isPointsMonthly;
   const isToday = selectedDate === taipeiToday();
   const isCurrentMonth = selectedMonth === taipeiMonth();
   const { stores } = useStoreChoices();
@@ -73,9 +95,9 @@ export function ReportsPage() {
     if (!cashiersLoaded) return;
     pruneCashierSelection(cashierIds);
   }, [cashiersLoaded, cashierIds, pruneCashierSelection]);
-  const orderExportParams = useMemo(() => {
+  const orderExportParams = useMemo((): OrderSearchParams => {
     const storeName = selectionQuery(storeSelection);
-    const paymentMethod = selectionQuery(paymentSelection);
+    const paymentMethod = selectionQuery(paymentSelection) as PaymentMethodType[] | undefined;
     const cashierId = selectionQuery(cashierSelection);
     return {
       ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
@@ -85,20 +107,40 @@ export function ReportsPage() {
     };
   }, [isMonthly, selectedDate, selectedMonth, storeSelection, paymentSelection, cashierSelection]);
 
+  const pointsExportMeta = useMemo(
+    () => ({
+      periodKind: (isPointsMonthly ? 'month' : 'day') as 'day' | 'month',
+      periodLabel,
+      storeLabel: exportFilterLabel(storeSelection, storeOptions, '所有門市'),
+      paymentLabel: exportFilterLabel(paymentSelection, paymentOptions, '所有付款方式'),
+      cashierLabel: exportFilterLabel(cashierSelection, cashierOptions, '所有收銀員'),
+    }),
+    [
+      isPointsMonthly,
+      periodLabel,
+      storeSelection,
+      storeOptions,
+      paymentSelection,
+      paymentOptions,
+      cashierSelection,
+      cashierOptions,
+    ],
+  );
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
       {/* 頂部功能列與重新整理按鈕 */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            {isMonthly ? '營運月報表' : '營運日報表'}
+            {isPointsMonthly ? '點數兌換月報表' : isPointsDaily ? '點數兌換日報表' : isMonthly ? '營運月報表' : '營運日報表'}
           </h1>
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
             <button
               type="button"
               onClick={() => setReportTab('daily')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                !isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'daily' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               日報表
@@ -107,25 +149,70 @@ export function ReportsPage() {
               type="button"
               onClick={() => setReportTab('monthly')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               月報表
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換日報
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points-monthly')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points-monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換月報
             </button>
           </div>
         </div>
 
         {/* 重新整理按鈕 */}
         <div className="flex items-center gap-1.5">
-          <ExportCsvButton
-            label="匯出明細"
-            path="/checkout/orders/export"
-            params={orderExportParams}
-            fallbackFilename="orders.csv"
-            testId="export-orders"
-            className="flex items-center gap-1 text-xs px-2.5 py-1"
-          />
-          {isMonthly ? (
+          {isPoints ? (
+            <ExportCsvButton
+              label="匯出明細"
+              fallbackFilename={pointsRedemptionDetailFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={async () => {
+                const orders = await checkoutService.getOrderHistory(orderExportParams);
+                downloadPointsRedemptionDetailCsv(orders, pointsExportMeta);
+              }}
+              testId="export-points-detail"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : (
+            <ExportCsvButton
+              label="匯出明細"
+              path="/checkout/orders/export"
+              params={orderExportParams}
+              fallbackFilename="orders.csv"
+              testId="export-orders"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          )}
+          {isPoints ? (
+            <ExportCsvButton
+              label={isPointsMonthly ? '匯出月報' : '匯出日報'}
+              fallbackFilename={pointsRedemptionExportFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={() => downloadPointsRedemptionCsv(summary.pointsRedemption, pointsExportMeta)}
+              testId={isPointsMonthly ? 'export-points-monthly-report' : 'export-points-daily-report'}
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : isMonthly ? (
             <ExportCsvButton
               label="匯出月報"
               path="/checkout/reports/monthly/export"
@@ -282,24 +369,33 @@ export function ReportsPage() {
       ) : (
         /* 結帳明細表格與最末行總計 */
         <div className="flex min-h-0 flex-1 flex-col">
-          <DailyReportTable
-            orders={summary.orders}
-            summary={summary}
-            selectedDate={periodLabel}
-            periodKind={isMonthly ? 'month' : 'day'}
-            selectedPaymentMethod={paymentSelection.kind === 'all' ? 'all' : 'filtered'}
-            availableDates={availableDatesWithOrders}
-            onSelectDate={setSelectedDate}
-            showStoreColumn={showsStoreColumn(storeSelection)}
-            cashierLabels={cashierLabels}
-            storeNames={storeNames}
-            onOrderUpdated={refreshOrders}
-            pageTotal={pageTotal}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            loadMoreFailed={loadMoreFailed}
-            onLoadMore={loadMore}
-          />
+          {isPoints ? (
+            <PointsRedemptionScreen
+              report={summary.pointsRedemption}
+              periodKind={isPointsMonthly ? 'month' : 'day'}
+              periodLabel={periodLabel}
+            />
+          ) : (
+            <DailyReportTable
+              orders={summary.orders}
+              summary={summary}
+              selectedDate={periodLabel}
+              periodKind={isMonthly ? 'month' : 'day'}
+              selectedPaymentMethod={paymentSelection.kind === 'all' ? 'all' : 'filtered'}
+              availableDates={availableDatesWithOrders}
+              onSelectDate={setSelectedDate}
+              showStoreColumn={showsStoreColumn(storeSelection)}
+              cashierLabels={cashierLabels}
+              storeNames={storeNames}
+              onOrderUpdated={refreshOrders}
+              onOpenPoints={() => setReportTab(reportTab === 'monthly' ? 'points-monthly' : 'points')}
+              pageTotal={pageTotal}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              loadMoreFailed={loadMoreFailed}
+              onLoadMore={loadMore}
+            />
+          )}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { checkoutService } from '@/services';
+import { checkoutService, systemService } from '@/services';
 import type { CheckoutOrder } from '@/types/checkout';
 import { isYearMonth, monthBounds, taipeiDate } from '@/utils/date';
 import { matchesAny, matchesMulti } from '../reportMultiFilter';
@@ -7,6 +7,11 @@ import { buildDailyReportSummary, DAILY_REPORT_PAGE_SIZE } from '../hooks/useDai
 
 /** 用既有訂單陣列模擬 getDailyReport + searchOrderPage（加總看全部，明細分頁）。 */
 export function stubDailyReportApis(orders: unknown[] = [], recent?: unknown[]) {
+  // useDailyReport 會等 listCashierChoices 才查報表，並在清單含登入帳號時預設只選自己。
+  // 示範 mock 帳號含 staff-001（session 預設），未覆寫時會把訂單濾掉；測試若未自訂收銀員清單就給空陣列＝全選。
+  if (!vi.isMockFunction(systemService.listCashierChoices)) {
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([]);
+  }
   const list = orders as CheckoutOrder[];
   const recentSpy = vi.spyOn(checkoutService, 'getRecentOrders').mockResolvedValue((recent ?? list) as never);
   const inPeriod = (order: CheckoutOrder, params: { businessDate?: string; month?: string; businessDateFrom?: string; businessDateTo?: string }) => {
