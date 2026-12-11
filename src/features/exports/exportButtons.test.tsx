@@ -16,7 +16,10 @@ import { ReportsPage } from '@/features/reports/ReportsPage';
 import { InventoryPage } from '@/features/inventory/InventoryPage';
 import { CustomersPage } from '@/features/customers/CustomersPage';
 import { StoreProductListPanel } from '@/features/settings/components/StoreProductListPanel';
-import { downloadPointsRedemptionCsv } from '@/features/reports/pointsRedemptionExport';
+import {
+  downloadPointsRedemptionCsv,
+  downloadPointsRedemptionDetailCsv,
+} from '@/features/reports/pointsRedemptionExport';
 import type { CheckoutOrder } from '@/types/checkout';
 import { stubDailyReportApis } from '@/features/reports/test/stubDailyReportApis';
 
@@ -29,6 +32,7 @@ vi.mock('@/features/reports/pointsRedemptionExport', async (importOriginal) => {
   return {
     ...actual,
     downloadPointsRedemptionCsv: vi.fn(),
+    downloadPointsRedemptionDetailCsv: vi.fn(),
   };
 });
 
@@ -146,17 +150,33 @@ describe('per-page CSV export buttons', () => {
       createdAt,
       updatedAt: createdAt,
     } as CheckoutOrder;
-    stubDailyReportApis([pointsOrder]);
+    const stubs = stubDailyReportApis([pointsOrder]);
+    const history = vi.spyOn(checkoutService, 'getOrderHistory').mockResolvedValue([pointsOrder]);
 
     render(<ReportsPage />);
     await screen.findByText('SO-sale');
     await user.click(screen.getByRole('button', { name: '點數兌換日報' }));
     expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
     expect(screen.getByTestId('export-points-daily-report')).toBeInTheDocument();
+    expect(screen.getByTestId('export-points-detail')).toBeInTheDocument();
     expect(screen.queryByTestId('export-daily-report')).toBeNull();
+    expect(screen.queryByTestId('export-orders')).toBeNull();
 
     vi.mocked(downloadExport).mockClear();
     vi.mocked(downloadPointsRedemptionCsv).mockClear();
+    vi.mocked(downloadPointsRedemptionDetailCsv).mockClear();
+    await user.click(screen.getByTestId('export-points-detail'));
+    await waitFor(() => expect(downloadPointsRedemptionDetailCsv).toHaveBeenCalledTimes(1));
+    expect(downloadExport).not.toHaveBeenCalled();
+    expect(history).toHaveBeenCalledWith(expect.objectContaining({ businessDate: taipeiToday() }));
+    expect(downloadPointsRedemptionDetailCsv).toHaveBeenLastCalledWith(
+      [pointsOrder],
+      expect.objectContaining({
+        periodKind: 'day',
+        periodLabel: taipeiToday(),
+      }),
+    );
+
     await user.click(screen.getByTestId('export-points-daily-report'));
     expect(downloadExport).not.toHaveBeenCalled();
     expect(downloadPointsRedemptionCsv).toHaveBeenCalledTimes(1);
@@ -201,6 +221,12 @@ describe('per-page CSV export buttons', () => {
         paymentLabel: '現金',
       }),
     );
+    await user.click(screen.getByTestId('export-points-detail'));
+    await waitFor(() =>
+      expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ month: expect.any(String), paymentMethod: ['cash'] })),
+    );
+    expect(stubs.pages).toHaveBeenCalled();
+    expect(downloadExport).not.toHaveBeenCalled();
   });
 
   it('exports product stock with the store scope, low-stock filter, and search', async () => {

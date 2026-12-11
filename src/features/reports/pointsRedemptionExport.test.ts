@@ -3,13 +3,22 @@ import { buildReportDemoOrders } from '@/services/mock/reportDemoOrders';
 import { buildPointsRedemption } from './hooks/useDailyReport';
 import {
   buildPointsRedemptionCsv,
+  buildPointsRedemptionDetailCsv,
+  collectPointsRedemptionDetailRows,
+  pointsRedemptionDetailFilename,
   pointsRedemptionExportFilename,
 } from './pointsRedemptionExport';
+
+function taipeiYmd(iso: string): string {
+  return new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
 
 describe('pointsRedemptionExport', () => {
   it('names daily and monthly files like the other report exports', () => {
     expect(pointsRedemptionExportFilename('day', '2026-12-11')).toBe('點數兌換日報表_2026-12-11.csv');
     expect(pointsRedemptionExportFilename('month', '2026-12')).toBe('點數兌換月報表_2026-12.csv');
+    expect(pointsRedemptionDetailFilename('day', '2026-12-05')).toBe('點數兌換明細_2026-12-05.csv');
+    expect(pointsRedemptionDetailFilename('month', '2026-12')).toBe('點數兌換明細_2026-12.csv');
   });
 
   it('lists redemption and return rows separately with 退N and the summary', () => {
@@ -71,5 +80,54 @@ describe('pointsRedemptionExport', () => {
     expect(lines[4]).toBe('收銀員,Martin');
     expect(lines.some((line) => line.includes('18-56801CL16'))).toBe(true);
     expect(lines.some((line) => line.includes('MGT00895-R'))).toBe(false);
+  });
+
+  it('builds a detail CSV with one points line per order, using orderNumber and 退N', () => {
+    const orders = buildReportDemoOrders(new Date('2026-12-11T12:00:00+08:00')).filter(
+      (order) => taipeiYmd(order.createdAt) === '2026-12-05',
+    );
+    const rows = collectPointsRedemptionDetailRows(orders);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        orderNumber: expect.stringMatching(/POINTS-PAIR$/i),
+        kind: '兌換',
+        sku: 'MGT01100-L',
+        quantityLabel: '2',
+        originalPrice: 370,
+        pointsDiscount: 720,
+        storeName: '奇可門市',
+        paymentLabel: '信用卡',
+        cashierName: 'Fay',
+      }),
+      expect.objectContaining({
+        orderNumber: expect.stringMatching(/POINTS-PAIR-RETURN$/i),
+        kind: '退貨',
+        sku: 'MGT01100-L',
+        quantityLabel: '退1',
+        originalPrice: 370,
+        pointsDiscount: -360,
+        storeName: '奇可門市',
+        paymentLabel: '現金',
+        cashierName: 'Martin',
+      }),
+    ]);
+    expect(rows.every((row) => !row.orderNumber.toLowerCase().startsWith('so-demo-'))).toBe(true);
+
+    const csv = buildPointsRedemptionDetailCsv(orders, {
+      periodKind: 'day',
+      periodLabel: '2026-12-05',
+      storeLabel: '所有門市',
+      paymentLabel: '所有付款方式',
+      cashierLabel: '所有收銀員',
+    }).replace(/^\uFEFF/, '');
+    const lines = csv.trimEnd().split('\n');
+    expect(lines[0]).toBe('報表,點數兌換明細（日）');
+    expect(lines[6]).toBe('日期時間,訂單編號,門市,付款方式,收銀員,類型,品名,貨號,數量,原價,點數折抵金額');
+    expect(lines[7]).toContain(',兌換,');
+    expect(lines[7]).toContain('MGT01100-L,2,370,720');
+    expect(lines[8]).toContain(',退貨,');
+    expect(lines[8]).toContain('MGT01100-L,退1,370,-360');
+    expect(lines.some((line) => line.includes('營業額'))).toBe(false);
+    expect(lines.some((line) => /so-demo-/i.test(line))).toBe(false);
   });
 });

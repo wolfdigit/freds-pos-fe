@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
+import { checkoutService } from '@/services';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
 import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
+import type { OrderSearchParams, PaymentMethodType } from '@/types/checkout';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
@@ -21,6 +23,8 @@ import {
 import { reportStoreNames } from './reportStoreFilter';
 import {
   downloadPointsRedemptionCsv,
+  downloadPointsRedemptionDetailCsv,
+  pointsRedemptionDetailFilename,
   pointsRedemptionExportFilename,
 } from './pointsRedemptionExport';
 
@@ -92,9 +96,9 @@ export function ReportsPage() {
     if (!cashiersLoaded) return;
     setCashierSelection((current) => pruneSelection(current, cashierOptions.map((option) => option.id)));
   }, [cashiersLoaded, cashierOptions, setCashierSelection]);
-  const orderExportParams = useMemo(() => {
+  const orderExportParams = useMemo((): OrderSearchParams => {
     const storeName = selectionQuery(storeSelection);
-    const paymentMethod = selectionQuery(paymentSelection);
+    const paymentMethod = selectionQuery(paymentSelection) as PaymentMethodType[] | undefined;
     const cashierId = selectionQuery(cashierSelection);
     return {
       ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
@@ -174,14 +178,30 @@ export function ReportsPage() {
 
         {/* 重新整理按鈕 */}
         <div className="flex items-center gap-1.5">
-          <ExportCsvButton
-            label="匯出明細"
-            path="/checkout/orders/export"
-            params={orderExportParams}
-            fallbackFilename="orders.csv"
-            testId="export-orders"
-            className="flex items-center gap-1 text-xs px-2.5 py-1"
-          />
+          {isPoints ? (
+            <ExportCsvButton
+              label="匯出明細"
+              fallbackFilename={pointsRedemptionDetailFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={async () => {
+                const orders = await checkoutService.getOrderHistory(orderExportParams);
+                downloadPointsRedemptionDetailCsv(orders, pointsExportMeta);
+              }}
+              testId="export-points-detail"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : (
+            <ExportCsvButton
+              label="匯出明細"
+              path="/checkout/orders/export"
+              params={orderExportParams}
+              fallbackFilename="orders.csv"
+              testId="export-orders"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          )}
           {isPoints ? (
             <ExportCsvButton
               label={isPointsMonthly ? '匯出月報' : '匯出日報'}
