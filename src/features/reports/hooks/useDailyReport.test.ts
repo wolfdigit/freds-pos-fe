@@ -225,17 +225,17 @@ describe('useDailyReport store filter', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('starts with every filter unrestricted and sends only the values that are turned on', async () => {
+  it('starts with the login store only, payment unrestricted, and sends only the values that are turned on', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     const { daily, recent } = stubDailyReportApis([]);
     const { result } = renderHook(() => useDailyReport());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.storeSelection).toEqual({ kind: 'all' });
+    expect(result.current.storeSelection).toEqual({ kind: 'some', ids: ['奇可門市'] });
     expect(result.current.paymentSelection).toEqual({ kind: 'all' });
     expect(result.current.cashierSelection).toEqual({ kind: 'all' });
-    expect(daily).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
-    expect(recent).toHaveBeenLastCalledWith(100);
+    expect(daily).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: ['奇可門市'] });
+    expect(recent).toHaveBeenLastCalledWith(100, { storeName: ['奇可門市'] });
 
     act(() => result.current.setStoreSelection({ kind: 'some', ids: ['台南快閃店', '奇可門市'] }));
     await waitFor(() => expect(daily).toHaveBeenCalledTimes(2));

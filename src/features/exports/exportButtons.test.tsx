@@ -71,7 +71,7 @@ describe('per-page CSV export buttons', () => {
     await user.click(screen.getByTestId('export-orders'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/orders/export',
-      { ...day },
+      { ...day, storeName: ['奇可門市'] },
       'orders.csv'
     );
 
@@ -80,7 +80,7 @@ describe('per-page CSV export buttons', () => {
     await user.click(screen.getByTestId('export-daily-report'));
     expect(downloadExport).toHaveBeenLastCalledWith(
       '/checkout/reports/daily/export',
-      { ...day },
+      { ...day, storeName: ['奇可門市'] },
       'daily-report.csv'
     );
     await user.click(screen.getByRole('button', { name: '所有付款方式' }));
@@ -89,11 +89,14 @@ describe('per-page CSV export buttons', () => {
     expect(lastParams()).toMatchObject({ businessDate: day?.businessDate, paymentMethod: ['cash'] });
     expect(lastParams().startDate).toBeUndefined();
 
+    // 預設只選登入門市；按「所有門市」改成全選，再按一次仍是全選，不會變成全空。
     await user.click(screen.getByRole('button', { name: '所有門市' }));
     await user.click(screen.getByTestId('export-orders'));
-    expect(lastParams().storeName).toEqual(['__none__']);
+    expect(lastParams().storeName).toBeUndefined();
     expect(lastParams().detail).toBeUndefined();
     await user.click(screen.getByRole('button', { name: '所有門市' }));
+    await user.click(screen.getByTestId('export-orders'));
+    expect(lastParams().storeName).toBeUndefined();
 
     await user.click(screen.getByRole('button', { name: '所有收銀員' }));
     await user.click(await screen.findByRole('button', { name: 'clerk@example.com' }));

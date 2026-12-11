@@ -14,12 +14,7 @@ import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { useCashierChoices } from '@/hooks/useCashierChoices';
 import { displayAccountName } from '@/auth/displayName';
 import { ReportMultiFilter } from './ReportMultiFilter';
-import {
-  pruneSelection,
-  selectionQuery,
-  showsStoreColumn,
-  type MultiSelection,
-} from './reportMultiFilter';
+import { selectionQuery, showsStoreColumn, type MultiSelection } from './reportMultiFilter';
 import { reportStoreNames } from './reportStoreFilter';
 import {
   downloadPointsRedemptionCsv,
@@ -46,6 +41,7 @@ export function ReportsPage() {
     setPaymentSelection,
     cashierSelection,
     setCashierSelection,
+    pruneCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,
@@ -92,10 +88,13 @@ export function ReportsPage() {
         .map((cashier) => ({ id: cashier.id, label: displayAccountName(cashier.name, cashier.email) })),
     [cashiers],
   );
+  // 訂單列表的收銀員欄用和篩選按鈕相同的名稱（依帳號 id 對應）。
+  const cashierLabels = useMemo(() => new Map(cashierOptions.map((option) => [option.id, option.label])), [cashierOptions]);
+  const cashierIds = useMemo(() => cashierOptions.map((option) => option.id), [cashierOptions]);
   useEffect(() => {
     if (!cashiersLoaded) return;
-    setCashierSelection((current) => pruneSelection(current, cashierOptions.map((option) => option.id)));
-  }, [cashiersLoaded, cashierOptions, setCashierSelection]);
+    pruneCashierSelection(cashierIds);
+  }, [cashiersLoaded, cashierIds, pruneCashierSelection]);
   const orderExportParams = useMemo((): OrderSearchParams => {
     const storeName = selectionQuery(storeSelection);
     const paymentMethod = selectionQuery(paymentSelection) as PaymentMethodType[] | undefined;
@@ -386,6 +385,7 @@ export function ReportsPage() {
               availableDates={availableDatesWithOrders}
               onSelectDate={setSelectedDate}
               showStoreColumn={showsStoreColumn(storeSelection)}
+              cashierLabels={cashierLabels}
               storeNames={storeNames}
               onOrderUpdated={refreshOrders}
               onOpenPoints={() => setReportTab(reportTab === 'monthly' ? 'points-monthly' : 'points')}

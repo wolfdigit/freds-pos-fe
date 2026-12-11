@@ -21,7 +21,7 @@ const chipClass = (on: boolean) =>
       : 'bg-zinc-950/80 text-zinc-400 border border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
   }`;
 
-/** 報表的複選列。第一個按鈕全選或全取消，其餘按鈕各自開關。 */
+/** 報表的複選列。第一個按鈕全選，其餘按鈕各自開關；不會變成全空。 */
 export function ReportMultiFilter({ testId, title, allLabel, options, selection, onChange }: ReportMultiFilterProps) {
   const ids = options.map((option) => option.id);
   const allOn = isAllOn(selection, ids);
