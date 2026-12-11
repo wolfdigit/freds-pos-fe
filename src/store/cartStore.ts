@@ -59,42 +59,80 @@ export function withLineIds(items: CartItem[]): CartItem[] {
   return items.map((i) => (i.lineId ? i : { ...i, lineId: newLineId() }));
 }
 
-/** 一般銷售列（不是退貨、不是點數折抵列、不是手動分出的細項）。掃描同商品會併進這一列。 */
-function isPlainSaleLine(item: CartItem): boolean {
-  return item.quantity > 0 && !item.originalOrderId && !item.pointsDiscountApplied && !item.splitLine;
+/** 銷售列可以勾的兩個分裂選項：點數折抵、預購取貨。 */
+export type LineFlag = 'points' | 'preorder';
+
+function hasFlag(item: CartItem, flag: LineFlag): boolean {
+  return flag === 'points' ? Boolean(item.pointsDiscountApplied) : Boolean(item.preorderPickup);
 }
 
-/** 取消點數折抵：同價的一般列就併回去；否則把這一列還原成勾選前的價格。回傳受影響列的 lineId。 */
-function withoutPointsLine(
-  items: CartItem[],
-  pointsLine: CartItem
-): { items: CartItem[]; targetLineId: string | null } {
-  const basePrice = pointsLine.pointsBasePrice ?? pointsLine.originalPrice;
-  const plain = items.find(
-    (i) => i.productId === pointsLine.productId && isPlainSaleLine(i) && i.unitPrice === basePrice
+/** 同商品、同樣旗標組合（點數折抵 / 預購取貨各有或無）的銷售列。 */
+function sameKind(a: CartItem, points: boolean, preorder: boolean): boolean {
+  return Boolean(a.pointsDiscountApplied) === points && Boolean(a.preorderPickup) === preorder;
+}
+
+/**
+ * 勾選 flag 之後，這一列會變成的旗標組合若同商品已經有別列是同組合，就回傳那一列（勾選會被擋下）。
+ * 同商品每種旗標組合（一般、點數、預購、點數＋預購）各只能有一列。
+ */
+export function findConflictingFlagLine(items: CartItem[], line: CartItem, flag: LineFlag): CartItem | undefined {
+  if (hasFlag(line, flag)) return undefined;
+  const points = flag === 'points' ? true : Boolean(line.pointsDiscountApplied);
+  const preorder = flag === 'preorder' ? true : Boolean(line.preorderPickup);
+  return items.find(
+    (i) =>
+      i !== line &&
+      i.lineId !== line.lineId &&
+      i.productId === line.productId &&
+      i.quantity > 0 &&
+      !i.originalOrderId &&
+      sameKind(i, points, preorder)
   );
-  if (plain) {
+}
+
+/** 取消其中一個旗標：同組合、同價的一般列就併回去；否則把這一列還原（點數列還原成勾選前價格）。回傳受影響列的 lineId。 */
+function withoutFlagLine(
+  items: CartItem[],
+  line: CartItem,
+  flag: LineFlag
+): { items: CartItem[]; targetLineId: string | null } {
+  const points = flag === 'points' ? false : Boolean(line.pointsDiscountApplied);
+  const preorder = flag === 'preorder' ? false : Boolean(line.preorderPickup);
+  const restored: CartItem = { ...line };
+  if (flag === 'points') {
+    restored.unitPrice = line.pointsBasePrice ?? line.originalPrice;
+    delete restored.pointsDiscountApplied;
+    delete restored.pointsBasePrice;
+    if (restored.priceChangeReason === '點數折抵' && !restored.isManualPrice) {
+      delete restored.priceChangeReason;
+    }
+  } else {
+    delete restored.preorderPickup;
+  }
+  const isSibling = (i: CartItem) =>
+    i !== line &&
+    i.productId === line.productId &&
+    i.quantity > 0 &&
+    !i.originalOrderId &&
+    !i.splitLine &&
+    sameKind(i, points, preorder);
+  const target = items.find((i) => isSibling(i) && i.unitPrice === restored.unitPrice);
+  if (target) {
     return {
       items: items
-        .filter((i) => i !== pointsLine)
-        .map((i) => (i === plain ? { ...i, quantity: i.quantity + pointsLine.quantity } : i)),
-      targetLineId: plain.lineId ?? null,
+        .filter((i) => i !== line)
+        .map((i) => (i === target ? { ...i, quantity: i.quantity + line.quantity } : i)),
+      targetLineId: target.lineId ?? null,
     };
   }
-  const restored: CartItem = { ...pointsLine, unitPrice: basePrice };
-  delete restored.pointsDiscountApplied;
-  delete restored.pointsBasePrice;
-  if (restored.priceChangeReason === '點數折抵' && !restored.isManualPrice) {
-    delete restored.priceChangeReason;
-  }
-  // 同商品已經有一般列（價格不同）時，還原的這一列當作細項，避免掃描時併錯列。
-  if (items.some((i) => i !== pointsLine && i.productId === pointsLine.productId && isPlainSaleLine(i))) {
+  // 同組合已經有別列（價格不同）時，還原的這一列當作細項，避免掃描時併錯列。
+  if (items.some(isSibling)) {
     restored.splitLine = true;
   } else {
     delete restored.splitLine;
   }
   return {
-    items: items.map((i) => (i === pointsLine ? restored : i)),
+    items: items.map((i) => (i === line ? restored : i)),
     targetLineId: restored.lineId ?? null,
   };
 }
@@ -140,7 +178,8 @@ interface CartStore {
    */
   setPointsDiscount: (lineId: string, applied: boolean) => string | null;
   /** 勾選或取消某一銷售列的「預購取貨」。 */
-  setPreorderPickup: (lineId: string, pickup: boolean) => void;
+  /** 勾選預購取貨會分出 1 件成為預購列（同點數折抵）；回傳該標示的列 lineId。 */
+  setPreorderPickup: (lineId: string, pickup: boolean) => string | null;
   attachCustomer: (customer: Customer | null) => void;
   setShippingFee: (fee: number) => void;
   setOrderNote: (note: string) => void;
@@ -207,6 +246,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
             i.productId === product.id &&
             !i.originalOrderId &&
             !i.pointsDiscountApplied &&
+            !i.preorderPickup &&
             !i.splitLine &&
             (isTargetReturn ? i.quantity < 0 : i.quantity > 0)
         );
@@ -254,8 +294,16 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         if (!currentItem) return;
 
         // 依需求 1：檢查購物車中是否已存在相同貨號的待結品項，若有則自動合併數量（細項不合併）
-        const existingTarget = isPlainSaleLine(currentItem)
-          ? items.find((i) => i.productId === newProduct.id && i !== currentItem && isPlainSaleLine(i))
+        const existingTarget = !currentItem.splitLine
+          ? items.find(
+              (i) =>
+                i.productId === newProduct.id &&
+                i !== currentItem &&
+                i.quantity > 0 &&
+                !i.originalOrderId &&
+                !i.splitLine &&
+                sameKind(i, false, Boolean(currentItem.preorderPickup))
+            )
           : undefined;
 
         if (existingTarget) {
@@ -490,54 +538,12 @@ export const useCartStore = create<CartStore>()((set, get) => ({
 
       setPointsDiscount: (lineId, applied) => {
         if (!canOperateCart()) return null;
-        const items = withLineIds(get().items);
-        const line = items.find((i) => i.lineId === lineId);
-        if (!line) return null;
-        if (!applied) {
-          if (!line.pointsDiscountApplied) return null;
-          const result = withoutPointsLine(items, line);
-          set({ items: result.items });
-          return result.targetLineId;
-        }
-        if (line.pointsDiscountApplied || line.quantity <= 0 || line.originalOrderId) return null;
-        // 同一商品只能有一列點數列（數量可改）。
-        if (items.some((i) => i.productId === line.productId && i.pointsDiscountApplied)) return null;
-        const basePrice = line.unitPrice;
-        const redeemed: CartItem = {
-          ...line,
-          quantity: 1,
-          unitPrice: pointsDiscountedPrice(basePrice),
-          pointsDiscountApplied: true,
-          pointsBasePrice: basePrice,
-          priceChangeReason: line.priceChangeReason || '點數折抵',
-        };
-        delete redeemed.splitLine;
-        if (line.quantity <= 1) {
-          set({ items: items.map((i) => (i === line ? redeemed : i)) });
-          return redeemed.lineId ?? null;
-        }
-        // 多件時點數折抵留在原位置，其餘沒折抵的放在下一條。
-        const remainder: CartItem = { ...line, lineId: newLineId(), quantity: line.quantity - 1 };
-        const next: CartItem[] = [];
-        for (const i of items) {
-          if (i === line) next.push(redeemed, remainder);
-          else next.push(i);
-        }
-        set({ items: next });
-        return remainder.lineId ?? null;
+        return toggleLineFlag(lineId, 'points', applied);
       },
 
       setPreorderPickup: (lineId, pickup) => {
-        if (!canOperateCart()) return;
-        set({
-          items: withLineIds(get().items).map((i) => {
-            if (i.lineId !== lineId || i.quantity <= 0 || i.originalOrderId) return i;
-            if (pickup) return { ...i, preorderPickup: true };
-            const next = { ...i };
-            delete next.preorderPickup;
-            return next;
-          }),
-        });
+        if (!canOperateCart()) return null;
+        return toggleLineFlag(lineId, 'preorder', pickup);
       },
 
       attachCustomer: (customer) => {
@@ -568,3 +574,46 @@ export const useCartStore = create<CartStore>()((set, get) => ({
     })
 );
 
+/**
+ * 勾選或取消「點數折抵」「預購取貨」。
+ * 勾選：這一列分出 1 件帶上旗標（只有 1 件時整列轉換），其餘留在下一條；旗標可以疊在同一列上。
+ * 取消：同組合同價的列併回去，否則還原這一列。回傳該標示的列 lineId。
+ */
+function toggleLineFlag(lineId: string, flag: LineFlag, apply: boolean): string | null {
+  const items = withLineIds(useCartStore.getState().items);
+  const line = items.find((i) => i.lineId === lineId);
+  if (!line) return null;
+  if (!apply) {
+    if (!hasFlag(line, flag)) return null;
+    const result = withoutFlagLine(items, line, flag);
+    useCartStore.setState({ items: result.items });
+    return result.targetLineId;
+  }
+  if (hasFlag(line, flag) || line.quantity <= 0 || line.originalOrderId) return null;
+  // 同商品每種旗標組合只能有一列（數量可改）。
+  if (findConflictingFlagLine(items, line, flag)) return null;
+  const flagged: CartItem = { ...line, quantity: 1 };
+  delete flagged.splitLine;
+  if (flag === 'points') {
+    const basePrice = line.unitPrice;
+    flagged.unitPrice = pointsDiscountedPrice(basePrice);
+    flagged.pointsDiscountApplied = true;
+    flagged.pointsBasePrice = basePrice;
+    flagged.priceChangeReason = line.priceChangeReason || '點數折抵';
+  } else {
+    flagged.preorderPickup = true;
+  }
+  if (line.quantity <= 1) {
+    useCartStore.setState({ items: items.map((i) => (i === line ? flagged : i)) });
+    return flagged.lineId ?? null;
+  }
+  // 多件時帶旗標的 1 件留在原位置，其餘沒勾的放在下一條。
+  const remainder: CartItem = { ...line, lineId: newLineId(), quantity: line.quantity - 1 };
+  const next: CartItem[] = [];
+  for (const i of items) {
+    if (i === line) next.push(flagged, remainder);
+    else next.push(i);
+  }
+  useCartStore.setState({ items: next });
+  return remainder.lineId ?? null;
+}

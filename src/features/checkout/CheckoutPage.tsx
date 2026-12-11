@@ -19,7 +19,7 @@ import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import type { DualSearchMode, DualSearchPrefill } from '@/components/common/BarcodeTextSearchInput';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
-import { useCartStore, withLineIds } from '@/store/cartStore';
+import { findConflictingFlagLine, useCartStore, withLineIds } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -421,14 +421,18 @@ export function CheckoutPage() {
                 {salesItems.map((item, idx) => {
                   const siblingProducts = item.barcode ? siblingsByBarcode[item.barcode] ?? [] : [];
                   const isPointsLine = Boolean(item.pointsDiscountApplied);
-                  const productPointsLine = salesItems.find(
-                    (other) => other.productId === item.productId && other.pointsDiscountApplied
-                  );
-                  const pointsDisabledReason = isPointsLine
-                    ? undefined
-                    : productPointsLine
-                      ? '此商品已有點數折抵項'
-                      : undefined;
+                  const productPointsLine = findConflictingFlagLine(salesItems, item, 'points');
+                  const productPreorderLine = findConflictingFlagLine(salesItems, item, 'preorder');
+                  const pointsDisabledReason = productPointsLine
+                    ? productPointsLine.preorderPickup
+                      ? '此商品已有點數折抵＋預購取貨項'
+                      : '此商品已有點數折抵項'
+                    : undefined;
+                  const preorderDisabledReason = productPreorderLine
+                    ? productPreorderLine.pointsDiscountApplied
+                      ? '此商品已有點數折抵＋預購取貨項'
+                      : '此商品已有預購取貨項'
+                    : undefined;
                   const lineId = item.lineId ?? '';
 
                   return (
@@ -471,8 +475,16 @@ export function CheckoutPage() {
                         }}
                         preorderPickup={{
                           checked: Boolean(item.preorderPickup),
+                          disabledReason: preorderDisabledReason,
+                          onDisabledClick: productPreorderLine?.lineId
+                            ? () => {
+                                cart.highlightLine(productPreorderLine.lineId!);
+                                focusBarcode();
+                              }
+                            : undefined,
                           onToggle: (checked) => {
-                            cart.setPreorderPickup(lineId, checked);
+                            const preorderLineId = cart.setPreorderPickup(lineId, checked);
+                            if (preorderLineId) cart.highlightLine(preorderLineId);
                             focusBarcode();
                           },
                         }}

@@ -48,6 +48,25 @@ describe('CartItemRow 預購取貨', () => {
     expect(screen.getByRole('checkbox', { name: '預購取貨' })).toBeChecked();
   });
 
+  it('shows a disabled checkbox with the reason and reports clicks on it', async () => {
+    const onDisabledClick = vi.fn();
+    render(
+      <CartItemRow
+        item={base}
+        index={1}
+        onUpdateQuantity={vi.fn()}
+        onUpdatePrice={vi.fn()}
+        onRemove={vi.fn()}
+        preorderPickup={{ checked: false, disabledReason: '此商品已有預購取貨項', onDisabledClick, onToggle: vi.fn() }}
+      />
+    );
+    expect(screen.queryByRole('checkbox', { name: '預購取貨' })).toBeNull();
+    const box = screen.getByRole('checkbox', { name: /此商品已有預購取貨項/ });
+    expect(box).toBeDisabled();
+    await userEvent.click(screen.getByText('（此商品已有預購取貨項）'));
+    expect(onDisabledClick).toHaveBeenCalled();
+  });
+
   it('is not rendered when the prop is omitted', () => {
     render(<CartItemRow item={base} index={1} onUpdateQuantity={vi.fn()} onUpdatePrice={vi.fn()} onRemove={vi.fn()} />);
     expect(screen.queryByRole('checkbox', { name: '預購取貨' })).toBeNull();

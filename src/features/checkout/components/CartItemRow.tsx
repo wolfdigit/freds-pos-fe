@@ -137,9 +137,13 @@ interface CartItemRowProps {
     onDisabledClick?: () => void;
     onToggle: (applied: boolean) => void;
   };
-  /** 銷售列的「預購取貨」勾選框：勾選後這一列從門市的預購保留地點扣庫存。退貨列不傳。 */
+  /** 銷售列的「預購取貨」勾選框：勾選後分出 1 件，這一列從門市的預購保留地點扣庫存。退貨列不傳。 */
   preorderPickup?: {
     checked: boolean;
+    /** 有值時勾選框停用，並顯示這個原因（例如「此商品已有預購取貨項」）。 */
+    disabledReason?: string;
+    /** 停用狀態下點擊時呼叫（例如高亮該商品的預購取貨列）。 */
+    onDisabledClick?: () => void;
     onToggle: (checked: boolean) => void;
   };
 }
@@ -161,8 +165,8 @@ export function CartItemRow({
 }: CartItemRowProps) {
   // 點數折抵列單價由勾選決定，不能直接改價或換貨號；數量可以改。
   const isPointsLine = Boolean(item.pointsDiscountApplied);
-  // 合併提示與捲動只給掃描會併入的那一列（不是點數列也不是手動分出的細項）。
-  const isMergeTarget = !isPointsLine && !item.splitLine;
+  // 合併提示與捲動只給掃描會併入的那一列（不是點數列、預購列，也不是手動分出的細項）。
+  const isMergeTarget = !isPointsLine && !item.preorderPickup && !item.splitLine;
   const rowRef = useRef<HTMLDivElement>(null);
   const [priceInput, setPriceInput] = useState(String(item.unitPrice));
   const [qtyInput, setQtyInput] = useState(String(item.quantity));
@@ -372,21 +376,45 @@ export function CartItemRow({
                 <span>點數折抵 $360</span>
               </label>
             ))}
-          {preorderPickup && (
-            <label
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-sky-500 hover:bg-sky-500/10"
-              title="勾選後這一列從門市的預購保留地點扣庫存，不扣門市庫存"
-            >
-              <input
-                type="checkbox"
-                checked={preorderPickup.checked}
-                onChange={(e) => preorderPickup.onToggle(e.target.checked)}
-                className="h-3.5 w-3.5 accent-sky-500"
-              />
-              <span>預購取貨</span>
-            </label>
-          )}
+          {preorderPickup &&
+            (preorderPickup.disabledReason ? (
+              <label
+                onClick={(e) => {
+                  e.stopPropagation();
+                  preorderPickup.onDisabledClick?.();
+                }}
+                className={`inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 text-sky-500 ${
+                  preorderPickup.onDisabledClick ? 'cursor-pointer hover:bg-sky-500/10' : 'cursor-not-allowed'
+                }`}
+                title={
+                  preorderPickup.onDisabledClick
+                    ? `${preorderPickup.disabledReason}（點擊標示該預購取貨項）`
+                    : preorderPickup.disabledReason
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled
+                  className="h-3.5 w-3.5 accent-sky-500 pointer-events-none"
+                />
+                <span>（{preorderPickup.disabledReason}）</span>
+              </label>
+            ) : (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded px-1 text-xs font-medium shrink-0 cursor-pointer text-sky-500 hover:bg-sky-500/10"
+                title="勾選後分出 1 件從門市的預購保留地點扣庫存，不扣門市庫存，之後可改預購列的數量"
+              >
+                <input
+                  type="checkbox"
+                  checked={preorderPickup.checked}
+                  onChange={(e) => preorderPickup.onToggle(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-sky-500"
+                />
+                <span>預購取貨</span>
+              </label>
+            ))}
         </div>
       </div>
 
