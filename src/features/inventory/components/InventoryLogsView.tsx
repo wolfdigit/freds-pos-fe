@@ -17,6 +17,7 @@ import {
 } from '../hooks/useInventoryLogs';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { Button } from '@/components/common/Button';
 import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
@@ -472,16 +473,14 @@ export function InventoryLogsView({ enabled, persistedSearch }: InventoryLogsVie
               </button>
             ))}
             <div className="flex items-center gap-1 font-mono text-xs">
-              <input
-                type="date"
+              <YmdDateInput
                 aria-label="起始日期"
                 value={startDate}
                 onChange={(e) => updateStartDate(e.target.value)}
                 className="h-7 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none"
               />
               <span className="text-zinc-500">~</span>
-              <input
-                type="date"
+              <YmdDateInput
                 aria-label="結束日期"
                 value={endDate}
                 onChange={(e) => updateEndDate(e.target.value)}

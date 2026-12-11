@@ -9,10 +9,10 @@ export interface PaymentMethodOption {
 
 /** 付款方式顯示名稱的唯一來源。報表、篩選與單據明細都用這份，不用後端或舊資料帶來的 name。 */
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
-  cash: '現金',
-  bank_transfer_ctbc: '轉帳(中信)',
-  bank_transfer_ubot: '轉帳(聯邦)',
-  credit_card_physical: '信用卡',
+  cash: '現金支付',
+  bank_transfer_ctbc: '中信轉帳',
+  bank_transfer_ubot: '聯邦轉帳',
+  credit_card_physical: '信用卡付款',
   credit_card_online: '官網刷卡',
   line_pay: 'LINE Pay',
   cod: '貨到付款',

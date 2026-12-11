@@ -180,12 +180,18 @@ describe('ReportsPage 點數折抵', () => {
     await screen.findByText('SO-points');
 
     const orderRow = screen.getByText('SO-points').closest('tr') as HTMLElement;
-    const orderAddons = [...orderRow.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(orderAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    expect(within(orderRow).getByText('點數折抵').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(orderRow).getByText('點數折抵').parentElement).toHaveTextContent('點數折抵 NT$ 360');
+    expect(within(orderRow).getByText('折讓').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(orderRow).getByText('折讓').parentElement).toHaveTextContent('折讓 NT$ 40');
 
-    const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
-    const totalAddons = [...totals.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(totalAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    const totals = screen.getByTestId('report-settlement');
+    expect(within(totals).getByText('總營業額').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(totals).queryByText(/實收淨額/)).toBeNull();
+    expect(within(totals).getByText('點數折抵').nextElementSibling).toHaveClass('text-amber-400');
+    expect(within(totals).getByText('點數折抵').parentElement).toHaveTextContent('點數折抵 NT$ 360');
+    expect(within(totals).getByText('折讓').nextElementSibling).toHaveClass('text-amber-400');
+    expect(within(totals).getByText('折讓').parentElement).toHaveTextContent('折讓 NT$ 40');
   });
 
   it('shows a net markup day as 折讓 −NT$ 40 instead of 0', async () => {
@@ -228,14 +234,17 @@ describe('ReportsPage 點數折抵', () => {
     await screen.findByText('SO-markup');
 
     const orderRow = screen.getByText('SO-markup').closest('tr') as HTMLElement;
-    expect(within(orderRow).getByText('折讓 −NT$ 40')).toBeInTheDocument();
+    expect(within(orderRow).getByText('折讓').parentElement).toHaveTextContent('折讓 −NT$ 40');
+    expect(within(orderRow).getByText('−NT$ 40')).toHaveClass('text-cyan-300');
     expect(within(orderRow).queryByText(/點數折抵/)).toBeNull();
 
-    const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
-    expect(within(totals).getByText('折讓 −NT$ 40')).toBeInTheDocument();
+    const totals = screen.getByTestId('report-settlement');
+    expect(within(totals).getByText('折讓').parentElement).toHaveTextContent('折讓 −NT$ 40');
+    expect(within(totals).getByText('−NT$ 40')).toHaveClass('text-amber-400');
     expect(within(totals).getByTestId('points-discount-footer-link')).toHaveTextContent('點數折抵 NT$ 0');
     fireEvent.click(within(totals).getByTestId('points-discount-footer-link'));
-    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(await screen.findByTestId('points-redemption-report')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
   });
 });
 
@@ -261,15 +270,14 @@ describe('ReportsPage 月報表', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-m1');
-    expect(screen.getByRole('heading', { name: '營運日報表' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(daily).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     await waitFor(() => expect(monthly).toHaveBeenCalled());
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
-    expect(screen.getByText('當月結算總計')).toBeInTheDocument();
-    expect(screen.getByText('報表月份：')).toBeInTheDocument();
-    expect(screen.getByText(taipeiMonth(), { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
+    expect(screen.getByText('明細清單')).toBeInTheDocument();
+    expect(screen.getByTestId('report-settlement')).toHaveTextContent(taipeiMonth());
     expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
     expect(document.querySelector('input[type="month"]')).toBeNull();
     expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
@@ -337,7 +345,7 @@ describe('ReportsPage 月報表', () => {
     expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(screen.queryByTestId('report-filter-divider')).toBeNull();
     expect(screen.getByTestId('report-store-period-filters').className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
     expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
@@ -458,8 +466,8 @@ describe('ReportsPage 點數兌換報表', () => {
     const tabs = screen.getByTestId('report-period-tabs');
     expect(within(tabs).getByRole('button', { name: '日報表' })).toBeInTheDocument();
     expect(within(tabs).getByRole('button', { name: '月報表' })).toBeInTheDocument();
-    expect(within(tabs).getByRole('button', { name: '點數兌換日報' })).toBeInTheDocument();
-    expect(within(tabs).getByRole('button', { name: '點數兌換月報' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換月報表' })).toBeInTheDocument();
     expect(screen.queryByTestId('points-period-tabs')).toBeNull();
     expect(screen.queryByTestId('points-redemption-report')).toBeNull();
 
@@ -467,7 +475,8 @@ describe('ReportsPage 點數兌換報表', () => {
     fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' }));
     await waitFor(() => expect(screen.queryByText('SO-sale')).toBeNull());
     fireEvent.click(screen.getByTestId('points-discount-footer-link'));
-    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(await screen.findByTestId('points-redemption-report')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('input[type="date"]')).not.toBeNull();
 
@@ -486,8 +495,9 @@ describe('ReportsPage 點數兌換報表', () => {
     expect(rows[1].textContent).toContain('−NT$ 360');
     expect(screen.queryByText(/prd-hidden/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '點數兌換月報' }));
-    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換月報表' }));
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
     expect(document.querySelector('input[type="date"]')).toBeNull();
     expect(within(screen.getByTestId('points-redemption-report')).getAllByTestId('points-redemption-row')).toHaveLength(2);
@@ -511,10 +521,10 @@ describe('ReportsPage 點數兌換報表', () => {
     expect(screen.getByTestId('points-redemption-returned-quantity')).toHaveTextContent('0');
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('points-discount-footer-link'));
-    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
-    expect(screen.getByText('當月沒有點數兌換')).toBeInTheDocument();
+    expect(await screen.findByText('當月沒有點數兌換')).toBeInTheDocument();
   });
 
   it('shows a return-only day as 退1 and does not crash when pointsRedemption is missing', async () => {
@@ -538,7 +548,7 @@ describe('ReportsPage 點數兌換報表', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-ret');
-    fireEvent.click(screen.getByRole('button', { name: '點數兌換日報' }));
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換日報表' }));
     const section = await screen.findByTestId('points-redemption-report');
     expect(within(section).getByTestId('points-redemption-row')).toHaveTextContent('退1');
     expect(screen.queryByText('prd-hidden-a')).toBeNull();

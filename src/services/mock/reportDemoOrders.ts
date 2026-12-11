@@ -1,6 +1,6 @@
 import type { CheckoutOrder, CheckoutOrderItem, PaymentMethodType } from '@/types/checkout';
 import { POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
-import { PAYMENT_METHOD_LABELS } from '@/types/report';
+import { paymentTenderName } from '@/types/report';
 import { monthBounds, shiftYearMonth, shiftYmd, taipeiMonth, taipeiToday } from '@/utils/date';
 
 /** 假資料專用會員，不是真實個人資料。 */
@@ -147,7 +147,7 @@ function order(params: {
     payments: [
       {
         type: params.paymentType,
-        name: params.paymentType === 'cash' && totalAmount < 0 ? '現金退款' : PAYMENT_METHOD_LABELS[params.paymentType],
+        name: paymentTenderName(params.paymentType, totalAmount),
         amount: totalAmount,
       },
     ],

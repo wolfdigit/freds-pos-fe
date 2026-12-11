@@ -381,12 +381,6 @@ export function CheckoutPage() {
             {/* 待結清單 Header */}
             <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1.5 px-1">
               <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${!isReturnMode ? 'bg-cyan-500/20 text-cyan-300' : 'bg-zinc-800 text-zinc-400'
-                    }`}
-                >
-                  🛒
-                </span>
                 <span className={`font-bold text-sm ${!isReturnMode ? 'text-zinc-100' : 'text-zinc-400'}`}>
                   待結商品清單
                 </span>
@@ -519,12 +513,6 @@ export function CheckoutPage() {
             {/* 退貨區塊 Header */}
             <div className="flex items-center justify-between border-b border-rose-900/40 pb-1.5 px-1">
               <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${isReturnMode ? 'bg-rose-500 text-white animate-pulse' : 'bg-rose-500/20 text-rose-300'
-                    }`}
-                >
-                  ↩️
-                </span>
                 <span className="font-bold text-rose-200 text-sm">
                   瑕疵退貨 / 換貨折抵清單
                 </span>

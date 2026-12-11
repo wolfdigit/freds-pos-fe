@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
 import { BarcodeTextSearchInput, type DualSearchMode, type DualSearchPrefill } from '@/components/common/BarcodeTextSearchInput';
 import { SEARCH_DEBOUNCE_MS } from '@/hooks/useDebouncedValue';
 import { Badge } from '@/components/common/Badge';
@@ -504,18 +505,18 @@ export function ReturnOrderModal({
                 原單時間區間 (年月日時分)
               </label>
               <div className="grid grid-cols-2 gap-2 items-center">
-                <input
+                <YmdDateInput
                   id="return-start"
-                  type="datetime-local"
+                  kind="datetime-local"
                   aria-label="起始時間"
                   value={startDateTime}
                   onChange={(e) => setStartDateTime(e.target.value)}
                   className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 font-mono focus:border-cyan-400 focus:outline-none"
                   title="起始時間"
                 />
-                <input
+                <YmdDateInput
                   id="return-end"
-                  type="datetime-local"
+                  kind="datetime-local"
                   aria-label="結束時間"
                   value={endDateTime}
                   onChange={(e) => setEndDateTime(e.target.value)}

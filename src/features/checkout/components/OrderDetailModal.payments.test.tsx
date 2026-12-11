@@ -46,7 +46,7 @@ describe('OrderDetailModal 更改付款方式', () => {
     );
     const history = screen.getByTestId('payment-change-history');
     expect(within(history).getByText(/2026-11-29 22:05:09 · 店員乙/)).toBeInTheDocument();
-    expect(history).toHaveTextContent('現金 → 信用卡');
+    expect(history).toHaveTextContent('現金支付 → 信用卡付款');
     expect(history).toHaveTextContent('原因：客人改刷卡');
   });
 
@@ -75,9 +75,9 @@ describe('OrderDetailModal 更改付款方式', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByText('付款明細')).toBeNull();
     expect(screen.queryByTestId('order-payment-badges')).toBeNull();
-    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('付款方式信用卡');
+    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('付款方式信用卡付款');
     expect(screen.getByText('正常完成')).toBeInTheDocument();
-    expect(screen.getAllByText('信用卡')).toHaveLength(1);
+    expect(screen.getAllByText('信用卡付款')).toHaveLength(1);
   });
 
   it('lists each method with its amount if legacy data has several payments', () => {
@@ -94,7 +94,7 @@ describe('OrderDetailModal 更改付款方式', () => {
       />,
     );
     const methods = screen.getByTestId('order-payment-methods');
-    expect(methods).toHaveTextContent('現金 NT$ 60');
+    expect(methods).toHaveTextContent('現金支付 NT$ 60');
     expect(methods).toHaveTextContent('LINE Pay NT$ 40');
     expect(methods).not.toHaveTextContent('組合支付');
   });

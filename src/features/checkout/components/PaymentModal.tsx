@@ -4,6 +4,7 @@ import { Button } from '@/components/common/Button';
 import { formatCurrency } from '@/utils/currency';
 import { formatLoginStoreQuantity } from '@/types/product';
 import type { PaymentMethodType, PaymentTender } from '@/types/checkout';
+import { PAYMENT_METHOD_LABELS } from '@/types/report';
 
 export interface OverStockItemDetail {
   productId?: string;
@@ -25,16 +26,16 @@ interface PaymentModalProps {
 
 // 付款方式分組：門市與官網
 const STORE_PAYMENT_METHODS: { type: PaymentMethodType; label: string }[] = [
-  { type: 'cash', label: '現金' },
-  { type: 'bank_transfer_ctbc', label: '轉帳(中信)' },
-  { type: 'bank_transfer_ubot', label: '轉帳(聯邦)' },
-  { type: 'credit_card_physical', label: '信用卡' },
-  { type: 'line_pay', label: 'LINE Pay' },
+  { type: 'cash', label: PAYMENT_METHOD_LABELS.cash },
+  { type: 'bank_transfer_ctbc', label: PAYMENT_METHOD_LABELS.bank_transfer_ctbc },
+  { type: 'bank_transfer_ubot', label: PAYMENT_METHOD_LABELS.bank_transfer_ubot },
+  { type: 'credit_card_physical', label: PAYMENT_METHOD_LABELS.credit_card_physical },
+  { type: 'line_pay', label: PAYMENT_METHOD_LABELS.line_pay },
 ];
 
 const ONLINE_PAYMENT_METHODS: { type: PaymentMethodType; label: string }[] = [
-  { type: 'cod', label: '貨到付款' },
-  { type: 'credit_card_online', label: '官網刷卡' },
+  { type: 'cod', label: PAYMENT_METHOD_LABELS.cod },
+  { type: 'credit_card_online', label: PAYMENT_METHOD_LABELS.credit_card_online },
 ];
 
 const PAYMENT_METHODS = [...STORE_PAYMENT_METHODS, ...ONLINE_PAYMENT_METHODS];

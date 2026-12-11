@@ -166,7 +166,7 @@ export function ProductResultTable({
                     aria-label="詳情"
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-zinc-700 bg-zinc-800 text-sm font-semibold text-zinc-300 transition-colors hover:border-cyan-400 hover:bg-zinc-700 hover:text-cyan-300"
                   >
-                    ℹ
+                    🔍︎
                   </button>
                 </td>
               </tr>
