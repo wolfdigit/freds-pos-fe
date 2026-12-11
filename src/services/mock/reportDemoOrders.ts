@@ -82,6 +82,25 @@ function saleItem(
   };
 }
 
+function pointsUnit(originalPrice: number): number {
+  return Math.max(0, originalPrice - POINTS_DISCOUNT_AMOUNT);
+}
+
+function pointsLine(
+  product: (typeof PRODUCTS)[number],
+  quantity: number,
+  extra: Partial<CheckoutOrderItem> = {},
+): CheckoutOrderItem {
+  const unitPrice = pointsUnit(product.originalPrice);
+  return saleItem(product, {
+    ...extra,
+    unitPrice,
+    quantity,
+    pointsDiscountApplied: true,
+    subtotal: unitPrice * quantity,
+  });
+}
+
 function order(params: {
   id: string;
   ymd: string;
@@ -90,6 +109,7 @@ function order(params: {
   store: (typeof STORES)[number];
   items: CheckoutOrderItem[];
   paymentType: PaymentMethodType;
+  cashierId?: string;
   cashierName?: string;
   customer?: { name: string; phone: string } | 'retail';
   note?: string;
@@ -114,7 +134,7 @@ function order(params: {
   return {
     id: params.id,
     orderNumber: params.id.replace(/^so-/, '').toUpperCase(),
-    cashierId: 'staff-001',
+    cashierId: params.cashierId ?? 'staff-001',
     cashierName: params.cashierName ?? 'Fay',
     status: params.status ?? 'completed',
     ...customer,
@@ -149,7 +169,8 @@ const STORE_CODE: Record<(typeof STORES)[number]['branchId'], string> = {
 /**
  * 依台北「現在」動態產生當月與上月示範訂單，讓 mock 模式的月報有資料可看。
  * 跨門市、七種付款，並包含點數折抵、加價、退貨。
- * 當月點數兌換在 3 號賣 2 件、7 號退 1 件（還沒到 7 號就退在最新一天）；上月另有一筆原價未滿 360 的兌換。
+ * 當月點數兌換在 3 號賣 2 件、7 號退 1 件（還沒到 7 號就退在最新一天）。
+ * 另外還有今天的多品項兌換、同日兌換加退貨、線上與門市、不同付款與收銀員，以及上月的兌換。
  * 今天與上月每個門市都補足至少 130 筆，讓預設門市篩選下日報、當月與上月月報都能捲動載入多頁。
  */
 export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
@@ -191,7 +212,6 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
     const pointsProduct = PRODUCTS[2];
-    const pointsUnit = Math.max(0, pointsProduct.originalPrice - POINTS_DISCOUNT_AMOUNT);
     const pointsSaleDay = d(2);
     add(
       pointsSaleDay,
@@ -200,15 +220,10 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         ymd: pointsSaleDay,
         hour: 16,
         store: STORES[0],
-        items: [
-          saleItem(pointsProduct, {
-            unitPrice: pointsUnit,
-            quantity: 2,
-            pointsDiscountApplied: true,
-            subtotal: pointsUnit * 2,
-          }),
-        ],
+        items: [pointsLine(pointsProduct, 2)],
         paymentType: 'cash',
+        cashierId: 'staff-fay',
+        cashierName: 'Fay',
         customer: DEMO_CUSTOMERS[1],
         note: '示範點數折抵',
       }),
@@ -292,17 +307,14 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         hour: 19,
         store: STORES[0],
         items: [
-          saleItem(pointsProduct, {
-            unitPrice: pointsUnit,
-            quantity: -1,
-            pointsDiscountApplied: true,
-            subtotal: -pointsUnit,
+          pointsLine(pointsProduct, -1, {
             originalOrderId: `so-demo-${pointsSaleDay}-points`,
             returnReason: '示範點數兌換退貨',
             restock: true,
           }),
         ],
         paymentType: 'cash',
+        cashierId: 'staff-martin',
         cashierName: 'Martin',
         customer: DEMO_CUSTOMERS[1],
         status: 'refunded',
@@ -311,6 +323,85 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
     );
 
     const todayYmd = currentDays[currentDays.length - 1] ?? '';
+    const reservedDays = new Set([pointsSaleDay, pointsReturnDay, todayYmd]);
+    const sameDay =
+      currentDays.find((day) => day.endsWith('-05') && !reservedDays.has(day))
+      ?? currentDays.find((day) => !reservedDays.has(day))
+      ?? todayYmd;
+    const countach = PRODUCTS[1];
+    const ferrari = PRODUCTS[0];
+    add(
+      todayYmd,
+      order({
+        id: `so-demo-${todayYmd}-points-store`,
+        ymd: todayYmd,
+        hour: 11,
+        minute: 20,
+        store: STORES[0],
+        items: [pointsLine(countach, 1)],
+        paymentType: 'cash',
+        cashierId: 'staff-fay',
+        cashierName: 'Fay',
+        customer: DEMO_CUSTOMERS[2],
+        note: '示範今日點數折抵（門市）',
+      }),
+    );
+    add(
+      todayYmd,
+      order({
+        id: `so-demo-${todayYmd}-points-web`,
+        ymd: todayYmd,
+        hour: 11,
+        minute: 40,
+        store: STORES[1],
+        items: [pointsLine(ferrari, 1)],
+        paymentType: 'line_pay',
+        cashierId: 'staff-martin',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[3],
+        note: '示範今日點數折抵（原價未滿 360）',
+      }),
+    );
+    add(
+      sameDay,
+      order({
+        id: `so-demo-${sameDay}-points-pair`,
+        ymd: sameDay,
+        hour: 15,
+        minute: 10,
+        store: STORES[0],
+        items: [pointsLine(countach, 2)],
+        paymentType: 'credit_card_physical',
+        cashierId: 'staff-fay',
+        cashierName: 'Fay',
+        customer: DEMO_CUSTOMERS[4],
+        note: '示範同日點數兌換',
+      }),
+    );
+    add(
+      sameDay,
+      order({
+        id: `so-demo-${sameDay}-points-pair-return`,
+        ymd: sameDay,
+        hour: 17,
+        minute: 25,
+        store: STORES[0],
+        items: [
+          pointsLine(countach, -1, {
+            originalOrderId: `so-demo-${sameDay}-points-pair`,
+            returnReason: '示範同日點數兌換退貨',
+            restock: true,
+          }),
+        ],
+        paymentType: 'cash',
+        cashierId: 'staff-martin',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[4],
+        status: 'refunded',
+        note: '示範同日點數兌換退貨',
+      }),
+    );
+
     addVolumeOrders(add, {
       tag: 'today',
       days: todayYmd ? [todayYmd] : [],
@@ -389,7 +480,6 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
       }),
     );
     const cheapPoints = PRODUCTS[0];
-    const cheapUnit = Math.max(0, cheapPoints.originalPrice - POINTS_DISCOUNT_AMOUNT);
     const cheapDay = d(Math.min(5, previousDays.length - 1));
     add(
       cheapDay,
@@ -399,16 +489,29 @@ export function buildReportDemoOrders(now: Date = new Date()): CheckoutOrder[] {
         hour: 15,
         minute: 30,
         store: STORES[0],
-        items: [
-          saleItem(cheapPoints, {
-            unitPrice: cheapUnit,
-            pointsDiscountApplied: true,
-            subtotal: cheapUnit,
-          }),
-        ],
+        items: [pointsLine(cheapPoints, 1)],
         paymentType: 'line_pay',
+        cashierId: 'staff-fay',
+        cashierName: 'Fay',
         customer: DEMO_CUSTOMERS[2],
         note: '示範點數折抵（原價未滿 360）',
+      }),
+    );
+    const previousWebDay = d(Math.min(10, previousDays.length - 1));
+    add(
+      previousWebDay,
+      order({
+        id: `so-demo-${previousWebDay}-points-web`,
+        ymd: previousWebDay,
+        hour: 13,
+        minute: 15,
+        store: STORES[1],
+        items: [pointsLine(PRODUCTS[1], 1)],
+        paymentType: 'credit_card_online',
+        cashierId: 'staff-martin',
+        cashierName: 'Martin',
+        customer: DEMO_CUSTOMERS[3],
+        note: '示範上月點數折抵（線上）',
       }),
     );
   }

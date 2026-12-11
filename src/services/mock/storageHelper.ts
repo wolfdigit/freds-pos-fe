@@ -33,7 +33,7 @@ export const STORAGE_KEYS = {
 
 // 每次修改 seed 資料結構（型別新增/移除欄位）時，遞增此版本號，
 // 讓已存在瀏覽器中的舊資料自動失效並重新寫入 seed，避免開發期間手動清 localStorage。
-export const CURRENT_SCHEMA_VERSION = '12';
+export const CURRENT_SCHEMA_VERSION = '13';
 
 /** 模擬非同步網路延遲，讓 Loading / Skeleton 呈現更真實 */
 export function simulateDelay(minMs = 80, maxMs = 180): Promise<void> {
@@ -75,6 +75,31 @@ function writeRaw<T>(key: string, value: T): void {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+const DEMO_CASHIER_ACCOUNTS = [
+  { id: 'staff-001', email: 'fred@gmail.com', role: 'admin', name: '店長 Fred', note: null },
+  { id: 'staff-fay', email: 'fay@example.com', role: 'staff', name: 'Fay', note: '示範收銀員' },
+  { id: 'staff-martin', email: 'martin@example.com', role: 'staff', name: 'Martin', note: '示範收銀員' },
+];
+
+/** 補上報表篩選看得到的收銀員。已存在的帳號不覆蓋。 */
+function seedDemoCashiers(): void {
+  const key = 'FREDS_POS_MOCK_OAUTH_ACCOUNTS';
+  let existing: Array<{ id?: string }> = [];
+  const raw = localStorage.getItem(key);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      existing = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      existing = [];
+    }
+  }
+  const ids = new Set(existing.map((account) => account.id));
+  const missing = DEMO_CASHIER_ACCOUNTS.filter((account) => !ids.has(account.id));
+  if (missing.length === 0) return;
+  localStorage.setItem(key, JSON.stringify([...existing, ...missing]));
+}
+
 /** 寫入預設示範資料種子（首次啟動或 resetDemoData 時呼叫） */
 function seedAll(): void {
   const locations = defaultLocationRows();
@@ -91,6 +116,7 @@ function seedAll(): void {
   writeRaw(MOVEMENTS_STORAGE_KEY, inventoryDemo.movements);
   localStorage.removeItem(STORAGE_KEYS.STOCK_LOGS);
   localStorage.removeItem(STORE_PRODUCTS_STORAGE_KEY);
+  seedDemoCashiers();
   writeRaw(STORAGE_KEYS.INITIALIZED, true);
   writeRaw(STORAGE_KEYS.SCHEMA_VERSION, CURRENT_SCHEMA_VERSION);
 }
