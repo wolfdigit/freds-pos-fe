@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
 import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
@@ -7,26 +7,29 @@ import { Button } from '@/components/common/Button';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { taipeiMonth, taipeiToday } from '@/utils/date';
-import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { MonthPicker } from './MonthPicker';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
-import { reportStoreButtons, reportStoreKey, reportStoreName } from './reportStoreFilter';
+import { useCashierChoices } from '@/hooks/useCashierChoices';
+import { displayAccountName } from '@/auth/displayName';
+import { ReportMultiFilter } from './ReportMultiFilter';
+import { pruneSelection, selectionQuery, showsStoreColumn } from './reportMultiFilter';
+import { reportStoreNames } from './reportStoreFilter';
 
 export function ReportsPage() {
   const {
-    storeFilter,
-    setStoreFilter,
+    storeSelection,
+    setStoreSelection,
+    paymentSelection,
+    setPaymentSelection,
+    cashierSelection,
+    setCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,
-    pointsPeriod,
-    setPointsPeriod,
     selectedDate,
     setSelectedDate,
     selectedMonth,
     setSelectedMonth,
-    selectedPaymentMethod,
-    setSelectedPaymentMethod,
     summary,
     isLoading,
     reload,
@@ -42,21 +45,45 @@ export function ReportsPage() {
     loadMore,
   } = useDailyReport();
 
-  const isPoints = reportTab === 'points';
-  const isMonthly = reportTab === 'monthly' || (isPoints && pointsPeriod === 'month');
+  const isPointsDaily = reportTab === 'points';
+  const isPointsMonthly = reportTab === 'points-monthly';
+  const isPoints = isPointsDaily || isPointsMonthly;
+  const isMonthly = reportTab === 'monthly' || isPointsMonthly;
   const isToday = selectedDate === taipeiToday();
   const isCurrentMonth = selectedMonth === taipeiMonth();
   const { stores } = useStoreChoices();
+  const { cashiers, loaded: cashiersLoaded } = useCashierChoices();
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
-  const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);
-  const allStores = storeFilter.kind === 'all';
-  const orderExportParams = useMemo(
-    () => ({
-      ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
-      storeName: reportStoreName(storeFilter),
-    }),
-    [isMonthly, selectedDate, selectedMonth, storeFilter]
+  const storeOptions = useMemo(
+    () => reportStoreNames(stores, loginStoreName).map((name) => ({ id: name, label: name })),
+    [stores, loginStoreName],
   );
+  const paymentOptions = useMemo(
+    () => PAYMENT_METHOD_OPTIONS.filter((option) => option.type !== 'all').map((option) => ({ id: option.type, label: option.label })),
+    [],
+  );
+  const cashierOptions = useMemo(
+    () =>
+      [...cashiers]
+        .sort((a, b) => a.email.localeCompare(b.email))
+        .map((cashier) => ({ id: cashier.id, label: displayAccountName(cashier.name, cashier.email) })),
+    [cashiers],
+  );
+  useEffect(() => {
+    if (!cashiersLoaded) return;
+    setCashierSelection((current) => pruneSelection(current, cashierOptions.map((option) => option.id)));
+  }, [cashiersLoaded, cashierOptions, setCashierSelection]);
+  const orderExportParams = useMemo(() => {
+    const storeName = selectionQuery(storeSelection);
+    const paymentMethod = selectionQuery(paymentSelection);
+    const cashierId = selectionQuery(cashierSelection);
+    return {
+      ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
+      ...(storeName ? { storeName } : {}),
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(cashierId ? { cashierId } : {}),
+    };
+  }, [isMonthly, selectedDate, selectedMonth, storeSelection, paymentSelection, cashierSelection]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
@@ -64,7 +91,7 @@ export function ReportsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            {isPoints ? '點數兌換報表' : isMonthly ? '營運月報表' : '營運日報表'}
+            {isPointsMonthly ? '點數兌換月報表' : isPointsDaily ? '點數兌換日報表' : isMonthly ? '營運月報表' : '營運日報表'}
           </h1>
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
             <button
@@ -92,7 +119,16 @@ export function ReportsPage() {
                 reportTab === 'points' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
-              點數兌換
+              點數兌換日報
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points-monthly')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points-monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換月報
             </button>
           </div>
         </div>
@@ -111,7 +147,7 @@ export function ReportsPage() {
             <ExportCsvButton
               label="匯出月報"
               path="/checkout/reports/monthly/export"
-              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              params={orderExportParams}
               fallbackFilename="monthly-report.csv"
               testId="export-monthly-report"
               className="flex items-center gap-1 text-xs px-2.5 py-1"
@@ -120,7 +156,7 @@ export function ReportsPage() {
             <ExportCsvButton
               label="匯出日報"
               path="/checkout/reports/daily/export"
-              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              params={orderExportParams}
               fallbackFilename="daily-report.csv"
               testId="export-daily-report"
               className="flex items-center gap-1 text-xs px-2.5 py-1"
@@ -139,27 +175,21 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {/* 篩選：門市與日期同一列可換行；門市與付款列在報表頁改換行，不用橫向捲動。 */}
+      {/* 篩選：門市、付款、收銀員各一列，選項換行，不用橫向捲動。 */}
       <div className="shrink-0 space-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2 py-1 shadow-md">
         <div className="grid grid-cols-1 items-stretch gap-y-1.5 lg:grid-cols-[minmax(0,1fr)_auto]" data-testid="report-store-period-filters">
           <div className="min-w-0 max-w-full" data-testid="report-store-filter-group">
-            <StoreFilterTabs
+            <ReportMultiFilter
               testId="report-store-tabs"
-              size="sm"
-              wrap
-              tabs={storeButtons}
-              activeKey={reportStoreKey(storeFilter)}
-              onSelect={(key) => {
-                const button = storeButtons.find((row) => row.key === key);
-                if (button) setStoreFilter(button.filter);
-              }}
+              title="門市篩選："
+              allLabel="所有門市"
+              options={storeOptions}
+              selection={storeSelection}
+              onChange={setStoreSelection}
             />
           </div>
           {isMonthly ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
-              {isPoints && (
-                <PointsPeriodToggle period={pointsPeriod} onChange={setPointsPeriod} />
-              )}
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算月份：
               </span>
@@ -185,9 +215,6 @@ export function ReportsPage() {
             </div>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="report-period-filter-group">
-              {isPoints && (
-                <PointsPeriodToggle period={pointsPeriod} onChange={setPointsPeriod} />
-              )}
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算日期：
               </span>
@@ -245,29 +272,23 @@ export function ReportsPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" data-testid="report-payment-tabs">
-          <span className="text-xs font-semibold text-zinc-400 shrink-0 whitespace-nowrap flex items-center gap-1">
-            付款篩選：
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {PAYMENT_METHOD_OPTIONS.map((option) => {
-              const isSelected = selectedPaymentMethod === option.type;
-              return (
-                <button
-                  key={option.type}
-                  onClick={() => setSelectedPaymentMethod(option.type)}
-                  className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-medium transition-all ${
-                    isSelected
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50 shadow-sm font-semibold'
-                      : 'bg-zinc-950/80 text-zinc-400 border border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
-                  }`}
-                >
-                  <span>{option.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ReportMultiFilter
+          testId="report-payment-tabs"
+          title="付款篩選："
+          allLabel="所有付款方式"
+          options={paymentOptions}
+          selection={paymentSelection}
+          onChange={setPaymentSelection}
+        />
+
+        <ReportMultiFilter
+          testId="report-cashier-tabs"
+          title="收銀員篩選："
+          allLabel="所有收銀員"
+          options={cashierOptions}
+          selection={cashierSelection}
+          onChange={setCashierSelection}
+        />
       </div>
 
       {/* 載入中狀態 */}
@@ -282,7 +303,7 @@ export function ReportsPage() {
           {isPoints ? (
             <PointsRedemptionScreen
               report={summary.pointsRedemption}
-              periodKind={isMonthly ? 'month' : 'day'}
+              periodKind={isPointsMonthly ? 'month' : 'day'}
               periodLabel={periodLabel}
             />
           ) : (
@@ -290,13 +311,14 @@ export function ReportsPage() {
               orders={summary.orders}
               summary={summary}
               selectedDate={periodLabel}
-              periodKind={reportTab === 'monthly' ? 'month' : 'day'}
-              selectedPaymentMethod={selectedPaymentMethod}
+              periodKind={isMonthly ? 'month' : 'day'}
+              selectedPaymentMethod={paymentSelection.kind === 'all' ? 'all' : 'filtered'}
               availableDates={availableDatesWithOrders}
               onSelectDate={setSelectedDate}
-              showStoreColumn={allStores}
+              showStoreColumn={showsStoreColumn(storeSelection)}
               storeNames={storeNames}
               onOrderUpdated={refreshOrders}
+              onOpenPoints={() => setReportTab(reportTab === 'monthly' ? 'points-monthly' : 'points')}
               pageTotal={pageTotal}
               hasMore={hasMore}
               isLoadingMore={isLoadingMore}
@@ -306,29 +328,6 @@ export function ReportsPage() {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function PointsPeriodToggle({
-  period,
-  onChange,
-}: {
-  period: 'day' | 'month';
-  onChange: (period: 'day' | 'month') => void;
-}) {
-  const tabClass = (active: boolean) =>
-    `rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-      active ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
-    }`;
-  return (
-    <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="points-period-tabs">
-      <button type="button" onClick={() => onChange('day')} className={tabClass(period === 'day')}>
-        日
-      </button>
-      <button type="button" onClick={() => onChange('month')} className={tabClass(period === 'month')}>
-        月
-      </button>
     </div>
   );
 }

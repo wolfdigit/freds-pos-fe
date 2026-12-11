@@ -24,7 +24,7 @@ interface DailyReportTableProps {
   selectedPaymentMethod: string;
   availableDates: string[];
   onSelectDate: (date: string) => void;
-  /** 所有門市總計時多一欄「門市」。 */
+  /** 所有門市，或選了不只一間門市時，多一欄「門市」。 */
   showStoreColumn?: boolean;
   /** 現有門市名稱；訂單 branchId 對不到時門市留空。 */
   storeNames?: ReadonlySet<string>;
@@ -35,6 +35,8 @@ interface DailyReportTableProps {
   isLoadingMore?: boolean;
   loadMoreFailed?: boolean;
   onLoadMore?: () => void;
+  /** 點數折抵金額連到同一日期或月份的點數兌換報表。 */
+  onOpenPoints?: () => void;
 }
 
 const NO_STORES: ReadonlySet<string> = new Set();
@@ -64,6 +66,7 @@ export function DailyReportTable({
   isLoadingMore = false,
   loadMoreFailed = false,
   onLoadMore,
+  onOpenPoints,
 }: DailyReportTableProps) {
   // 底部加總列的說明欄跨到「品項摘要」為止；多一欄門市時多跨一欄。
   const labelSpan = showStoreColumn ? 5 : 4;
@@ -131,7 +134,12 @@ export function DailyReportTable({
         </div>
       </div>
 
-      <ReportSummaryStrip summary={summary} filtered={selectedPaymentMethod !== 'all'} periodKind={periodKind} />
+      <ReportSummaryStrip
+        summary={summary}
+        filtered={selectedPaymentMethod !== 'all'}
+        periodKind={periodKind}
+        onOpenPoints={onOpenPoints}
+      />
 
       {orders.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center px-4">
@@ -140,7 +148,7 @@ export function DailyReportTable({
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
             {selectedPaymentMethod !== 'all'
-              ? `請嘗試切換至「全部付款方式」或選擇其他有營業資料的${periodKind === 'month' ? '月份' : '日期'}`
+              ? `請嘗試切換至「所有付款方式」或選擇其他有營業資料的${periodKind === 'month' ? '月份' : '日期'}`
               : periodKind === 'month'
                 ? '該月份尚無任何銷售或退貨交易'
                 : '該日期尚無任何銷售或退貨交易'}
@@ -428,9 +436,20 @@ export function DailyReportTable({
                       <span className="whitespace-nowrap font-mono text-xl font-black leading-none text-cyan-300">
                         {formatCurrency(summary.totalRevenue)}
                       </span>
-                      {summary.totalPointsDiscountAmount !== 0 && (
+                      {onOpenPoints ? (
+                        <button
+                          type="button"
+                          data-testid="points-discount-footer-link"
+                          onClick={onOpenPoints}
+                          className={`cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 font-mono text-sm font-semibold hover:underline underline-offset-2 ${
+                            summary.totalPointsDiscountAmount !== 0 ? 'text-amber-400' : 'text-zinc-300'
+                          }`}
+                        >
+                          點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}
+                        </button>
+                      ) : summary.totalPointsDiscountAmount !== 0 ? (
                         <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">點數折抵 {reportAddonAmount(summary.totalPointsDiscountAmount)}</span>
-                      )}
+                      ) : null}
                       {summary.totalDiscountAmount !== 0 && (
                         <span className="whitespace-nowrap font-mono text-sm font-semibold text-amber-400">折讓 {reportAddonAmount(summary.totalDiscountAmount)}</span>
                       )}
@@ -473,17 +492,49 @@ interface ReportSummaryStripProps {
   filtered: boolean;
 }
 
-function SummaryCell({ label, value, sub, valueClassName }: { label: string; value: string; sub?: string; valueClassName?: string }) {
-  return (
-    <div className="min-w-0 px-2 py-0.5">
+function SummaryCell({
+  label,
+  value,
+  sub,
+  valueClassName,
+  onClick,
+  testId,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  valueClassName?: string;
+  onClick?: () => void;
+  testId?: string;
+}) {
+  const inner = (
+    <>
       <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">{label}</div>
       <div className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${valueClassName ?? 'text-zinc-100'}`}>{value}</div>
       {sub && <div className="mt-0.5 truncate whitespace-nowrap font-mono text-[10px] leading-none text-zinc-400" title={sub}>{sub}</div>}
-    </div>
+    </>
+  );
+  if (!onClick) {
+    return <div className="min-w-0 px-2 py-0.5">{inner}</div>;
+  }
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={onClick}
+      className="min-w-0 cursor-pointer border-0 bg-transparent px-2 py-0.5 text-left hover:underline underline-offset-2"
+    >
+      {inner}
+    </button>
   );
 }
 
-function ReportSummaryStrip({ summary, filtered, periodKind = 'day' }: ReportSummaryStripProps & { periodKind?: 'day' | 'month' }) {
+function ReportSummaryStrip({
+  summary,
+  filtered,
+  periodKind = 'day',
+  onOpenPoints,
+}: ReportSummaryStripProps & { periodKind?: 'day' | 'month'; onOpenPoints?: () => void }) {
   const wholeDay = filtered ? (periodKind === 'month' ? '（全月）' : '（全天）') : '';
   return (
     <div className="grid shrink-0 grid-cols-7 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 overflow-x-auto">
@@ -498,6 +549,8 @@ function ReportSummaryStrip({ summary, filtered, periodKind = 'day' }: ReportSum
             : formatCurrency(0)
         }
         valueClassName={summary.totalPointsDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100'}
+        onClick={onOpenPoints}
+        testId="points-discount-strip-link"
       />
       <SummaryCell
         label="折讓"

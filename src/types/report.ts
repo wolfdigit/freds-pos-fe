@@ -45,40 +45,99 @@ export interface PaymentMethodStat {
   percentage: number;
 }
 
-/** 點數兌換報表的一列。同一 productId、品名與貨號已合併；退貨為負數。 */
+/** 點數兌換報表的一列。兌換與退貨分開列，不互相抵銷；退貨數量與折扣為負數。 */
 export interface PointsRedemptionItem {
   productId: string;
   sku: string;
   name: string;
   quantity: number;
   discountAmount: number;
+  /** 這一列是退貨。缺欄位時用 quantity < 0 判斷。 */
+  isReturn: boolean;
 }
 
 /**
- * 該日／該月用點數兌換售出的品項。
- * totalDiscountAmount 與 totalPointsDiscountAmount 同一算法：有點數旗標的列 Σ min(原價, 360) × 數量。
+ * 該日／該月的點數兌換。兌換與退貨分列。
+ * 淨額 totalQuantity／totalDiscountAmount 仍保留；拆開的件數與折扣在 redeemed*／returned*。
+ * returnedQuantity、returnedDiscountAmount 為負數。
  */
 export interface PointsRedemptionReport {
   items: PointsRedemptionItem[];
+  redeemedQuantity: number;
+  redeemedDiscountAmount: number;
+  returnedQuantity: number;
+  returnedDiscountAmount: number;
   totalQuantity: number;
   totalDiscountAmount: number;
 }
 
 export function emptyPointsRedemption(): PointsRedemptionReport {
-  return { items: [], totalQuantity: 0, totalDiscountAmount: 0 };
+  return {
+    items: [],
+    redeemedQuantity: 0,
+    redeemedDiscountAmount: 0,
+    returnedQuantity: 0,
+    returnedDiscountAmount: 0,
+    totalQuantity: 0,
+    totalDiscountAmount: 0,
+  };
 }
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function comparePointsText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+/** 兌換列在前、退貨列在後；同一邊再依貨號、品名、productId。 */
+export function sortPointsRedemptionItems(items: PointsRedemptionItem[]): PointsRedemptionItem[] {
+  return [...items].sort(
+    (left, right) =>
+      Number(left.isReturn) - Number(right.isReturn) ||
+      comparePointsText(left.sku, right.sku) ||
+      comparePointsText(left.name, right.name) ||
+      comparePointsText(left.productId, right.productId),
+  );
+}
+
+export function pointsRedemptionFromItems(items: PointsRedemptionItem[]): PointsRedemptionReport {
+  const sorted = sortPointsRedemptionItems(items);
+  const redeemed = sorted.filter((item) => !item.isReturn);
+  const returned = sorted.filter((item) => item.isReturn);
+  const redeemedQuantity = redeemed.reduce((sum, item) => sum + item.quantity, 0);
+  const redeemedDiscountAmount = redeemed.reduce((sum, item) => sum + item.discountAmount, 0);
+  const returnedQuantity = returned.reduce((sum, item) => sum + item.quantity, 0);
+  const returnedDiscountAmount = returned.reduce((sum, item) => sum + item.discountAmount, 0);
+  return {
+    items: sorted,
+    redeemedQuantity,
+    redeemedDiscountAmount,
+    returnedQuantity,
+    returnedDiscountAmount,
+    totalQuantity: redeemedQuantity + returnedQuantity,
+    totalDiscountAmount: redeemedDiscountAmount + returnedDiscountAmount,
+  };
+}
+
 /**
  * 舊版日／月報 API 還沒有 pointsRedemption 時當成空報表，避免畫面在後端上線前當掉。
- * 品項列缺數字就略過；整段不是物件、或 items 不是陣列，則件數與折扣都當 0。
+ * 沒有 isReturn 時用數量正負判斷。沒有拆開的件數／折扣時，由品項加總。
  */
 export function normalizePointsRedemption(value: unknown): PointsRedemptionReport {
   if (!value || typeof value !== 'object') return emptyPointsRedemption();
-  const raw = value as { items?: unknown; totalQuantity?: unknown; totalDiscountAmount?: unknown };
+  const raw = value as {
+    items?: unknown;
+    redeemedQuantity?: unknown;
+    redeemedDiscountAmount?: unknown;
+    returnedQuantity?: unknown;
+    returnedDiscountAmount?: unknown;
+    totalQuantity?: unknown;
+    totalDiscountAmount?: unknown;
+  };
   if (!Array.isArray(raw.items)) return emptyPointsRedemption();
   const items: PointsRedemptionItem[] = [];
   for (const entry of raw.items) {
@@ -93,13 +152,18 @@ export function normalizePointsRedemption(value: unknown): PointsRedemptionRepor
       name: typeof row.name === 'string' ? row.name : '',
       quantity,
       discountAmount,
+      isReturn: typeof row.isReturn === 'boolean' ? row.isReturn : quantity < 0,
     });
   }
+  const derived = pointsRedemptionFromItems(items);
   return {
-    items,
-    totalQuantity: finiteNumber(raw.totalQuantity) ?? items.reduce((sum, item) => sum + item.quantity, 0),
-    totalDiscountAmount:
-      finiteNumber(raw.totalDiscountAmount) ?? items.reduce((sum, item) => sum + item.discountAmount, 0),
+    ...derived,
+    redeemedQuantity: finiteNumber(raw.redeemedQuantity) ?? derived.redeemedQuantity,
+    redeemedDiscountAmount: finiteNumber(raw.redeemedDiscountAmount) ?? derived.redeemedDiscountAmount,
+    returnedQuantity: finiteNumber(raw.returnedQuantity) ?? derived.returnedQuantity,
+    returnedDiscountAmount: finiteNumber(raw.returnedDiscountAmount) ?? derived.returnedDiscountAmount,
+    totalQuantity: finiteNumber(raw.totalQuantity) ?? derived.totalQuantity,
+    totalDiscountAmount: finiteNumber(raw.totalDiscountAmount) ?? derived.totalDiscountAmount,
   };
 }
 
@@ -129,7 +193,7 @@ export interface DailyReportSummary {
   totalPointsDiscountAmount: number;
   /** 各付款方式統計分析 */
   paymentStats: PaymentMethodStat[];
-  /** 點數兌換品項。淨件數與淨折扣都是 0 的品項不列出；退貨日可以是負數。 */
+  /** 點數兌換品項。兌換與退貨分列，不互相抵銷。 */
   pointsRedemption: PointsRedemptionReport;
   /** 當日結帳訂單清單 (符合篩選)。畫面改為分頁後，這裡只放目前這一頁。 */
   orders: CheckoutOrder[];
@@ -141,8 +205,12 @@ export type DailyReportTotals = Omit<DailyReportSummary, 'orders'>;
 /** GET /checkout/reports/daily 的查詢條件。 */
 export interface DailyReportQuery {
   businessDate: string;
-  storeName?: string;
-  paymentMethod?: PaymentMethodType | 'all';
+  /** 不送 = 全部門市。陣列是 OR。['__none__'] = 沒有任何一筆。 */
+  storeName?: string | string[];
+  /** 不送或 all = 全部付款方式。陣列是 OR。 */
+  paymentMethod?: PaymentMethodType | PaymentMethodType[] | 'all';
+  /** oauth 帳號 id。不送 = 所有收銀員。陣列是 OR。 */
+  cashierId?: string | string[];
 }
 
 
@@ -154,6 +222,8 @@ export interface MonthlyReportTotals extends Omit<DailyReportTotals, 'date'> {
 /** GET /checkout/reports/monthly 的查詢條件。 */
 export interface MonthlyReportQuery {
   month: string;
-  storeName?: string;
-  paymentMethod?: PaymentMethodType | 'all';
+  storeName?: string | string[];
+  paymentMethod?: PaymentMethodType | PaymentMethodType[] | 'all';
+  /** oauth 帳號 id。不送 = 所有收銀員。陣列是 OR。 */
+  cashierId?: string | string[];
 }

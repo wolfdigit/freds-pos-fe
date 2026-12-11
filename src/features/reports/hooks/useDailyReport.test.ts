@@ -198,6 +198,23 @@ describe('useDailyReport', () => {
     expect(result.current.summary.pointsRedemption).toEqual(emptyPointsRedemption());
     expect(normalizePointsRedemption(undefined)).toEqual(emptyPointsRedemption());
     expect(normalizePointsRedemption({ items: 'nope', totalQuantity: 4 })).toEqual(emptyPointsRedemption());
+    expect(normalizePointsRedemption({
+      items: [
+        { productId: 'p', sku: 'A', name: '車', quantity: 2, discountAmount: 720 },
+        { sku: 'A', name: '車', quantity: -1, discountAmount: -360 },
+      ],
+    })).toEqual({
+      items: [
+        { productId: 'p', sku: 'A', name: '車', quantity: 2, discountAmount: 720, isReturn: false },
+        { productId: '', sku: 'A', name: '車', quantity: -1, discountAmount: -360, isReturn: true },
+      ],
+      redeemedQuantity: 2,
+      redeemedDiscountAmount: 720,
+      returnedQuantity: -1,
+      returnedDiscountAmount: -360,
+      totalQuantity: 1,
+      totalDiscountAmount: 360,
+    });
   });
 });
 
@@ -208,57 +225,63 @@ describe('useDailyReport store filter', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('starts on the login store and sends its storeName to both the day query and the date shortcuts', async () => {
+  it('starts with every filter unrestricted and sends only the values that are turned on', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     const { daily, recent } = stubDailyReportApis([]);
     const { result } = renderHook(() => useDailyReport());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.storeFilter).toEqual({ kind: 'store', storeName: '奇可門市' });
-    expect(daily).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: '奇可門市' });
-    expect(recent).toHaveBeenLastCalledWith(100, { storeName: '奇可門市' });
-
-    act(() => result.current.setStoreFilter({ kind: 'store', storeName: '台南快閃店' }));
-    await waitFor(() => expect(daily).toHaveBeenCalledTimes(2));
-    expect(daily).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: '台南快閃店' });
-    await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100, { storeName: '台南快閃店' }));
-
-    act(() => result.current.setStoreFilter({ kind: 'all' }));
-    await waitFor(() => expect(daily).toHaveBeenCalledTimes(3));
+    expect(result.current.storeSelection).toEqual({ kind: 'all' });
+    expect(result.current.paymentSelection).toEqual({ kind: 'all' });
+    expect(result.current.cashierSelection).toEqual({ kind: 'all' });
     expect(daily).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
-    await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100));
+    expect(recent).toHaveBeenLastCalledWith(100);
+
+    act(() => result.current.setStoreSelection({ kind: 'some', ids: ['台南快閃店', '奇可門市'] }));
+    await waitFor(() => expect(daily).toHaveBeenCalledTimes(2));
+    expect(daily).toHaveBeenLastCalledWith({
+      ...businessDateQuery(taipeiDay(0)),
+      storeName: ['台南快閃店', '奇可門市'],
+    });
+    await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100, { storeName: ['台南快閃店', '奇可門市'] }));
+
+    act(() => result.current.setStoreSelection({ kind: 'none' }));
+    await waitFor(() => expect(daily).toHaveBeenCalledTimes(3));
+    expect(daily).toHaveBeenLastCalledWith({ ...businessDateQuery(taipeiDay(0)), storeName: ['__none__'] });
+    await waitFor(() => expect(recent).toHaveBeenLastCalledWith(100, { storeName: ['__none__'] }));
   });
 
-  it('keeps the store on date and payment changes and resets to the new login store', async () => {
+  it('keeps a subset when the date or the login store changes', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     const { daily } = stubDailyReportApis([]);
     const { result } = renderHook(() => useDailyReport());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    act(() => result.current.setStoreFilter({ kind: 'all' }));
+    act(() => result.current.setStoreSelection({ kind: 'some', ids: ['奇可門市'] }));
     act(() => result.current.setSelectedDate('2026-10-17'));
-    act(() => result.current.setSelectedPaymentMethod('cash'));
-    await waitFor(() =>
-      expect(daily).toHaveBeenLastCalledWith({ businessDate: '2026-10-17', paymentMethod: 'cash' })
-    );
-    expect(result.current.storeFilter).toEqual({ kind: 'all' });
-
-    act(() => useSessionStore.setState({ storeName: '台南快閃店' }));
-    await waitFor(() => expect(result.current.storeFilter).toEqual({ kind: 'store', storeName: '台南快閃店' }));
+    act(() => result.current.setPaymentSelection({ kind: 'some', ids: ['cash', 'line_pay'] }));
     await waitFor(() =>
       expect(daily).toHaveBeenLastCalledWith({
         businessDate: '2026-10-17',
-        storeName: '台南快閃店',
-        paymentMethod: 'cash',
+        storeName: ['奇可門市'],
+        paymentMethod: ['cash', 'line_pay'],
       })
     );
+
+    act(() => useSessionStore.setState({ storeName: '台南快閃店' }));
+    await waitFor(() => expect(result.current.storeSelection).toEqual({ kind: 'some', ids: ['奇可門市'] }));
+    expect(daily).toHaveBeenLastCalledWith({
+      businessDate: '2026-10-17',
+      storeName: ['奇可門市'],
+      paymentMethod: ['cash', 'line_pay'],
+    });
   });
 
   it('defaults to all stores when there is no login store', async () => {
     const { daily } = stubDailyReportApis([]);
     const { result } = renderHook(() => useDailyReport());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.storeFilter).toEqual({ kind: 'all' });
+    expect(result.current.storeSelection).toEqual({ kind: 'all' });
     expect(daily).toHaveBeenLastCalledWith(businessDateQuery(taipeiDay(0)));
   });
 
@@ -278,7 +301,7 @@ describe('useDailyReport store filter', () => {
     daily.mockRejectedValue(new Error('STORE_NOT_FOUND'));
     pages.mockRejectedValue(new Error('STORE_NOT_FOUND'));
     recent.mockRejectedValue(new Error('STORE_NOT_FOUND'));
-    act(() => result.current.setStoreFilter({ kind: 'store', storeName: '已刪除門市' }));
+    act(() => result.current.setStoreSelection({ kind: 'some', ids: ['已刪除門市'] }));
     await waitFor(() => expect(result.current.summary.totalOrdersCount).toBe(0));
     await waitFor(() => expect(result.current.availableDatesWithOrders).toEqual([]));
   });
@@ -459,7 +482,7 @@ describe('useDailyReport monthly tab', () => {
     await waitFor(() => expect(daily.mock.calls.length).toBeGreaterThan(1));
     expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ businessDate: taipeiToday() }));
 
-    act(() => result.current.setPointsPeriod('month'));
+    act(() => result.current.setReportTab('points-monthly'));
     await waitFor(() => expect(monthly).toHaveBeenCalled());
     expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
     expect(result.current.periodLabel).toBe(taipeiMonth());
@@ -511,7 +534,7 @@ describe('buildPointsRedemption', () => {
     };
   };
 
-  it('merges the same item, drops a full offset, and ignores manual cuts and non-points lines', () => {
+  it('lists a redemption and its return separately, and ignores manual cuts and non-points lines', () => {
     const report = buildPointsRedemption([
       order('sale', 'cash', [
         item('SKU-PTS-A', 500, 2),
@@ -525,10 +548,17 @@ describe('buildPointsRedemption', () => {
 
     expect(report).toEqual({
       items: [
-        { productId: 'prd-SKU-PTS-A', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360 },
-        { productId: 'prd-SKU-PTS-B', sku: 'SKU-PTS-B', name: '車 SKU-PTS-B', quantity: 1, discountAmount: 200 },
-        { productId: 'prd-SKU-PTS-C', sku: 'SKU-PTS-C', name: '車 SKU-PTS-C', quantity: 1, discountAmount: 360 },
+        { productId: 'prd-SKU-PTS-A', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 2, discountAmount: 720, isReturn: false },
+        { productId: 'prd-SKU-PTS-B', sku: 'SKU-PTS-B', name: '車 SKU-PTS-B', quantity: 1, discountAmount: 200, isReturn: false },
+        { productId: 'prd-SKU-PTS-C', sku: 'SKU-PTS-C', name: '車 SKU-PTS-C', quantity: 1, discountAmount: 360, isReturn: false },
+        { productId: 'prd-SKU-PTS-D', sku: 'SKU-PTS-D', name: '車 SKU-PTS-D', quantity: 1, discountAmount: 360, isReturn: false },
+        { productId: 'prd-SKU-PTS-A', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: -1, discountAmount: -360, isReturn: true },
+        { productId: 'prd-SKU-PTS-D', sku: 'SKU-PTS-D', name: '車 SKU-PTS-D', quantity: -1, discountAmount: -360, isReturn: true },
       ],
+      redeemedQuantity: 5,
+      redeemedDiscountAmount: 1640,
+      returnedQuantity: -2,
+      returnedDiscountAmount: -720,
       totalQuantity: 3,
       totalDiscountAmount: 920,
     });
@@ -541,7 +571,14 @@ describe('buildPointsRedemption', () => {
     ];
     const cash = buildDailyReportSummary(orders, '2026-08-23', 'cash');
     expect(cash.pointsRedemption).toEqual({
-      items: [{ productId: 'prd-SKU-PAY-CASH', sku: 'SKU-PAY-CASH', name: '車 SKU-PAY-CASH', quantity: 1, discountAmount: 360 }],
+      items: [
+        { productId: 'prd-SKU-PAY-CASH', sku: 'SKU-PAY-CASH', name: '車 SKU-PAY-CASH', quantity: 2, discountAmount: 720, isReturn: false },
+        { productId: 'prd-SKU-PAY-CASH', sku: 'SKU-PAY-CASH', name: '車 SKU-PAY-CASH', quantity: -1, discountAmount: -360, isReturn: true },
+      ],
+      redeemedQuantity: 2,
+      redeemedDiscountAmount: 720,
+      returnedQuantity: -1,
+      returnedDiscountAmount: -360,
       totalQuantity: 1,
       totalDiscountAmount: 360,
     });

@@ -13,6 +13,7 @@ import {
   setProducts,
   setStoredStores,
 } from './storageHelper';
+import { emptyPointsRedemption } from '@/types/report';
 import { mockExportCsv } from '@/services/export/mockExportCsv';
 import { shiftYearMonth, taipeiMonth } from '@/utils/date';
 
@@ -126,11 +127,20 @@ describe('mock checkout monthly summary and filters', () => {
     expect(totals.totalPointsDiscountAmount).toBeGreaterThan(0);
     expect(totals.pointsRedemption.totalDiscountAmount).toBe(totals.totalPointsDiscountAmount);
     expect(totals.pointsRedemption.totalQuantity).toBe(1);
+    expect(totals.pointsRedemption.redeemedQuantity).toBe(2);
+    expect(totals.pointsRedemption.returnedQuantity).toBe(-1);
     expect(totals.pointsRedemption.items).toEqual([
       expect.objectContaining({
         sku: 'MGT00895-R',
-        quantity: 1,
-        discountAmount: 360,
+        quantity: 2,
+        discountAmount: 720,
+        isReturn: false,
+      }),
+      expect.objectContaining({
+        sku: 'MGT00895-R',
+        quantity: -1,
+        discountAmount: -360,
+        isReturn: true,
       }),
     ]);
     expect(totals.totalDiscountAmount).toBeLessThan(0);
@@ -141,7 +151,7 @@ describe('mock checkout monthly summary and filters', () => {
     expect(previous.totalOrdersCount).toBeGreaterThanOrEqual(3);
     expect(previous.totalRevenue).toBeGreaterThan(0);
     expect(previous.pointsRedemption.items).toEqual([
-      expect.objectContaining({ sku: '18-56801CL16', quantity: 1, discountAmount: 350 }),
+      expect.objectContaining({ sku: '18-56801CL16', quantity: 1, discountAmount: 350, isReturn: false }),
     ]);
     expect(previous.pointsRedemption.totalDiscountAmount).toBe(previous.totalPointsDiscountAmount);
 
@@ -203,8 +213,13 @@ describe('mock checkout monthly summary and filters', () => {
           sku: 'MGT00895-R',
           quantity: 2,
           discountAmount: 720,
+          isReturn: false,
         }),
       ],
+      redeemedQuantity: 2,
+      redeemedDiscountAmount: 720,
+      returnedQuantity: 0,
+      returnedDiscountAmount: 0,
       totalQuantity: 2,
       totalDiscountAmount: 720,
     });
@@ -217,15 +232,20 @@ describe('mock checkout monthly summary and filters', () => {
           sku: 'MGT00895-R',
           quantity: -1,
           discountAmount: -360,
+          isReturn: true,
         }),
       ],
+      redeemedQuantity: 0,
+      redeemedDiscountAmount: 0,
+      returnedQuantity: -1,
+      returnedDiscountAmount: -360,
       totalQuantity: -1,
       totalDiscountAmount: -360,
     });
     expect(returned.pointsRedemption.items.some((row) => row.sku === '18-56801CL16')).toBe(false);
 
     const otherStore = await service.getDailyReport({ businessDate: '2026-12-03', storeName: '線上網購' });
-    expect(otherStore.pointsRedemption).toEqual({ items: [], totalQuantity: 0, totalDiscountAmount: 0 });
+    expect(otherStore.pointsRedemption).toEqual(emptyPointsRedemption());
     const otherPay = await service.getDailyReport({ businessDate: '2026-12-03', paymentMethod: 'line_pay' });
     expect(otherPay.pointsRedemption.items).toEqual([]);
     expect(otherPay.totalPointsDiscountAmount).toBe(0);

@@ -8,9 +8,10 @@ function reportAddonAmount(amount: number): string {
   return formatCurrency(amount);
 }
 
-function formatQuantity(quantity: number): string {
+/** 退貨件數寫成「退1」，不寫負號。 */
+export function formatPointsQuantity(quantity: number): string {
   const rounded = Math.round(quantity);
-  if (rounded < 0) return `-${Math.abs(rounded)}`;
+  if (rounded < 0) return `退${Math.abs(rounded)}`;
   return String(rounded);
 }
 
@@ -28,8 +29,9 @@ export function PointsRedemptionScreen({ report, periodKind = 'day', periodLabel
   const data = normalizePointsRedemption(report);
   const emptyLabel = periodKind === 'month' ? '當月沒有點數兌換' : '當日沒有點數兌換';
   const emptyHint = periodKind === 'month' ? '該月份沒有用點數兌換售出的品項' : '該日期沒有用點數兌換售出的品項';
-  const quantityClass = data.totalQuantity < 0 ? 'text-rose-300' : 'text-zinc-100';
-  const discountClass = data.totalDiscountAmount < 0 ? 'text-rose-300' : data.totalDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100';
+  const redeemedDiscountClass = data.redeemedDiscountAmount !== 0 ? 'text-amber-300' : 'text-zinc-100';
+  const returnedQuantityClass = data.returnedQuantity < 0 ? 'text-rose-300' : 'text-zinc-100';
+  const returnedDiscountClass = data.returnedDiscountAmount < 0 ? 'text-rose-300' : 'text-zinc-100';
 
   return (
     <div
@@ -45,23 +47,41 @@ export function PointsRedemptionScreen({ report, periodKind = 'day', periodLabel
         </div>
       </div>
 
-      <div className="grid shrink-0 grid-cols-2 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60">
+      <div className="grid shrink-0 grid-cols-2 divide-x divide-zinc-800 border-b border-zinc-800 bg-zinc-950/60 lg:grid-cols-4">
         <div className="min-w-0 px-3 py-1.5">
-          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">總計件數</div>
+          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">兌換件數</div>
           <div
-            className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${quantityClass}`}
-            data-testid="points-redemption-total-quantity"
+            className="mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none text-zinc-100"
+            data-testid="points-redemption-redeemed-quantity"
           >
-            {formatQuantity(data.totalQuantity)}
+            {formatPointsQuantity(data.redeemedQuantity)}
           </div>
         </div>
         <div className="min-w-0 px-3 py-1.5">
-          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">折扣金額</div>
+          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">兌換折扣</div>
           <div
-            className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${discountClass}`}
-            data-testid="points-redemption-total-discount"
+            className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${redeemedDiscountClass}`}
+            data-testid="points-redemption-redeemed-discount"
           >
-            {reportAddonAmount(data.totalDiscountAmount)}
+            {reportAddonAmount(data.redeemedDiscountAmount)}
+          </div>
+        </div>
+        <div className="min-w-0 border-t border-zinc-800 px-3 py-1.5 lg:border-t-0">
+          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">退貨件數</div>
+          <div
+            className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${returnedQuantityClass}`}
+            data-testid="points-redemption-returned-quantity"
+          >
+            {formatPointsQuantity(data.returnedQuantity)}
+          </div>
+        </div>
+        <div className="min-w-0 border-t border-zinc-800 px-3 py-1.5 lg:border-t-0">
+          <div className="whitespace-nowrap text-[10px] font-medium leading-none text-zinc-400">退貨折扣</div>
+          <div
+            className={`mt-0.5 whitespace-nowrap font-mono text-sm font-bold leading-none ${returnedDiscountClass}`}
+            data-testid="points-redemption-returned-discount"
+          >
+            {reportAddonAmount(data.returnedDiscountAmount)}
           </div>
         </div>
       </div>
@@ -94,7 +114,7 @@ export function PointsRedemptionScreen({ report, periodKind = 'day', periodLabel
                       item.quantity < 0 ? 'text-rose-300' : 'text-zinc-100'
                     }`}
                   >
-                    {formatQuantity(item.quantity)}
+                    {formatPointsQuantity(item.quantity)}
                   </td>
                   <td
                     className={`whitespace-nowrap px-3 py-1 text-right font-mono font-semibold ${
