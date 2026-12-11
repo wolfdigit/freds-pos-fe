@@ -12,8 +12,27 @@ import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { useCashierChoices } from '@/hooks/useCashierChoices';
 import { displayAccountName } from '@/auth/displayName';
 import { ReportMultiFilter } from './ReportMultiFilter';
-import { pruneSelection, selectionQuery, showsStoreColumn } from './reportMultiFilter';
+import {
+  pruneSelection,
+  selectionQuery,
+  showsStoreColumn,
+  type MultiSelection,
+} from './reportMultiFilter';
 import { reportStoreNames } from './reportStoreFilter';
+import {
+  downloadPointsRedemptionCsv,
+  pointsRedemptionExportFilename,
+} from './pointsRedemptionExport';
+
+function exportFilterLabel(
+  selection: MultiSelection,
+  options: ReadonlyArray<{ id: string; label: string }>,
+  allLabel: string,
+): string {
+  if (selection.kind === 'all') return allLabel;
+  if (selection.kind === 'none' || selection.ids.length === 0) return '無';
+  return selection.ids.map((id) => options.find((option) => option.id === id)?.label ?? id).join('、');
+}
 
 export function ReportsPage() {
   const {
@@ -85,6 +104,26 @@ export function ReportsPage() {
     };
   }, [isMonthly, selectedDate, selectedMonth, storeSelection, paymentSelection, cashierSelection]);
 
+  const pointsExportMeta = useMemo(
+    () => ({
+      periodKind: (isPointsMonthly ? 'month' : 'day') as 'day' | 'month',
+      periodLabel,
+      storeLabel: exportFilterLabel(storeSelection, storeOptions, '所有門市'),
+      paymentLabel: exportFilterLabel(paymentSelection, paymentOptions, '所有付款方式'),
+      cashierLabel: exportFilterLabel(cashierSelection, cashierOptions, '所有收銀員'),
+    }),
+    [
+      isPointsMonthly,
+      periodLabel,
+      storeSelection,
+      storeOptions,
+      paymentSelection,
+      paymentOptions,
+      cashierSelection,
+      cashierOptions,
+    ],
+  );
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
       {/* 頂部功能列與重新整理按鈕 */}
@@ -143,7 +182,18 @@ export function ReportsPage() {
             testId="export-orders"
             className="flex items-center gap-1 text-xs px-2.5 py-1"
           />
-          {isMonthly ? (
+          {isPoints ? (
+            <ExportCsvButton
+              label={isPointsMonthly ? '匯出月報' : '匯出日報'}
+              fallbackFilename={pointsRedemptionExportFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={() => downloadPointsRedemptionCsv(summary.pointsRedemption, pointsExportMeta)}
+              testId={isPointsMonthly ? 'export-points-monthly-report' : 'export-points-daily-report'}
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : isMonthly ? (
             <ExportCsvButton
               label="匯出月報"
               path="/checkout/reports/monthly/export"

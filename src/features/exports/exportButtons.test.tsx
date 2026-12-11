@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { downloadExport } from '@/services/export/downloadExport';
 import { checkoutService, customerService, locationService, productService, systemService } from '@/services';
@@ -16,10 +16,21 @@ import { ReportsPage } from '@/features/reports/ReportsPage';
 import { InventoryPage } from '@/features/inventory/InventoryPage';
 import { CustomersPage } from '@/features/customers/CustomersPage';
 import { StoreProductListPanel } from '@/features/settings/components/StoreProductListPanel';
+import { downloadPointsRedemptionCsv } from '@/features/reports/pointsRedemptionExport';
+import type { CheckoutOrder } from '@/types/checkout';
+import { stubDailyReportApis } from '@/features/reports/test/stubDailyReportApis';
 
 vi.mock('@/services/export/downloadExport', () => ({
   downloadExport: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('@/features/reports/pointsRedemptionExport', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/reports/pointsRedemptionExport')>();
+  return {
+    ...actual,
+    downloadPointsRedemptionCsv: vi.fn(),
+  };
+});
 
 const store = (name: string) => ({ name }) as StoreDto;
 
@@ -93,6 +104,102 @@ describe('per-page CSV export buttons', () => {
       '/checkout/reports/monthly/export',
       expect.objectContaining({ cashierId: ['acct-clerk'], month: expect.any(String) }),
       'monthly-report.csv',
+    );
+  });
+
+  it('exports the points redemption report on the points tabs, not the sales report', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市'), store('線上網購')]);
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([
+      { id: 'staff-fay', email: 'fay@example.com', name: 'Fay' },
+      { id: 'staff-martin', email: 'martin@example.com', name: 'Martin' },
+    ]);
+    const createdAt = new Date().toISOString();
+    const pointsOrder = {
+      id: 'sale',
+      orderNumber: 'SO-sale',
+      cashierId: 'staff-fay',
+      cashierName: 'Fay',
+      status: 'completed',
+      items: [
+        {
+          productId: 'prd-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: 2,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: 280,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ],
+      itemsSubtotal: 280,
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount: 280,
+      payments: [{ type: 'cash', name: '現金', amount: 280 }],
+      branchId: '奇可門市',
+      branchName: '奇可門市',
+      createdAt,
+      updatedAt: createdAt,
+    } as CheckoutOrder;
+    stubDailyReportApis([pointsOrder]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-sale');
+    await user.click(screen.getByRole('button', { name: '點數兌換日報' }));
+    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(screen.getByTestId('export-points-daily-report')).toBeInTheDocument();
+    expect(screen.queryByTestId('export-daily-report')).toBeNull();
+
+    vi.mocked(downloadExport).mockClear();
+    vi.mocked(downloadPointsRedemptionCsv).mockClear();
+    await user.click(screen.getByTestId('export-points-daily-report'));
+    expect(downloadExport).not.toHaveBeenCalled();
+    expect(downloadPointsRedemptionCsv).toHaveBeenCalledTimes(1);
+    expect(downloadPointsRedemptionCsv).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        redeemedQuantity: 2,
+        redeemedDiscountAmount: 720,
+        items: [expect.objectContaining({ sku: 'SKU-PTS-A', quantity: 2 })],
+      }),
+      expect.objectContaining({
+        periodKind: 'day',
+        periodLabel: taipeiToday(),
+        storeLabel: '所有門市',
+        paymentLabel: '所有付款方式',
+        cashierLabel: '所有收銀員',
+      }),
+    );
+
+    const paymentTabs = screen.getByTestId('report-payment-tabs');
+    await user.click(within(paymentTabs).getByRole('button', { name: '所有付款方式' }));
+    await user.click(within(paymentTabs).getByRole('button', { name: '現金' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2'),
+    );
+    await user.click(screen.getByTestId('export-points-daily-report'));
+    expect(downloadPointsRedemptionCsv).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ paymentLabel: '現金' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: '點數兌換月報' }));
+    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
+    expect(screen.getByTestId('export-points-monthly-report')).toBeInTheDocument();
+    expect(screen.queryByTestId('export-monthly-report')).toBeNull();
+    await user.click(screen.getByTestId('export-points-monthly-report'));
+    expect(downloadExport).not.toHaveBeenCalled();
+    expect(downloadPointsRedemptionCsv).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        periodKind: 'month',
+        periodLabel: expect.any(String),
+        paymentLabel: '現金',
+      }),
     );
   });
 
