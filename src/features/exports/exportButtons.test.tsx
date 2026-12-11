@@ -84,7 +84,7 @@ describe('per-page CSV export buttons', () => {
       'daily-report.csv'
     );
     await user.click(screen.getByRole('button', { name: '所有付款方式' }));
-    await user.click(screen.getByRole('button', { name: '現金' }));
+    await user.click(screen.getByRole('button', { name: '現金支付' }));
     await user.click(screen.getByTestId('export-daily-report'));
     expect(lastParams()).toMatchObject({ businessDate: day?.businessDate, paymentMethod: ['cash'] });
     expect(lastParams().startDate).toBeUndefined();
@@ -158,8 +158,8 @@ describe('per-page CSV export buttons', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-sale');
-    await user.click(screen.getByRole('button', { name: '點數兌換日報' }));
-    expect(await screen.findByRole('heading', { name: '點數兌換日報表' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '點數兌換日報表' }));
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(screen.getByTestId('export-points-daily-report')).toBeInTheDocument();
     expect(screen.getByTestId('export-points-detail')).toBeInTheDocument();
     expect(screen.queryByTestId('export-daily-report')).toBeNull();
@@ -200,18 +200,18 @@ describe('per-page CSV export buttons', () => {
 
     const paymentTabs = screen.getByTestId('report-payment-tabs');
     await user.click(within(paymentTabs).getByRole('button', { name: '所有付款方式' }));
-    await user.click(within(paymentTabs).getByRole('button', { name: '現金' }));
+    await user.click(within(paymentTabs).getByRole('button', { name: '現金支付' }));
     await waitFor(() =>
       expect(screen.getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2'),
     );
     await user.click(screen.getByTestId('export-points-daily-report'));
     expect(downloadPointsRedemptionCsv).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ paymentLabel: '現金' }),
+      expect.objectContaining({ paymentLabel: '現金支付' }),
     );
 
-    await user.click(screen.getByRole('button', { name: '點數兌換月報' }));
-    expect(await screen.findByRole('heading', { name: '點數兌換月報表' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '點數兌換月報表' }));
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(screen.getByTestId('export-points-monthly-report')).toBeInTheDocument();
     expect(screen.queryByTestId('export-monthly-report')).toBeNull();
     await user.click(screen.getByTestId('export-points-monthly-report'));
@@ -221,7 +221,7 @@ describe('per-page CSV export buttons', () => {
       expect.objectContaining({
         periodKind: 'month',
         periodLabel: expect.any(String),
-        paymentLabel: '現金',
+        paymentLabel: '現金支付',
       }),
     );
     await user.click(screen.getByTestId('export-points-detail'));

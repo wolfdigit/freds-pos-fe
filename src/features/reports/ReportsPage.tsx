@@ -6,6 +6,7 @@ import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
 import type { OrderSearchParams, PaymentMethodType } from '@/types/checkout';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { taipeiMonth, taipeiToday } from '@/utils/date';
@@ -64,9 +65,8 @@ export function ReportsPage() {
     loadMore,
   } = useDailyReport();
 
-  const isPointsDaily = reportTab === 'points';
   const isPointsMonthly = reportTab === 'points-monthly';
-  const isPoints = isPointsDaily || isPointsMonthly;
+  const isPoints = reportTab === 'points' || isPointsMonthly;
   const isMonthly = reportTab === 'monthly' || isPointsMonthly;
   const isToday = selectedDate === taipeiToday();
   const isCurrentMonth = selectedMonth === taipeiMonth();
@@ -133,7 +133,7 @@ export function ReportsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            {isPointsMonthly ? '點數兌換月報表' : isPointsDaily ? '點數兌換日報表' : isMonthly ? '營運月報表' : '營運日報表'}
+            營運報表
           </h1>
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
             <button
@@ -161,7 +161,7 @@ export function ReportsPage() {
                 reportTab === 'points' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
-              點數兌換日報
+              點數兌換日報表
             </button>
             <button
               type="button"
@@ -170,7 +170,7 @@ export function ReportsPage() {
                 reportTab === 'points-monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
-              點數兌換月報
+              點數兌換月報表
             </button>
           </div>
         </div>
@@ -287,8 +287,7 @@ export function ReportsPage() {
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算日期：
               </span>
-              <input
-                type="date"
+              <YmdDateInput
                 value={selectedDate}
                 onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                 className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"

@@ -111,7 +111,7 @@ describe('ReportsPage 篩選預設', () => {
     fireEvent.click(within(screen.getByTestId('report-store-tabs')).getByRole('button', { name: '所有門市' }));
     await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() })));
     fireEvent.click(screen.getByRole('button', { name: '日報表' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '營運日報表' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument());
     expect(pressed('report-store-tabs', '所有門市')).toBe('true');
     expect(pressed('report-cashier-tabs', 'clerk@example.com')).toBe('true');
   });
@@ -140,16 +140,16 @@ describe('ReportsPage 篩選不會全空', () => {
     await screen.findByText('SO-a');
     const pay = () => within(screen.getByTestId('report-payment-tabs'));
 
-    fireEvent.click(pay().getByRole('button', { name: '現金' }));
+    fireEvent.click(pay().getByRole('button', { name: '現金支付' }));
     await waitFor(() => expect(pressed('report-payment-tabs', '所有付款方式')).toBe('false'));
-    expect(pressed('report-payment-tabs', '現金')).toBe('true');
-    expect(pressed('report-payment-tabs', '信用卡')).toBe('false');
+    expect(pressed('report-payment-tabs', '現金支付')).toBe('true');
+    expect(pressed('report-payment-tabs', '信用卡付款')).toBe('false');
     await waitFor(() => expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: ['cash'] })));
 
     // 取消最後一個：回到全選。
-    fireEvent.click(pay().getByRole('button', { name: '現金' }));
+    fireEvent.click(pay().getByRole('button', { name: '現金支付' }));
     await waitFor(() => expect(pressed('report-payment-tabs', '所有付款方式')).toBe('true'));
-    expect(pressed('report-payment-tabs', '信用卡')).toBe('true');
+    expect(pressed('report-payment-tabs', '信用卡付款')).toBe('true');
 
     fireEvent.click(pay().getByRole('button', { name: '所有付款方式' }));
     expect(pressed('report-payment-tabs', '所有付款方式')).toBe('true');
@@ -157,9 +157,9 @@ describe('ReportsPage 篩選不會全空', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     await waitFor(() => expect(monthly).toHaveBeenCalled());
-    fireEvent.click(pay().getByRole('button', { name: '信用卡' }));
+    fireEvent.click(pay().getByRole('button', { name: '信用卡付款' }));
     await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: ['credit_card_physical'] })));
-    expect(pressed('report-payment-tabs', '現金')).toBe('false');
+    expect(pressed('report-payment-tabs', '現金支付')).toBe('false');
   });
 });
 

@@ -96,7 +96,7 @@ describe('pointsRedemptionExport', () => {
         originalPrice: 370,
         pointsDiscount: 720,
         storeName: '奇可門市',
-        paymentLabel: '信用卡',
+        paymentLabel: '信用卡付款',
         cashierName: 'Fay',
       }),
       expect.objectContaining({
@@ -107,7 +107,7 @@ describe('pointsRedemptionExport', () => {
         originalPrice: 370,
         pointsDiscount: -360,
         storeName: '奇可門市',
-        paymentLabel: '現金',
+        paymentLabel: '現金支付',
         cashierName: 'Martin',
       }),
     ]);
