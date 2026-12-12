@@ -87,7 +87,7 @@ export function InventoryPage() {
     [stockFilter, statusFilter]
   );
   // 表頭門市按鈕：全部商品，再加上全商品門市與限定商品門市。所選門市決定商品清單、地點欄位順序、
-  // 可售／退貨欄位、未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
+  // 未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
   const { stores } = useStoreChoices();
   const [storeFilter, setStoreFilter] = useState<InventoryStoreFilter>(() => defaultStoreFilter(loginStoreName));

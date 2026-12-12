@@ -15,7 +15,7 @@ interface ProductTableProps {
   onSelectProduct: (product: Product) => void;
   /** 地點欄位依這間門市排序（所選門市；全部商品時是登入門市）。 */
   focusStoreName?: string | null;
-  /** 「可售／退貨／未販售」欄位指的門市；登入門市時是「本門市」。 */
+  /** 「未販售」標示指的門市；登入門市時是「本門市」。 */
   storeLabel?: string;
   /**
    * 捲到表格底部附近時呼叫（自動載入下一頁，觀察範圍是表格自己的捲動區）。不傳就不偵測。
@@ -115,9 +115,7 @@ export function ProductTable({
                 {loc.name}
               </th>
             ))}
-            <th className="px-2 py-1.5 text-center min-w-[4.5rem] whitespace-nowrap bg-zinc-900">{storeLabel}可售</th>
-            <th className="px-2 py-1.5 text-center min-w-[4.5rem] whitespace-nowrap bg-zinc-900">{storeLabel}退貨</th>
-            <th className="px-3 py-1.5 text-right whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
+            <th className="px-2 py-1.5 text-center min-w-[4.5rem] whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
             <th className="sticky right-0 z-30 min-w-[5.5rem] whitespace-nowrap bg-zinc-900 pl-3 pr-3 py-1.5 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
           </tr>
         </thead>
@@ -177,13 +175,7 @@ export function ProductTable({
                   );
                 })}
 
-                <td className="px-2 py-2 text-center">
-                  <StockQty value={p.loginStoreQuantity} />
-                </td>
-                <td className="px-2 py-2 text-center">
-                  <StockQty value={p.loginStoreReturnedQuantity} />
-                </td>
-                <td className="px-3 py-2 text-right">
+                <td data-testid="product-stock-total" className="px-2 py-2 text-center">
                   <StockQty value={totalCalculated} />
                 </td>
 
