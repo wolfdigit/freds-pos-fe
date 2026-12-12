@@ -18,9 +18,19 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-let locationRows: typeof LOCATIONS = [];
+type TestLocation = {
+  id: string;
+  name: string;
+  displayOrder: number;
+  storeNames: string[];
+  returnedStoreNames: string[];
+  preorderStoreNames: string[];
+  systemRole?: string;
+};
 
-const LOCATIONS = [
+let locationRows: TestLocation[] = [];
+
+const LOCATIONS: TestLocation[] = [
   { id: 'loc-main', name: '奇可現貨', displayOrder: 1, storeNames: ['奇可門市'], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-wh', name: '後方倉庫', displayOrder: 2, storeNames: [], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-company', name: '公司總倉', displayOrder: 3, storeNames: [], returnedStoreNames: [], preorderStoreNames: [], systemRole: 'company' },
