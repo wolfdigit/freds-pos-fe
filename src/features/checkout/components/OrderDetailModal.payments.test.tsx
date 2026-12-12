@@ -110,4 +110,24 @@ describe('OrderDetailModal 更改付款方式', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByTestId('payment-change-history')).toBeNull();
   });
+
+  it('marks return lines with a red [退貨] prefix in the detail modal', () => {
+    render(
+      <OrderDetailModal
+        open
+        onClose={vi.fn()}
+        order={order({
+          status: 'refunded',
+          items: [
+            {
+              productId: 'p1', sku: 'SKU-1', name: 'Ferrari SF-25 CL16', quantity: -1,
+              unitPrice: 350, originalPrice: 350, subtotal: -350, isManualPrice: false,
+            },
+          ],
+        })}
+      />,
+    );
+    const name = screen.getByText('[退貨] Ferrari SF-25 CL16');
+    expect(name).toHaveClass('text-rose-400');
+  });
 });
