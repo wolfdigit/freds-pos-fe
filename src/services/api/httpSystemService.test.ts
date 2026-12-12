@@ -57,4 +57,23 @@ describe('oauth account HTTP CRUD', () => {
     }
     expect(calls.some((call) => String(call.init?.body).includes('client_secret'))).toBe(false);
   });
+
+  it('keeps the cashier display name from GET /auth/cashiers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json([
+          { id: 'acct-a', email: 'cashier@example.com', name: '店長 Fred' },
+          { id: 'acct-b', email: 'clerk@example.com', name: null },
+        ])
+      )
+    );
+
+    const choices = await new HttpSystemService().listCashierChoices();
+
+    expect(choices).toEqual([
+      { id: 'acct-a', email: 'cashier@example.com', name: '店長 Fred' },
+      { id: 'acct-b', email: 'clerk@example.com', name: null },
+    ]);
+  });
 });

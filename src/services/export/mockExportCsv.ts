@@ -1,3 +1,4 @@
+import { isYearMonth, taipeiMonth } from '@/utils/date';
 /**
  * 假資料模式的匯出內容。每一條 export 路徑都回一小段 CSV（含 BOM），欄位用單號不用內部 id。
  * 表頭跟後端 freds-pos-be src/services/csv_exports.py 相同。銷售訂單一列一個品項，訂單欄位在同一張單的每一列重複。
@@ -7,7 +8,7 @@ export const MOCK_EXPORT_HEADERS = {
   orders: [
     '訂單編號', '建立時間', '更新時間', '門市', '收銀員', '建檔人員', '更新人員', '訂單狀態',
     '會員姓名', '會員電話', '會員等級', '商品小計(改價後)', '手動改價折讓', '點數折抵總額', '運費', '實收總額',
-    '付款方式', '現金', '轉帳(中信)', '轉帳(聯邦)', '信用卡', '官網刷卡', 'LINE Pay', '貨到付款',
+    '付款方式', '現金支付', '中信轉帳', '聯邦轉帳', '信用卡付款', '官網刷卡', 'LINE Pay', '貨到付款',
     '付款交易參考碼', '曾更改付款方式', '訂單退貨總件數', '訂單備註',
     'SKU', '條碼', '廠牌', '比例', '品名', '數量', '定價(改價前)', '成交單價(改價後)', '是否手動改價', '改價原因',
     '品項小計(改價後)', '是否點數折抵', '品項點數折抵金額', '預購取貨', '是否退貨列', '已退貨數量', '退貨回補庫存',
@@ -16,7 +17,7 @@ export const MOCK_EXPORT_HEADERS = {
   daily: [
     '日期', '門市', '營業額', '訂單數', '銷售件數', '折讓', '點數折抵', '運費總計', '毛銷售額(改價前)', '淨銷售件數',
     '客單價', '退貨件數', '退貨單數', '退貨金額', '現金淨額', '現金流入', '現金流出',
-    '現金', '轉帳(中信)', '轉帳(聯邦)', '信用卡', '官網刷卡', 'LINE Pay', '貨到付款',
+    '現金支付', '中信轉帳', '聯邦轉帳', '信用卡付款', '官網刷卡', 'LINE Pay', '貨到付款',
   ],
   products: [
     'SKU', '條碼', '品名', '廠牌', '比例', '規格', '材質', '顏色', '門市定價', 'VIP價', '狀態', '備註',
@@ -78,6 +79,16 @@ export function mockExportCsv(path: string): string {
 
   if (pathname === '/checkout/orders/export') return csv('orders');
   if (pathname === '/checkout/reports/daily/export') return csv('daily');
+  if (pathname === '/checkout/reports/monthly/export') {
+    const params = new URLSearchParams(path.split('?')[1] ?? '');
+    const monthParam = params.get('month') ?? '';
+    const month = isYearMonth(monthParam) ? monthParam : taipeiMonth();
+    const row = [...MOCK_ROWS.daily[0]];
+    row[0] = month;
+    const storeName = params.get('storeName');
+    if (storeName) row[1] = storeName;
+    return `\uFEFF${[MOCK_EXPORT_HEADERS.daily.join(','), row.join(',')].join('\n')}\n`;
+  }
   if (pathname === '/products/export') return csv('products');
   if (pathname === '/inventory/logs/export') return csv('inventoryLogs');
   if (pathname === '/customers/export') return csv('customers');

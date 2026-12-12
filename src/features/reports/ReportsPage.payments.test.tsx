@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { checkoutService, systemService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
+import { useUiStore } from '@/store/uiStore';
 import type { CheckoutOrder } from '@/types/checkout';
 import type { StoreDto } from '@/types/system';
 import { ReportsPage } from './ReportsPage';
@@ -35,6 +36,7 @@ describe('ReportsPage 更改付款方式', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useSessionStore.setState({ storeName: '', userRole: 'admin' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
   it('saves a new method, keeps the detail popup open with history, and refreshes the report', async () => {
@@ -83,16 +85,16 @@ describe('ReportsPage 更改付款方式', () => {
     await screen.findByText('SO-a');
     const calls = pages.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
-    expect(await screen.findByTestId('order-payment-methods')).toHaveTextContent('現金');
+    expect(await screen.findByTestId('order-payment-methods')).toHaveTextContent('現金支付');
     fireEvent.click(await screen.findByRole('button', { name: '更改付款方式' }));
     const dialog = await screen.findByTestId('edit-payments-modal');
     fireEvent.change(within(dialog).getByLabelText('第 1 筆付款方式'), { target: { value: 'credit_card_physical' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '儲存' }));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith('a', { payments: [{ type: 'credit_card_physical' }] }));
-    expect(await screen.findByTestId('payment-change-history')).toHaveTextContent('現金 → 信用卡');
-    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('信用卡');
-    expect(screen.getByTestId('order-payment-methods')).not.toHaveTextContent('現金');
+    expect(await screen.findByTestId('payment-change-history')).toHaveTextContent('現金支付 → 信用卡付款');
+    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('信用卡付款');
+    expect(screen.getByTestId('order-payment-methods')).not.toHaveTextContent('現金支付');
     await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(calls));
     expect(screen.queryByTestId('edit-payments-modal')).toBeNull();
     expect(screen.queryByTestId('payment-edit-locked')).toBeNull();
@@ -104,7 +106,7 @@ describe('ReportsPage 更改付款方式', () => {
     stubDailyReportApis([order('t', '台南門市')]);
 
     render(<ReportsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '台南門市' }));
+    fireEvent.click(within(screen.getByTestId('report-store-tabs')).getByRole('button', { name: '所有門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     expect(await screen.findByText(/銷售時間：/)).toBeInTheDocument();
@@ -118,7 +120,7 @@ describe('ReportsPage 更改付款方式', () => {
     stubDailyReportApis([order('t', '台南門市')]);
 
     const { container } = render(<ReportsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '台南門市' }));
+    fireEvent.click(within(screen.getByTestId('report-store-tabs')).getByRole('button', { name: '所有門市' }));
     await screen.findByText('SO-t');
     fireEvent.click(screen.getByRole('button', { name: '查看明細' }));
     const dialog = await screen.findByRole('dialog');

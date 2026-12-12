@@ -323,7 +323,12 @@ export function StoreProductImportModal({ open, storeName, service, onClose, onI
           result={result}
           onViewLog={() => {
             if (!result.logId) return;
-            navigateToInventoryLog({ keyword: result.logId, category: 'import', storeName: result.storeName });
+            navigateToInventoryLog({
+              keyword: result.logId,
+              mode: 'text',
+              category: 'import',
+              storeName: result.storeName,
+            });
             onClose();
           }}
         />

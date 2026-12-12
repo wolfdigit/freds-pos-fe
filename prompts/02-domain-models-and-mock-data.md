@@ -124,7 +124,7 @@ export type PaymentMethodType =
 
 export interface PaymentTender {
   type: PaymentMethodType;
-  name: string;            // '現金' | '轉帳(中信)' | '轉帳(聯邦)' | '信用卡' | '官網刷卡' | 'LINE Pay' | '貨到付款'（退款單加「退款」字尾）
+  name: string;            // '現金支付' | '中信轉帳' | '聯邦轉帳' | '信用卡付款' | '官網刷卡' | 'LINE Pay' | '貨到付款'（退款單加「退款」字尾）
   amount: number;          // 支付金額
   transactionRef?: string; // 信用卡末四碼 / 轉帳末五碼
 }

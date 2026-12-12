@@ -32,6 +32,15 @@ describe('buildExportPath', () => {
     );
 
     expect(
+      buildExportPath('/checkout/orders/export', {
+        storeName: ['奇可門市', '台南快閃店'],
+        cashierId: ['__none__'],
+      })
+    ).toBe(
+      '/checkout/orders/export?storeName=%E5%A5%87%E5%8F%AF%E9%96%80%E5%B8%82&storeName=%E5%8F%B0%E5%8D%97%E5%BF%AB%E9%96%83%E5%BA%97&cashierId=__none__'
+    );
+
+    expect(
       buildExportPath('/products/export?page=3', {
         allProducts: false,
         loginStoreQuantityMax: 0,
@@ -183,9 +192,11 @@ describe('downloadExport', () => {
   it('mock CSV headers match the backend export headers and every row has the same width', () => {
     const expected: Record<string, string> = {
       '/checkout/orders/export':
-        '訂單編號,建立時間,更新時間,門市,收銀員,建檔人員,更新人員,訂單狀態,會員姓名,會員電話,會員等級,商品小計(改價後),手動改價折讓,點數折抵總額,運費,實收總額,付款方式,現金,轉帳(中信),轉帳(聯邦),信用卡,官網刷卡,LINE Pay,貨到付款,付款交易參考碼,曾更改付款方式,訂單退貨總件數,訂單備註,SKU,條碼,廠牌,比例,品名,數量,定價(改價前),成交單價(改價後),是否手動改價,改價原因,品項小計(改價後),是否點數折抵,品項點數折抵金額,預購取貨,是否退貨列,已退貨數量,退貨回補庫存,退貨原因,原訂單編號,扣庫地點,品項備註',
+        '訂單編號,建立時間,更新時間,門市,收銀員,建檔人員,更新人員,訂單狀態,會員姓名,會員電話,會員等級,商品小計(改價後),手動改價折讓,點數折抵總額,運費,實收總額,付款方式,現金支付,中信轉帳,聯邦轉帳,信用卡付款,官網刷卡,LINE Pay,貨到付款,付款交易參考碼,曾更改付款方式,訂單退貨總件數,訂單備註,SKU,條碼,廠牌,比例,品名,數量,定價(改價前),成交單價(改價後),是否手動改價,改價原因,品項小計(改價後),是否點數折抵,品項點數折抵金額,預購取貨,是否退貨列,已退貨數量,退貨回補庫存,退貨原因,原訂單編號,扣庫地點,品項備註',
       '/checkout/reports/daily/export':
-        '日期,門市,營業額,訂單數,銷售件數,折讓,點數折抵,運費總計,毛銷售額(改價前),淨銷售件數,客單價,退貨件數,退貨單數,退貨金額,現金淨額,現金流入,現金流出,現金,轉帳(中信),轉帳(聯邦),信用卡,官網刷卡,LINE Pay,貨到付款',
+        '日期,門市,營業額,訂單數,銷售件數,折讓,點數折抵,運費總計,毛銷售額(改價前),淨銷售件數,客單價,退貨件數,退貨單數,退貨金額,現金淨額,現金流入,現金流出,現金支付,中信轉帳,聯邦轉帳,信用卡付款,官網刷卡,LINE Pay,貨到付款',
+      '/checkout/reports/monthly/export?month=2026-11':
+        '日期,門市,營業額,訂單數,銷售件數,折讓,點數折抵,運費總計,毛銷售額(改價前),淨銷售件數,客單價,退貨件數,退貨單數,退貨金額,現金淨額,現金流入,現金流出,現金支付,中信轉帳,聯邦轉帳,信用卡付款,官網刷卡,LINE Pay,貨到付款',
       '/products/export':
         'SKU,條碼,品名,廠牌,比例,規格,材質,顏色,門市定價,VIP價,狀態,備註,後方倉庫,總庫存,建檔時間,建檔人員,更新時間,更新人員',
       '/inventory/logs/export':

@@ -17,6 +17,8 @@ describe('matchesStockFilters', () => {
     expect(matchesStockFilters(product({ loginStoreQuantity: 2 }), { loginStoreQuantityMax: 2 })).toBe(true);
     expect(matchesStockFilters(product({ loginStoreQuantity: 3 }), { loginStoreQuantityMax: 2 })).toBe(false);
     expect(matchesStockFilters(product({ loginStoreQuantity: -1 }), { loginStoreQuantityMax: 2 })).toBe(true);
+    expect(matchesStockFilters(product({ loginStoreQuantity: -1 }), { loginStoreQuantityMax: 0 })).toBe(true);
+    expect(matchesStockFilters(product({ loginStoreQuantity: 1 }), { loginStoreQuantityMax: 0 })).toBe(false);
     // 沒有選定門市（null）一律不符合。
     expect(matchesStockFilters(product({ loginStoreQuantity: null }), { loginStoreQuantityMax: 2 })).toBe(false);
     expect(
@@ -26,6 +28,8 @@ describe('matchesStockFilters', () => {
     expect(matchesStockFilters(product({}), { locationId: 'other', locationQuantityMax: 0 })).toBe(true);
     expect(matchesStockFilters(product({}), { locationId: 'wh', locationQuantityMax: 0 })).toBe(false);
     expect(matchesStockFilters(product({ totalInventory: 0 }), { totalInventoryMin: 0, totalInventoryMax: 0 })).toBe(true);
+    expect(matchesStockFilters(product({ totalInventory: -1 }), { totalInventoryMax: 0 })).toBe(true);
+    expect(matchesStockFilters(product({ totalInventory: 1 }), { totalInventoryMax: 0 })).toBe(false);
     expect(matchesStockFilters(product({ totalInventory: 0 }), { inInventoryOnly: true })).toBe(false);
     expect(matchesStockFilters(product({}), {})).toBe(true);
   });

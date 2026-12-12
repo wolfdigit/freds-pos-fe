@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { cn } from '@/utils/cn';
 
 const BRAND_TABS: string[] = [
@@ -19,19 +19,24 @@ const BRAND_TABS: string[] = [
 interface ProductSearchBarProps {
   keyword: string;
   onKeywordChange: (value: string) => void;
+  /** 結帳搜尋目前是條碼還是文字。由父層保存，Enter 預填退貨／建檔時才知道要帶哪一種。 */
+  mode: DualSearchMode;
+  onModeChange: (mode: DualSearchMode) => void;
   brand: string | 'ALL';
   onBrandChange: (brand: string | 'ALL') => void;
   onEnter?: () => void;
 }
 
 export const ProductSearchBar = forwardRef<HTMLInputElement, ProductSearchBarProps>(function ProductSearchBar(
-  { keyword, onKeywordChange, brand, onBrandChange, onEnter },
+  { keyword, onKeywordChange, mode, onModeChange, brand, onBrandChange, onEnter },
   ref
 ) {
   return (
     <div className="space-y-2.5">
       <BarcodeTextSearchInput
         ref={ref}
+        mode={mode}
+        onModeChange={onModeChange}
         value={keyword}
         onChange={onKeywordChange}
         onEnter={onEnter}

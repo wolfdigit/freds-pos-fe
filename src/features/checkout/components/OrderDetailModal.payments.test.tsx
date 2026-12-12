@@ -46,7 +46,7 @@ describe('OrderDetailModal 更改付款方式', () => {
     );
     const history = screen.getByTestId('payment-change-history');
     expect(within(history).getByText(/2026-11-29 22:05:09 · 店員乙/)).toBeInTheDocument();
-    expect(history).toHaveTextContent('現金 → 信用卡');
+    expect(history).toHaveTextContent('現金支付 → 信用卡付款');
     expect(history).toHaveTextContent('原因：客人改刷卡');
   });
 
@@ -75,9 +75,9 @@ describe('OrderDetailModal 更改付款方式', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByText('付款明細')).toBeNull();
     expect(screen.queryByTestId('order-payment-badges')).toBeNull();
-    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('付款方式信用卡');
+    expect(screen.getByTestId('order-payment-methods')).toHaveTextContent('付款方式信用卡付款');
     expect(screen.getByText('正常完成')).toBeInTheDocument();
-    expect(screen.getAllByText('信用卡')).toHaveLength(1);
+    expect(screen.getAllByText('信用卡付款')).toHaveLength(1);
   });
 
   it('lists each method with its amount if legacy data has several payments', () => {
@@ -94,7 +94,7 @@ describe('OrderDetailModal 更改付款方式', () => {
       />,
     );
     const methods = screen.getByTestId('order-payment-methods');
-    expect(methods).toHaveTextContent('現金 NT$ 60');
+    expect(methods).toHaveTextContent('現金支付 NT$ 60');
     expect(methods).toHaveTextContent('LINE Pay NT$ 40');
     expect(methods).not.toHaveTextContent('組合支付');
   });
@@ -109,5 +109,25 @@ describe('OrderDetailModal 更改付款方式', () => {
   it('has no history section when nothing changed', () => {
     render(<OrderDetailModal open order={order()} onClose={vi.fn()} />);
     expect(screen.queryByTestId('payment-change-history')).toBeNull();
+  });
+
+  it('marks return lines with a red [退貨] prefix in the detail modal', () => {
+    render(
+      <OrderDetailModal
+        open
+        onClose={vi.fn()}
+        order={order({
+          status: 'refunded',
+          items: [
+            {
+              productId: 'p1', sku: 'SKU-1', name: 'Ferrari SF-25 CL16', quantity: -1,
+              unitPrice: 350, originalPrice: 350, subtotal: -350, isManualPrice: false,
+            },
+          ],
+        })}
+      />,
+    );
+    const name = screen.getByText('[退貨] Ferrari SF-25 CL16');
+    expect(name).toHaveClass('text-rose-400');
   });
 });

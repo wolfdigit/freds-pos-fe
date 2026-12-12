@@ -22,6 +22,8 @@ interface LoadMoreFooterProps {
   sentinel?: boolean;
   /** 上一次載入下一頁失敗：停止自動載入，顯示「重試」。 */
   loadMoreFailed?: boolean;
+  /** 較矮的一列。只有庫存商品頁使用，其他清單維持原本高度。 */
+  compact?: boolean;
 }
 
 /** 分頁清單底部：顯示已載入筆數；還有下一頁時捲到底自動載入（或「載入更多」按鈕）。 */
@@ -35,11 +37,14 @@ export function LoadMoreFooter({
   autoLoad = supportsAutoLoad(),
   sentinel = true,
   loadMoreFailed = false,
+  compact = false,
 }: LoadMoreFooterProps) {
   if (total === 0) return null;
   return (
     <div
-      className="relative flex items-center justify-center gap-3 py-2 text-xs text-zinc-500"
+      className={`relative flex items-center justify-center text-zinc-500 ${
+        compact ? 'shrink-0 gap-2 py-0.5 text-[11px] leading-tight' : 'gap-3 py-2 text-xs'
+      }`}
       data-testid="load-more-footer"
     >
       {autoLoad && sentinel && (

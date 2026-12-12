@@ -1,4 +1,4 @@
-import type { ActiveTab, InventorySubTab } from '@/store/uiStore';
+import type { ActiveTab, InventorySubTab, ReportsSubTab } from '@/store/uiStore';
 
 export type SettingsSectionRoute = 'exports' | null;
 
@@ -8,6 +8,8 @@ export interface RouteState {
   inventorySubTab: InventorySubTab;
   /** 系統設定裡的「資料匯出」分頁。#/exports 會導到這裡。 */
   settingsSection: SettingsSectionRoute;
+  /** 報表分頁。#/reports、#/reports/monthly、#/reports/points、#/reports/points/monthly。 */
+  reportsSubTab: ReportsSubTab;
 }
 
 /**
@@ -17,7 +19,8 @@ export function getHashFromState(
   activeTab: ActiveTab | null,
   selectedCustomerId?: string | null,
   inventorySubTab: InventorySubTab = 'products',
-  settingsSection: SettingsSectionRoute = null
+  settingsSection: SettingsSectionRoute = null,
+  reportsSubTab: ReportsSubTab = 'daily'
 ): string {
   if (!activeTab) {
     return '#/';
@@ -34,6 +37,12 @@ export function getHashFromState(
   if (activeTab === 'settings' && settingsSection === 'exports') {
     return '#/settings/exports';
   }
+  if (activeTab === 'reports') {
+    if (reportsSubTab === 'monthly') return '#/reports/monthly';
+    if (reportsSubTab === 'points-monthly') return '#/reports/points/monthly';
+    if (reportsSubTab === 'points') return '#/reports/points';
+    return '#/reports';
+  }
   return `#/${activeTab}`;
 }
 
@@ -44,12 +53,12 @@ export function getHashFromState(
 export function getStateFromHash(hash: string): RouteState {
   const raw = hash.replace(/^#\/?(\.\/)?/, '').trim();
   if (!raw || raw === '/' || raw === '.') {
-    return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+    return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null, reportsSubTab: 'daily' };
   }
 
   // 例如 checkout 或 checkout?xxx
   if (raw.startsWith('checkout')) {
-    return { activeTab: 'checkout', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+    return { activeTab: 'checkout', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null, reportsSubTab: 'daily' };
   }
 
   // 例如 inventory 或 inventory/logs
@@ -61,6 +70,7 @@ export function getStateFromHash(hash: string): RouteState {
       selectedCustomerId: null,
       inventorySubTab: isLogs ? 'logs' : 'products',
       settingsSection: null,
+      reportsSubTab: 'daily',
     };
   }
 
@@ -80,23 +90,33 @@ export function getStateFromHash(hash: string): RouteState {
       selectedCustomerId: customerId || null,
       inventorySubTab: 'products',
       settingsSection: null,
+      reportsSubTab: 'daily',
     };
   }
 
   const pathPart = raw.split('?')[0];
   // #/exports 與 #/settings/exports 都開系統設定的資料匯出分頁。
   if (pathPart === 'exports' || pathPart === 'settings/exports') {
-    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: 'exports' };
+    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: 'exports', reportsSubTab: 'daily' };
   }
 
   if (pathPart.startsWith('settings')) {
-    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+    return { activeTab: 'settings', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null, reportsSubTab: 'daily' };
   }
 
   if (pathPart.startsWith('reports')) {
-    return { activeTab: 'reports', selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+    const isPointsMonthly = pathPart === 'reports/points/monthly' || pathPart.startsWith('reports/points/monthly/');
+    const isPoints = pathPart === 'reports/points' || pathPart.startsWith('reports/points/');
+    const isMonthly = pathPart === 'reports/monthly' || pathPart.startsWith('reports/monthly/');
+    return {
+      activeTab: 'reports',
+      selectedCustomerId: null,
+      inventorySubTab: 'products',
+      settingsSection: null,
+      reportsSubTab: isPointsMonthly ? 'points-monthly' : isPoints ? 'points' : isMonthly ? 'monthly' : 'daily',
+    };
   }
 
-  return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null };
+  return { activeTab: null, selectedCustomerId: null, inventorySubTab: 'products', settingsSection: null, reportsSubTab: 'daily' };
 }
 

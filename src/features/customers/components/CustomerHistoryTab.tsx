@@ -44,7 +44,7 @@ export function CustomerHistoryTab({ customerId }: CustomerHistoryTabProps) {
   const [returnOrder, setReturnOrder] = useState<CheckoutOrder | null>(null);
   const [selectedItem, setSelectedItem] = useState<CheckoutOrderItem | null>(null);
   const [returnQty, setReturnQty] = useState(1);
-  const [restock, setRestock] = useState(true);
+  const [restock, setRestock] = useState(false);
   const [returnReason, setReturnReason] = useState('商品瑕疵/退換貨');
 
   const { attachedCustomer, importReturnItem } = useCartStore();

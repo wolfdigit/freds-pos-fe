@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InventoryLocationDto } from '@/types/inventory';
 
@@ -195,7 +195,12 @@ describe('inventory logs subtab and filters', () => {
     const { useSessionStore } = await import('@/store/sessionStore');
     useSessionStore.setState({ storeName: '奇可門市', userRole: 'staff' });
     const { useUiStore } = await import('@/store/uiStore');
-    useUiStore.setState({ activeTab: 'inventory', inventorySubTab: 'products', inventoryLogProduct: null });
+    useUiStore.setState({
+      activeTab: 'inventory',
+      inventorySubTab: 'products',
+      inventoryLogProduct: null,
+      inventoryLogSearch: null,
+    });
   });
 
   afterEach(() => {
@@ -209,6 +214,7 @@ describe('inventory logs subtab and filters', () => {
 
     await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
     expect(window.location.hash).toBe('#/inventory/logs');
+    expect(screen.getByRole('heading', { level: 1, name: '庫存異動紀錄' })).toHaveClass('text-lg', 'font-bold', 'tracking-tight');
 
     await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
     expect(logQueries[0].get('storeName')).toBe('奇可門市');
@@ -226,9 +232,8 @@ describe('inventory logs subtab and filters', () => {
     expect(screen.getByText('淨變動 0')).toBeInTheDocument();
     expect(screen.queryByText('淨變動 0（調撥）')).not.toBeInTheDocument();
 
-    // 切到「全部據點」後不帶 storeName，可看到公司總倉進貨單
-    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
-    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    // 切到「所有門市」後不帶 storeName，可看到公司總倉進貨單
+    await user.selectOptions(screen.getByLabelText('門市：'), 'all');
     await waitFor(() => expect(screen.getByText('廠商：甲商模型')).toBeInTheDocument());
     expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull();
 
@@ -245,7 +250,12 @@ describe('inventory logs subtab and filters', () => {
     const user = userEvent.setup();
     const { useUiStore } = await import('@/store/uiStore');
     const { InventoryPage } = await import('./InventoryPage');
-    useUiStore.getState().navigateToInventoryLog({ keyword: 'imp-abc123', category: 'import', storeName: '台南快閃店' });
+    useUiStore.getState().navigateToInventoryLog({
+      keyword: 'imp-abc123',
+      mode: 'text',
+      category: 'import',
+      storeName: '台南快閃店',
+    });
     render(<InventoryPage />);
 
     await waitFor(() => {
@@ -254,12 +264,67 @@ describe('inventory logs subtab and filters', () => {
       expect(last?.get('keyword')).toBe('imp-abc123');
       expect(last?.get('storeName')).toBe('台南快閃店');
     });
+    expect(screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).toHaveValue(
+      'imp-abc123'
+    );
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
     expect(await screen.findByText('匯入商品清單：商品資料-台南.xlsx', { exact: false })).toBeInTheDocument();
     expect(screen.getAllByText('匯入').length).toBeGreaterThanOrEqual(2);
     expect(useUiStore.getState().inventoryLogSearch).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '全部類型' }));
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('category')).not.toBe('import'));
+  });
+
+  it('keeps a letter-containing barcode prefill in barcode mode', async () => {
+    const { useUiStore } = await import('@/store/uiStore');
+    const { InventoryPage } = await import('./InventoryPage');
+    useUiStore.getState().navigateToInventoryLog({ keyword: 'ABC-12/3', mode: 'barcode' });
+    render(<InventoryPage />);
+
+    const barcode = await screen.findByPlaceholderText('掃描或輸入條碼...');
+    expect(barcode).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '文字搜尋' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
+  });
+
+  it('restores the log search keyword and mode together when returning to the tab', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const text = screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...');
+    await user.type(text, 'imp-abc123');
+    expect(text).toHaveValue('imp-abc123');
+
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+    expect(screen.queryByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    expect(screen.getByPlaceholderText('搜尋貨號 / 品名 / 訂單號 / 廠商 / 原因備註 / 操作人...')).toHaveValue(
+      'imp-abc123'
+    );
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+  });
+
+  it('restores the product search mode with its keyword after visiting logs', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+
+    await user.click(screen.getByRole('button', { name: '文字搜尋' }));
+    const text = screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...');
+    await user.type(text, 'ABC-12/3');
+    expect(text).toHaveValue('ABC-12/3');
+
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+
+    expect(screen.getByPlaceholderText('搜尋貨號 / 車型品名 / 廠牌...')).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('掃描或輸入條碼...')).not.toBeInTheDocument();
   });
 
   it('lets 全部類型 include or exclude 銷售 / 退貨 via includeCheckout (default: excluded)', async () => {
@@ -352,8 +417,8 @@ describe('inventory logs subtab and filters', () => {
       '退貨品',
     ]));
 
-    const storeTabs = screen.getByTestId('inventory-logs-store-tabs');
-    await user.click(within(storeTabs).getByRole('button', { name: '全部據點' }));
+    const storeSelect = screen.getByLabelText('門市：');
+    await user.selectOptions(storeSelect, 'all');
     await waitFor(() =>
       expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
         '全部庫存據點',
@@ -369,7 +434,7 @@ describe('inventory logs subtab and filters', () => {
     await user.selectOptions(select, 'loc-wh');
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBe('loc-wh'));
 
-    await user.click(within(storeTabs).getByRole('button', { name: '奇可門市' }));
+    await user.selectOptions(storeSelect, 'store:奇可門市');
     await waitFor(() => expect(logQueries[logQueries.length - 1].get('locationId')).toBeNull());
     expect(select).toHaveValue('');
     expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
@@ -378,6 +443,73 @@ describe('inventory logs subtab and filters', () => {
       '預購保留',
       '退貨品',
     ]);
+  });
+
+  it('replaces the scope strip with an info button that keeps the same copy and link', async () => {
+    const user = userEvent.setup();
+    const { InventoryPage } = await import('./InventoryPage');
+    render(<InventoryPage />);
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    await waitFor(() => expect(logQueries.length).toBeGreaterThan(0));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    const info = screen.getByRole('button', { name: '庫存異動範圍說明' });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    expect(info).toHaveTextContent('ℹ️');
+    expect(info.className).not.toContain('rounded-full');
+    expect(screen.getByRole('button', { name: '全部類型' }).className).toContain('h-7');
+    const searchRow = screen.getByTestId('inventory-logs-row-search');
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '文字搜尋' }));
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '全部類型' }));
+    expect(searchRow).toContainElement(screen.getByRole('button', { name: '匯出' }));
+    expect(screen.getByRole('button', { name: '匯出' }).className).toContain('h-7');
+    const scopeRow = screen.getByTestId('inventory-logs-row-scope');
+    const storeSelect = screen.getByLabelText('門市：');
+    expect(scopeRow).toContainElement(storeSelect);
+    expect(Array.from(storeSelect.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      '所有門市',
+      '──────',
+      '奇可門市',
+      '台南快閃店',
+    ]);
+    expect(storeSelect.querySelector('option[value="all"]')).toHaveProperty('disabled', false);
+    expect(storeSelect.querySelector('option[value="divider"]')).toHaveProperty('disabled', true);
+    expect(storeSelect).toHaveValue('store:奇可門市');
+    expect(storeSelect.className).toContain('h-7');
+    expect(storeSelect.parentElement).toContainElement(info);
+    expect(scopeRow).toContainElement(screen.getByLabelText('據點：'));
+    expect(scopeRow).toContainElement(screen.getByRole('button', { name: '不限日期' }));
+    expect(screen.getByRole('button', { name: '不限日期' }).parentElement?.className).toContain('ml-auto');
+    expect(screen.getByTestId('inventory-logs-type-group').className).toContain('border-l');
+    expect(screen.getByRole('button', { name: '文字搜尋' }).className).toContain('h-7');
+
+    const barcode = screen.getByPlaceholderText('掃描或輸入條碼...');
+    barcode.focus();
+    await user.hover(info);
+    expect(document.activeElement).toBe(barcode);
+    const popover = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
+    expect(popover).toHaveTextContent('顯示涉及「奇可門市」綁定庫存點（可售／退貨／預購保留）的異動紀錄');
+    expect(popover).toHaveTextContent('切至「所有門市」查看純倉庫間調撥 →');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(barcode);
+
+    fireEvent.click(info);
+    fireEvent.click(screen.getByRole('button', { name: '切至「所有門市」查看純倉庫間調撥 →' }));
+    await waitFor(() => expect(logQueries[logQueries.length - 1].get('storeName')).toBeNull());
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+
+    fireEvent.click(info);
+    const allCopy = await screen.findByRole('dialog', { name: '庫存異動範圍說明' });
+    expect(allCopy).toHaveTextContent('顯示所有門市的庫存異動紀錄（含公司總倉、後方倉庫間調撥與進貨）');
+    expect(allCopy).not.toHaveTextContent('切至「所有門市」');
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog', { name: '庫存異動範圍說明' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '商品庫存管理' }));
+    await user.click(screen.getByRole('button', { name: '庫存異動紀錄' }));
+    expect(screen.getByLabelText('門市：')).toHaveValue('store:奇可門市');
   });
 });
 
@@ -395,7 +527,7 @@ describe('locationsForLogStoreFilter', () => {
     expect(names).toEqual(['奇可現貨', '預購保留', '退貨品']);
   });
 
-  it('keeps all locations in the given order when 全部據點 is selected', async () => {
+  it('keeps all locations in the given order when 所有門市 is selected', async () => {
     const { locationsForLogStoreFilter, ALL_LOCATIONS_LOG_FILTER } = await loadHelper();
     const names = locationsForLogStoreFilter(LOCATIONS, ALL_LOCATIONS_LOG_FILTER, STORES).map((loc) => loc.name);
     expect(names).toEqual(['奇可現貨', '後方倉庫', '公司總倉', '退貨品', '預購保留', '台南現貨']);
@@ -517,7 +649,7 @@ describe('inventory logs large document item list', () => {
     expect(within(card).getByText('展開 ▼')).toBeInTheDocument();
   });
 
-  it('scrolls the page over the product rows instead of a nested vertical scroller', async () => {
+  it('scrolls the log list under a fixed header instead of the page', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     render(
       <main data-autoload-root data-testid="main-scroll">
@@ -527,7 +659,7 @@ describe('inventory logs large document item list', () => {
 
     const scroller = await screen.findByTestId('inventory-log-items-scroll');
     const classes = scroller.className.split(/\s+/);
-    // 品項表只能橫向捲。垂直 overflow / max-height / overscroll-contain 會把滾輪留在表格裡，滑鼠在品項上時整頁捲軸失效。
+    // 品項表只能橫向捲。垂直交給清單捲動區，避免滾輪停在品項上時清單不動。
     expect(classes).toEqual(expect.arrayContaining(['overflow-x-auto', 'overscroll-x-contain', 'overscroll-y-auto']));
     expect(scroller.className).not.toMatch(
       /(?:^|\s)(?:overflow-auto|overflow-y-auto|overflow-y-scroll|overflow-hidden|overscroll-contain|overscroll-y-contain)(?:\s|$)/,
@@ -536,8 +668,12 @@ describe('inventory logs large document item list', () => {
     expect(scroller).not.toHaveAttribute('data-autoload-root');
 
     const page = screen.getByTestId('inventory-logs-view').parentElement;
-    expect(page).toHaveClass('space-y-3');
-    expect(page?.className ?? '').not.toMatch(/\b(?:h-full|min-h-0|overflow-hidden|overflow-y-auto|overflow-y-hidden)\b/);
-    expect(screen.getByTestId('main-scroll')).toHaveAttribute('data-autoload-root');
+    expect(page).toHaveClass('flex', 'h-full', 'min-h-0');
+    const list = screen.getByTestId('inventory-logs-list');
+    expect(list).toHaveClass('overflow-y-auto', 'min-h-0', 'flex-1');
+    expect(list).toHaveAttribute('data-autoload-root');
+    expect(list).toContainElement(scroller);
+    expect(list).not.toContainElement(screen.getByTestId('load-more-footer'));
+    expect(list.querySelector('thead th')).toHaveClass('sticky', 'top-0');
   });
 });

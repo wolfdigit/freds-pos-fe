@@ -17,6 +17,7 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useToastStore } from '@/components/feedback/toastStore';
 import { BusinessError } from '@/utils/errors';
 import { ApiError } from '@/services/api/httpClient';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import {
   barcodeScannerProps,
   hasBlockedBarcodeChars,
@@ -29,6 +30,11 @@ interface CreateProductModalProps {
   onClose: () => void;
   onSuccess: (product: Product) => void;
   initialKeyword?: string;
+  /**
+   * 結帳搜尋帶入時的模式。barcode 只填國際條碼（經 sanitizeBarcodeInput）；
+   * text 或未指定則維持品名＋貨號啟發式。
+   */
+  initialMode?: DualSearchMode;
 }
 
 const SCALE_OPTIONS: ModelScale[] = ['1:18', '1:43', '1:64', '1:24', '1:12', '配件周邊'];
@@ -42,7 +48,7 @@ const CREATE_ROLE_LABELS: Record<FeaturedLocationRole, string> = {
   systemReturned: '系統退貨',
 };
 
-export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = '' }: CreateProductModalProps) {
+export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = '', initialMode }: CreateProductModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const storeName = useSessionStore((s) => s.storeName);
   const { locations, isLoading: locationsLoading } = useLocations();
@@ -69,17 +75,18 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // 每次進入彈窗時重置欄位，並帶入結帳搜尋關鍵字
+  // 每次進入彈窗時重置欄位，並帶入結帳搜尋關鍵字。模式由呼叫端指定。
   useEffect(() => {
     if (open) {
       const seed = initialKeyword.trim();
+      const barcodeSeed = initialMode === 'barcode';
       const looksLikeSku = seed.length > 0 && !/\s/.test(seed);
       setBrand('');
-      setSku(looksLikeSku ? seed : '');
-      setBarcode('');
+      setSku(barcodeSeed ? '' : looksLikeSku ? seed : '');
+      setBarcode(barcodeSeed ? sanitizeBarcodeInput(seed).trim() : '');
       setBarcodeImeWarning(false);
       setIsBarcodeComposing(false);
-      setName(seed);
+      setName(barcodeSeed ? '' : seed);
       setScale('');
       setSpec('');
       setListPrice('');
@@ -87,7 +94,7 @@ export function CreateProductModal({ open, onClose, onSuccess, initialKeyword = 
       setInitialStocks({});
       setErrors({});
     }
-  }, [open, initialKeyword]);
+  }, [open, initialKeyword, initialMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

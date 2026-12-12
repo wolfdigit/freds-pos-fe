@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatReceiptDateTime, isYmd, shiftYmd, taipeiDate, taipeiToday } from './date';
+import { formatDate, formatDateTime, formatReceiptDateTime, isYmd, isYearMonth, monthBounds, shiftYmd, shiftYearMonth, taipeiDate, taipeiMonth, taipeiToday } from './date';
 
 // 測試的瀏覽器時區是 America/Los_Angeles（見 vitest.config.ts）。
 describe('display follows the browser time zone', () => {
@@ -36,5 +36,22 @@ describe('business day is fixed to Asia/Taipei', () => {
     expect(isYmd('2026-02-29')).toBe(false);
     expect(isYmd('2028-02-29')).toBe(true);
     expect(isYmd('2026-1-01')).toBe(false);
+  });
+});
+
+
+describe('calendar month helpers', () => {
+  it('validates and shifts YYYY-MM', () => {
+    expect(isYearMonth('2026-06')).toBe(true);
+    expect(isYearMonth('2026-13')).toBe(false);
+    expect(isYearMonth('2026-00')).toBe(false);
+    expect(isYearMonth('2026-6')).toBe(false);
+    expect(shiftYearMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftYearMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftYearMonth('bad', 1)).toBe('');
+    expect(monthBounds('2026-06')).toEqual({ from: '2026-06-01', to: '2026-06-30' });
+    expect(monthBounds('2024-02')).toEqual({ from: '2024-02-01', to: '2024-02-29' });
+    expect(monthBounds('2026-13')).toBeNull();
+    expect(taipeiMonth(new Date('2026-11-30T17:30:00Z'))).toBe('2026-12');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ISystemService } from '@/services/interfaces/ISystemService';
 import type { OAuthAccountDto } from '@/types/system';
@@ -27,6 +27,7 @@ function serviceWith(accounts: OAuthAccountDto[]): ISystemService {
     rebindStore: vi.fn(),
     deleteStore: vi.fn(),
     listStoreChoices: vi.fn(async () => []),
+    listCashierChoices: vi.fn(async () => []),
     setStoreProductScope: vi.fn(),
     listStoreProducts: vi.fn(),
     saveStoreProducts: vi.fn(),
@@ -50,7 +51,10 @@ describe('whitelist panel', () => {
 
     const service = serviceWith([adminAccount, staffAccount]);
     rerender(<WhitelistAccountsPanel actorEmail="owner@example.com" actorRole="admin" service={service} />);
-    expect(await screen.findByText(/clerk@example.com/)).toBeInTheDocument();
+    const emailLine = await screen.findByText(/clerk@example.com/);
+    expect(emailLine).toBeInTheDocument();
+    expect(emailLine).toHaveClass('select-text');
+    expect(screen.getByText('店員')).toHaveClass('select-text');
 
     const deleteButtons = screen.getAllByRole('button', { name: '刪除' });
     expect(deleteButtons[0]).toBeDisabled();
@@ -114,6 +118,48 @@ describe('whitelist panel', () => {
       note: '',
       role: 'staff',
     });
+  });
+
+  it('discards inline edits and closes the row without saving', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate: (value: OAuthAccountDto) => void = () => undefined;
+    const service = serviceWith([staffAccount]);
+    service.updateAccount = vi.fn(
+      () =>
+        new Promise<OAuthAccountDto>((resolve) => {
+          resolveUpdate = resolve;
+        })
+    );
+    render(<WhitelistAccountsPanel actorEmail="owner@example.com" actorRole="admin" service={service} />);
+    expect(await screen.findByText(/clerk@example.com/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '編輯' }));
+    const nameInput = screen.getByLabelText('clerk@example.com 顯示名稱');
+    const noteInput = screen.getByLabelText('clerk@example.com 附註');
+    expect(nameInput).toHaveValue('店員');
+    expect(noteInput).toHaveValue('早班');
+    const cancel = screen.getByRole('button', { name: '取消' });
+    const save = screen.getByRole('button', { name: '儲存' });
+    expect(cancel.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.clear(nameInput);
+    await user.type(nameInput, '改過的名字');
+    await user.clear(noteInput);
+    await user.type(noteInput, '改過的附註');
+    await user.click(cancel);
+
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('clerk@example.com 顯示名稱')).not.toBeInTheDocument();
+    expect(service.updateAccount).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '編輯' }));
+    expect(screen.getByLabelText('clerk@example.com 顯示名稱')).toHaveValue('店員');
+    expect(screen.getByLabelText('clerk@example.com 附註')).toHaveValue('早班');
+
+    await user.click(screen.getByRole('button', { name: '儲存' }));
+    expect(screen.getByRole('button', { name: '取消' })).toBeDisabled();
+    resolveUpdate({ ...staffAccount });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument());
+    expect(service.updateAccount).toHaveBeenCalledTimes(1);
   });
 
   it('does not send a self demotion', async () => {

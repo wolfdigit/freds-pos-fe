@@ -10,7 +10,8 @@ import type {
   UpdateOrderPaymentsPayload,
 } from '@/types/checkout';
 import { hasOrderHistoryFilter, ORDER_HISTORY_FILTER_REQUIRED } from '@/types/checkout';
-import type { DailyReportQuery, DailyReportTotals } from '@/types/report';
+import type { DailyReportQuery, DailyReportTotals, MonthlyReportQuery, MonthlyReportTotals } from '@/types/report';
+import { normalizePointsRedemption } from '@/types/report';
 import { httpClient } from './httpClient';
 
 /** Backend rejects pageSize above 100. Callers still receive every matching order. */
@@ -21,6 +22,17 @@ export const CHECKOUT_TIMEOUT_MS = 60_000;
 
 function setText(query: URLSearchParams, key: string, value: string | undefined): void {
   if (value) query.set(key, value);
+}
+
+/** 單值或陣列都重複附上。空白與 all 略過，讓「全部」維持不送參數。 */
+function appendMulti(query: URLSearchParams, key: string, value: string | readonly string[] | undefined): void {
+  if (value == null) return;
+  const raw = typeof value === 'string' ? [value] : [...value];
+  for (const item of raw) {
+    const text = item.trim();
+    if (!text || text === 'all') continue;
+    query.append(key, text);
+  }
 }
 
 function setAmount(query: URLSearchParams, key: string, value: number | undefined): void {
@@ -45,13 +57,15 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   setText(query, 'startDate', params.startDate);
   setText(query, 'endDate', params.endDate);
   setText(query, 'businessDate', params.businessDate);
+  setText(query, 'businessDateFrom', params.businessDateFrom);
+  setText(query, 'businessDateTo', params.businessDateTo);
+  setText(query, 'month', params.month);
   setAmount(query, 'minAmount', params.minAmount);
   setAmount(query, 'maxAmount', params.maxAmount);
   if (params.status && params.status !== 'all') query.set('status', params.status);
-  setText(query, 'storeName', params.storeName?.trim());
-  if (params.paymentMethod && params.paymentMethod !== 'all') {
-    query.set('paymentMethod', params.paymentMethod);
-  }
+  appendMulti(query, 'storeName', params.storeName);
+  appendMulti(query, 'paymentMethod', params.paymentMethod);
+  appendMulti(query, 'cashierId', params.cashierId);
   return query;
 }
 
@@ -126,7 +140,8 @@ export class HttpCheckoutService implements ICheckoutService {
   async getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]> {
     const pageSize = Math.min(Math.max(1, Math.floor(limit)), ORDER_HISTORY_PAGE_SIZE);
     const query = new URLSearchParams({ page: '1', pageSize: String(pageSize) });
-    setText(query, 'storeName', options?.storeName?.trim());
+    appendMulti(query, 'storeName', options?.storeName);
+    appendMulti(query, 'cashierId', options?.cashierId);
     // 後端依建立時間新到舊排序，第一頁就是最近的訂單。
     return readOrderPage(await httpClient.get<unknown>(`/checkout/orders?${query.toString()}`)).items;
   }
@@ -142,11 +157,21 @@ export class HttpCheckoutService implements ICheckoutService {
   async getDailyReport(params: DailyReportQuery): Promise<DailyReportTotals> {
     const query = new URLSearchParams();
     query.set('businessDate', params.businessDate);
-    setText(query, 'storeName', params.storeName?.trim());
-    if (params.paymentMethod && params.paymentMethod !== 'all') {
-      query.set('paymentMethod', params.paymentMethod);
-    }
-    return httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
+    appendMulti(query, 'storeName', params.storeName);
+    appendMulti(query, 'paymentMethod', params.paymentMethod);
+    appendMulti(query, 'cashierId', params.cashierId);
+    const body = await httpClient.get<DailyReportTotals>(`/checkout/reports/daily?${query.toString()}`);
+    return { ...body, pointsRedemption: normalizePointsRedemption(body?.pointsRedemption) };
+  }
+
+  async getMonthlyReport(params: MonthlyReportQuery): Promise<MonthlyReportTotals> {
+    const query = new URLSearchParams();
+    query.set('month', params.month);
+    appendMulti(query, 'storeName', params.storeName);
+    appendMulti(query, 'paymentMethod', params.paymentMethod);
+    appendMulti(query, 'cashierId', params.cashierId);
+    const body = await httpClient.get<MonthlyReportTotals>(`/checkout/reports/monthly?${query.toString()}`);
+    return { ...body, pointsRedemption: normalizePointsRedemption(body?.pointsRedemption) };
   }
 
   async updateOrderPayments(orderId: string, payload: UpdateOrderPaymentsPayload): Promise<CheckoutOrder> {

@@ -154,6 +154,27 @@ describe('ReturnOrderModal', () => {
       expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: undefined, page: 1 }))
     );
   });
+
+  it('keeps a letter-containing barcode prefill in barcode mode and a SKU prefill in text mode', async () => {
+    searchOrderPage.mockResolvedValue(pageOf([order(1)], 1, 1));
+
+    const { rerender } = render(
+      <ReturnOrderModal open onClose={vi.fn()} prefill={{ keyword: 'ABC-12/3', mode: 'barcode' }} />
+    );
+    const barcode = await screen.findByLabelText('商品條碼');
+    expect(barcode).toHaveValue('ABC-12/3');
+    expect(screen.getByRole('button', { name: '文字搜尋' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: 'ABC-12/3' }))
+    );
+
+    rerender(<ReturnOrderModal open onClose={vi.fn()} prefill={{ keyword: '12345', mode: 'text' }} />);
+    const text = await screen.findByLabelText('商品品名 / 貨號 (SKU)');
+    expect(text).toHaveValue('12345');
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '文字搜尋' })).not.toBeInTheDocument();
+  });
 });
 
 describe('buildReturnOrderFilters', () => {

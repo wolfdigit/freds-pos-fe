@@ -83,12 +83,11 @@ describe('inventory logs auto-load', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads the next page of logs when the page is scrolled to the bottom, with 重試 after a failure', async () => {
+  it('loads the next page of logs when the list is scrolled to the bottom, with 重試 after a failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = userEvent.setup();
     const { InventoryPage } = await import('./InventoryPage');
     render(
-      // 異動紀錄跟著整頁（MainLayout 的 main）捲動。
       <main data-autoload-root data-testid="main-scroll">
         <InventoryPage />
       </main>,
@@ -98,8 +97,8 @@ describe('inventory logs auto-load', () => {
     const firstShown = Number(/已顯示 (\d+)/.exec(footer.textContent ?? '')![1]);
     expect(firstShown).toBeLessThan(TOTAL);
     expect(screen.queryByRole('button', { name: '載入更多' })).toBeNull();
-    expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('main-scroll'));
-    // 品項表在畫面上時，自動載入仍觀察整頁捲動容器，不觀察品項表。
+    expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('inventory-logs-list'));
+    // 自動載入觀察清單捲動區，不觀察品項表，也不觀察整頁。
     const itemScrollers = screen.getAllByTestId('inventory-log-items-scroll');
     expect(itemScrollers.length).toBeGreaterThan(0);
     expect(itemScrollers.every((node) => node !== activeAutoLoadObserver().options?.root)).toBe(true);

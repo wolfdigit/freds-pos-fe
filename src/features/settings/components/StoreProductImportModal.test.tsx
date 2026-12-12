@@ -112,7 +112,11 @@ describe('StoreProductImportModal', () => {
 
     await user.click(within(result).getByRole('button', { name: /查看庫存異動紀錄/ }));
     expect(useUiStore.getState().inventorySubTab).toBe('logs');
-    expect(useUiStore.getState().inventoryLogSearch).toMatchObject({ category: 'import', storeName: TAINAN });
+    expect(useUiStore.getState().inventoryLogSearch).toMatchObject({
+      category: 'import',
+      storeName: TAINAN,
+      mode: 'text',
+    });
     expect(onClose).toHaveBeenCalled();
   });
 

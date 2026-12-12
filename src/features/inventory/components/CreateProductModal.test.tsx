@@ -46,6 +46,55 @@ const LOCATIONS_WITH_OVERLAP: InventoryLocationDto[] = [
   },
 ];
 
+describe('CreateProductModal search prefill', () => {
+  beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(locationService, 'getLocations').mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('seeds the barcode field for barcode mode and strips non-ASCII', async () => {
+    render(
+      <CreateProductModal
+        open
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        initialKeyword="ABC-12/3中文"
+        initialMode="barcode"
+      />
+    );
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('ABC-12/3');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('');
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('');
+  });
+
+  it('seeds name and SKU for text mode, including a letter-containing SKU', async () => {
+    const { rerender } = render(
+      <CreateProductModal open onClose={vi.fn()} onSuccess={vi.fn()} initialKeyword="AA-100" initialMode="text" />
+    );
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('AA-100');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('AA-100');
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('');
+
+    rerender(
+      <CreateProductModal
+        open
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        initialKeyword="Skyline R34"
+        initialMode="text"
+      />
+    );
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('Skyline R34');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('');
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('');
+  });
+});
+
 describe('CreateProductModal featured initial stock locations', () => {
   beforeEach(() => {
     useToastStore.setState({ toasts: [] });

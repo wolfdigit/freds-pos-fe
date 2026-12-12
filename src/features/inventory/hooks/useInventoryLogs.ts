@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { productService } from '@/services';
 import type { ExportParams } from '@/services/export/downloadExport';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import type { InventoryLocationDto, InventoryLog, InventoryLogCategoryFilter } from '@/types/inventory';
 import type { StoreDto } from '@/types/system';
 import { isYmd, shiftYmd, taipeiToday } from '@/utils/date';
@@ -20,7 +21,7 @@ export interface LogStoreButton {
   filter: LogStoreFilter;
 }
 
-/** 預設與商品頁、日報表一致：有登入門市時預設看該門市的綁定庫存點；未選門市（管理員）時看全部據點。 */
+/** 預設與商品頁、日報表一致：有登入門市時預設看該門市的綁定庫存點；未選門市（管理員）時看所有門市。 */
 export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
   const name = loginStoreName.trim();
   return name ? { kind: 'store', storeName: name } : ALL_LOCATIONS_LOG_FILTER;
@@ -28,11 +29,12 @@ export function defaultLogStoreFilter(loginStoreName: string): LogStoreFilter {
 
 export function logStoreButtons(stores: readonly StoreDto[], loginStoreName: string): LogStoreButton[] {
   const login = loginStoreName.trim();
-  const buttons: LogStoreButton[] = [];
+  const buttons: LogStoreButton[] = [
+    { key: 'all', label: '所有門市', filter: ALL_LOCATIONS_LOG_FILTER },
+  ];
   if (login) {
     buttons.push({ key: `store:${login}`, label: login, filter: { kind: 'store', storeName: login } });
   }
-  buttons.push({ key: 'all', label: '全部據點', filter: ALL_LOCATIONS_LOG_FILTER });
   const others = [...new Set(stores.map((s) => s.name))]
     .filter((name) => name && name !== login)
     .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
@@ -48,7 +50,7 @@ export function logStoreKey(filter: LogStoreFilter): string {
 
 /**
  * 據點下拉選項：選單一門市時，只列該門市 3 個綁定庫存點（與後端 storeName 篩選同一組），
- * 順序為可售、預購保留、退貨；重複 id 只保留最先出現的。選「全部據點」時維持傳入順序（全部地點）。
+ * 順序為可售、預購保留、退貨；重複 id 只保留最先出現的。選「所有門市」時維持傳入順序（全部地點）。
  * 公司總倉等系統地點不會因為系統角色而自動列入，只有被該門市綁定才會出現。
  */
 export function locationsForLogStoreFilter(
@@ -130,7 +132,18 @@ export function logExportParams(query: {
 
 export type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
 
-export function useInventoryLogs(enabled: boolean) {
+/**
+ * 異動紀錄搜尋框的關鍵字與模式。放在不會隨分頁卸載的父層，
+ * 離開「庫存異動紀錄」再回來時兩者一起還原，不再依關鍵字內容推測模式。
+ */
+export interface PersistedLogSearch {
+  keyword: string;
+  mode: DualSearchMode;
+  setKeyword: (keyword: string) => void;
+  setMode: (mode: DualSearchMode) => void;
+}
+
+export function useInventoryLogs(enabled: boolean, persistedSearch?: PersistedLogSearch) {
   const loginStoreName = useSessionStore((s) => s.storeName).trim();
   const targetProduct = useUiStore((s) => s.inventoryLogProduct);
   const clearTargetProduct = useUiStore((s) => s.clearInventoryLogProduct);
@@ -145,8 +158,13 @@ export function useInventoryLogs(enabled: boolean) {
   // 「全部類型」是否包含結帳銷售／退貨。預設不勾選（排除銷售／退貨）。
   const [includeCheckout, setIncludeCheckout] = useState<boolean>(false);
   const [locationId, setLocationId] = useState<string>('');
-  const [keyword, setKeyword] = useState<string>('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
+  const [ownKeyword, setOwnKeyword] = useState<string>('');
+  const [ownMode, setOwnMode] = useState<DualSearchMode>('barcode');
+  const keyword = persistedSearch?.keyword ?? ownKeyword;
+  const setKeyword = persistedSearch?.setKeyword ?? setOwnKeyword;
+  const searchMode = persistedSearch?.mode ?? ownMode;
+  const setSearchMode = persistedSearch?.setMode ?? setOwnMode;
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>(() => keyword.trim());
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
@@ -158,6 +176,7 @@ export function useInventoryLogs(enabled: boolean) {
     if (!searchTarget) return;
     setKeyword(searchTarget.keyword);
     setDebouncedKeyword(searchTarget.keyword);
+    setSearchMode(searchTarget.mode);
     setCategory(searchTarget.category ?? 'all');
     setLocationId('');
     setStartDate('');
@@ -165,7 +184,7 @@ export function useInventoryLogs(enabled: boolean) {
     setDatePreset('all');
     if (searchTarget.storeName) setStoreFilter({ kind: 'store', storeName: searchTarget.storeName });
     clearSearchTarget();
-  }, [searchTarget, clearSearchTarget]);
+  }, [searchTarget, clearSearchTarget, setKeyword, setSearchMode]);
 
   const [logs, setLogs] = useState<InventoryLog[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -287,9 +306,10 @@ export function useInventoryLogs(enabled: boolean) {
     setLocationId('');
     setKeyword('');
     setDebouncedKeyword('');
+    setSearchMode('barcode');
     applyDatePreset('all');
     clearTargetProduct();
-  }, [applyDatePreset, clearTargetProduct]);
+  }, [applyDatePreset, clearTargetProduct, setKeyword, setSearchMode]);
 
   return {
     loginStoreName,
@@ -303,6 +323,8 @@ export function useInventoryLogs(enabled: boolean) {
     setLocationId,
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     startDate,
     endDate,
     datePreset,

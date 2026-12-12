@@ -7,6 +7,7 @@ import {
   selectedStoreScope,
   storeFilterButtons,
   storeFilterScope,
+  storeFilterTabGroups,
 } from './storeFilter';
 
 function store(name: string, productScope: 'all' | 'list' = 'all'): StoreDto {
@@ -48,6 +49,27 @@ describe('inventory store filter', () => {
     expect(focusStoreName({ kind: 'store', storeName: '台南快閃店' }, '奇可門市')).toBe('台南快閃店');
     expect(focusStoreName(ALL_PRODUCTS_FILTER, '奇可門市')).toBe('奇可門市');
     expect(focusStoreName(ALL_PRODUCTS_FILTER, '')).toBeNull();
+  });
+
+  it('splits stores by the same product scope the amber note used', () => {
+    const buttons = storeFilterButtons(STORES, '奇可門市');
+    const layout = storeFilterTabGroups(buttons, STORES);
+    expect(layout.loose.map((button) => button.label)).toEqual(['全部商品']);
+    expect(layout.groups.map((group) => [group.label, group.tabs.map((tab) => tab.label)])).toEqual([
+      ['全商品門市', ['奇可門市', '線上網購']],
+      ['限定商品門市', ['台南快閃店']],
+    ]);
+  });
+
+  it('hides an empty scope group and treats a missing productScope as 全商品', () => {
+    const unlabeled = store('未標範圍');
+    delete unlabeled.productScope;
+    const buttons = storeFilterButtons([unlabeled], '未標範圍');
+    const layout = storeFilterTabGroups(buttons, [unlabeled]);
+    expect(layout.groups.find((group) => group.label === '全商品門市')?.tabs.map((tab) => tab.label)).toEqual([
+      '未標範圍',
+    ]);
+    expect(layout.groups.find((group) => group.label === '限定商品門市')?.tabs).toEqual([]);
   });
 
   it('reads the selected store product scope', () => {
