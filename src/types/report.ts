@@ -7,14 +7,15 @@ export interface PaymentMethodOption {
   label: string;
 }
 
-/** 付款方式顯示名稱的唯一來源。報表、篩選與單據明細都用這份，不用後端或舊資料帶來的 name。 */
+/** 付款方式顯示名稱的唯一來源。報表、篩選與單據明細都用這份，不用後端或舊資料帶來的 name。
+ * 鍵序就是顯示順序：門市付款（現金、轉帳、信用卡、LINE Pay）在前，網購（官網刷卡、貨到付款）在後。 */
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethodType, string> = {
   cash: '現金支付',
   bank_transfer_ctbc: '中信轉帳',
   bank_transfer_ubot: '聯邦轉帳',
   credit_card_physical: '信用卡付款',
-  credit_card_online: '官網刷卡',
   line_pay: 'LINE Pay',
+  credit_card_online: '官網刷卡',
   cod: '貨到付款',
 };
 

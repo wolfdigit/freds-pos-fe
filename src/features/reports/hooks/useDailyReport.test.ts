@@ -141,6 +141,10 @@ describe('useDailyReport', () => {
     expect(byType.cash.totalAmount).toBe(400);
     expect(byType.line_pay.label).toBe('LINE Pay');
     expect(byType.credit_card_online.label).toBe('官網刷卡');
+    // 門市的 LINE Pay 排在網購的官網刷卡前面。
+    expect(s.paymentStats.map((p) => p.type).indexOf('line_pay')).toBeLessThan(
+      s.paymentStats.map((p) => p.type).indexOf('credit_card_online'),
+    );
     // 佔比分母只算正數收款（600+300+100），退款不會讓加總超過 100%。
     expect(byType.cash.percentage).toBeCloseTo(40);
     expect(byType.line_pay.percentage).toBeCloseTo(30);
