@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { AutoLoadSentinel } from '@/components/common/AutoLoadSentinel';
-import { formatLoginStoreQuantity, isDelistedProduct, type Product } from '@/types/product';
+import { isDelistedProduct, type Product } from '@/types/product';
 import { Badge } from '@/components/common/Badge';
 import { formatCurrency } from '@/utils/currency';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -15,7 +15,7 @@ interface ProductTableProps {
   onSelectProduct: (product: Product) => void;
   /** 地點欄位依這間門市排序（所選門市；全部商品時是登入門市）。 */
   focusStoreName?: string | null;
-  /** 「可售／退貨／未販售」欄位指的門市；登入門市時是「本門市」。 */
+  /** 「未販售」標示指的門市；登入門市時是「本門市」。 */
   storeLabel?: string;
   /**
    * 捲到表格底部附近時呼叫（自動載入下一頁，觀察範圍是表格自己的捲動區）。不傳就不偵測。
@@ -96,9 +96,7 @@ export function ProductTable({
                 {loc.name}
               </th>
             ))}
-            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}可售</th>
-            <th className="px-4 py-4 text-center min-w-[110px] whitespace-nowrap bg-zinc-900">{storeLabel}退貨</th>
-            <th className="px-4 py-4 text-right whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
+            <th className="px-4 py-4 text-center whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
             <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
           </tr>
         </thead>
@@ -171,14 +169,7 @@ export function ProductTable({
                   );
                 })}
 
-                {/* 預估總計 (放大 text-xl 20px) */}
-                <td className={`px-4 py-3.5 text-center font-mono text-lg font-bold ${typeof p.loginStoreQuantity === 'number' ? 'text-emerald-300' : 'text-zinc-500'}`}>
-                  {formatLoginStoreQuantity(p.loginStoreQuantity)}
-                </td>
-                <td className={`px-4 py-3.5 text-center font-mono text-lg font-bold ${typeof p.loginStoreReturnedQuantity === 'number' ? 'text-zinc-200' : 'text-zinc-500'}`}>
-                  {formatLoginStoreQuantity(p.loginStoreReturnedQuantity)}
-                </td>
-                <td className="px-4 py-3.5 text-right font-mono font-extrabold text-xl text-cyan-300">
+                <td data-testid="product-stock-total" className="px-4 py-3.5 text-center font-mono font-extrabold text-xl text-cyan-300">
                   {totalCalculated}
                 </td>
 

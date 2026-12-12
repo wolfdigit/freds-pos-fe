@@ -68,6 +68,13 @@ describe('ProductTable read-only stock', () => {
     );
 
     expect(await screen.findByRole('columnheader', { name: '門市現貨' })).toBeInTheDocument();
+    const totalHeader = screen.getByRole('columnheader', { name: '全據點合計' });
+    const totalCell = screen.getByTestId('product-stock-total');
+    expect(totalHeader).toHaveClass('text-center');
+    expect(totalHeader).not.toHaveClass('text-right');
+    expect(totalCell).toHaveClass('text-center');
+    expect(totalCell).not.toHaveClass('text-right');
+    expect(totalCell).toHaveTextContent('4');
     const quantities = screen.getAllByTestId('product-stock-qty').map((cell) => cell.textContent);
     expect(quantities).toEqual(['4', '0']);
     expect(container.querySelectorAll('input[type="number"]')).toHaveLength(0);
