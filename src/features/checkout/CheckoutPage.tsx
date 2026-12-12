@@ -16,9 +16,10 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { ReturnOrderModal } from './components/ReturnOrderModal';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
+import type { DualSearchMode, DualSearchPrefill } from '@/components/common/BarcodeTextSearchInput';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
-import { useCartStore, withLineIds } from '@/store/cartStore';
+import { findConflictingFlagLine, useCartStore, withLineIds } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -62,7 +63,12 @@ export function CheckoutPage() {
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [isReturnMode, setIsReturnMode] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
-  const [returnModalPrefill, setReturnModalPrefill] = useState<{ productId?: string; keyword?: string; product?: Product }>({});
+  const [searchMode, setSearchMode] = useState<DualSearchMode>('barcode');
+  const [returnModalPrefill, setReturnModalPrefill] = useState<{
+    productId?: string;
+    product?: Product;
+    search?: DualSearchPrefill;
+  }>({});
   const [inspectedOrder, setInspectedOrder] = useState<CheckoutOrder | null>(null);
   const [inspectedReturnItem, setInspectedReturnItem] = useState<(typeof cart.items)[number] | null>(null);
   const [detailBusyId, setDetailBusyId] = useState<string | null>(null);
@@ -126,7 +132,8 @@ export function CheckoutPage() {
       setKeyword('');
     } else if (isReturnMode) {
       // 只販售清單商品的門市搜尋不到清單外的商品，但這些商品仍可退貨：直接用輸入內容查原始單據。
-      setReturnModalPrefill({ keyword: query });
+      // 模式跟結帳搜尋框按下 Enter 時相同（條碼框的英數條碼仍是 barcode，不依字元推測）。
+      setReturnModalPrefill({ search: { keyword: query, mode: searchMode } });
       setIsReturnModalOpen(true);
       setKeyword('');
     } else {
@@ -136,7 +143,8 @@ export function CheckoutPage() {
 
   const handleAddProduct = (product: Product) => {
     if (isReturnMode) {
-      setReturnModalPrefill({ productId: product.id, keyword: product.sku, product });
+      // 貨號走文字搜尋。條碼模式的查詢也會對到貨號，預填仍用 text。
+      setReturnModalPrefill({ productId: product.id, product, search: { keyword: product.sku, mode: 'text' } });
       setIsReturnModalOpen(true);
       showToast(`請選擇【${product.name}】售出的原始單據；找不到原單可直接「不關聯原單退貨」`, 'info');
       return;
@@ -282,7 +290,7 @@ export function CheckoutPage() {
           'warning'
         );
       }
-      setReturnModalPrefill({ productId: item.productId, keyword: item.sku });
+      setReturnModalPrefill({ productId: item.productId, search: { keyword: item.sku, mode: 'text' } });
       setIsReturnModalOpen(true);
     } finally {
       returnLock.current = false;
@@ -306,6 +314,8 @@ export function CheckoutPage() {
           ref={searchInputRef}
           keyword={keyword}
           onKeywordChange={setKeyword}
+          mode={searchMode}
+          onModeChange={setSearchMode}
           brand={brand}
           onBrandChange={setBrand}
           onEnter={() => void handleSearchSubmit()}
@@ -321,7 +331,7 @@ export function CheckoutPage() {
               setDetailProduct(product);
             }}
             onCreateNew={() => {
-              ui.openProductCreateModal(keyword.trim());
+              ui.openProductCreateModal(keyword.trim(), searchMode);
               ui.setActiveTab('inventory');
             }}
             endSlot={
@@ -371,12 +381,6 @@ export function CheckoutPage() {
             {/* 待結清單 Header */}
             <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1.5 px-1">
               <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${!isReturnMode ? 'bg-cyan-500/20 text-cyan-300' : 'bg-zinc-800 text-zinc-400'
-                    }`}
-                >
-                  🛒
-                </span>
                 <span className={`font-bold text-sm ${!isReturnMode ? 'text-zinc-100' : 'text-zinc-400'}`}>
                   待結商品清單
                 </span>
@@ -411,14 +415,18 @@ export function CheckoutPage() {
                 {salesItems.map((item, idx) => {
                   const siblingProducts = item.barcode ? siblingsByBarcode[item.barcode] ?? [] : [];
                   const isPointsLine = Boolean(item.pointsDiscountApplied);
-                  const productPointsLine = salesItems.find(
-                    (other) => other.productId === item.productId && other.pointsDiscountApplied
-                  );
-                  const pointsDisabledReason = isPointsLine
-                    ? undefined
-                    : productPointsLine
-                      ? '此商品已有點數折抵項'
-                      : undefined;
+                  const productPointsLine = findConflictingFlagLine(salesItems, item, 'points');
+                  const productPreorderLine = findConflictingFlagLine(salesItems, item, 'preorder');
+                  const pointsDisabledReason = productPointsLine
+                    ? productPointsLine.preorderPickup
+                      ? '已有點數+預購項'
+                      : '已有點數折抵項'
+                    : undefined;
+                  const preorderDisabledReason = productPreorderLine
+                    ? productPreorderLine.pointsDiscountApplied
+                      ? '已有點數+預購項'
+                      : '已有預購取貨項'
+                    : undefined;
                   const lineId = item.lineId ?? '';
 
                   return (
@@ -461,8 +469,16 @@ export function CheckoutPage() {
                         }}
                         preorderPickup={{
                           checked: Boolean(item.preorderPickup),
+                          disabledReason: preorderDisabledReason,
+                          onDisabledClick: productPreorderLine?.lineId
+                            ? () => {
+                                cart.highlightLine(productPreorderLine.lineId!);
+                                focusBarcode();
+                              }
+                            : undefined,
                           onToggle: (checked) => {
-                            cart.setPreorderPickup(lineId, checked);
+                            const preorderLineId = cart.setPreorderPickup(lineId, checked);
+                            if (preorderLineId) cart.highlightLine(preorderLineId);
                             focusBarcode();
                           },
                         }}
@@ -497,12 +513,6 @@ export function CheckoutPage() {
             {/* 退貨區塊 Header */}
             <div className="flex items-center justify-between border-b border-rose-900/40 pb-1.5 px-1">
               <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${isReturnMode ? 'bg-rose-500 text-white animate-pulse' : 'bg-rose-500/20 text-rose-300'
-                    }`}
-                >
-                  ↩️
-                </span>
                 <span className="font-bold text-rose-200 text-sm">
                   瑕疵退貨 / 換貨折抵清單
                 </span>
@@ -656,7 +666,7 @@ export function CheckoutPage() {
           focusBarcode();
         }}
         prefillProductId={returnModalPrefill.productId}
-        prefillKeyword={returnModalPrefill.keyword}
+        prefill={returnModalPrefill.search}
         prefillProduct={returnModalPrefill.product}
       />
 
@@ -674,7 +684,7 @@ export function CheckoutPage() {
           if (inspectedReturnItem) {
             setReturnModalPrefill({
               productId: inspectedReturnItem.productId,
-              keyword: inspectedReturnItem.sku,
+              search: { keyword: inspectedReturnItem.sku, mode: 'text' },
             });
           }
           setInspectedOrder(null);

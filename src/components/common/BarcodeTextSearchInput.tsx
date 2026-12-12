@@ -10,13 +10,22 @@ import {
 
 export type DualSearchMode = 'barcode' | 'text';
 
+/**
+ * 把關鍵字預填進雙模式搜尋框時，模式必須由呼叫端指定。
+ * 條碼可以含英數與符號，不能再依「有沒有非數字」推測是文字搜尋。
+ */
+export interface DualSearchPrefill {
+  keyword: string;
+  mode: DualSearchMode;
+}
+
 export interface BarcodeTextSearchInputProps {
   id?: string;
   ariaLabel?: string;
   value: string;
   onChange: (value: string) => void;
   onEnter?: () => void;
-  /** 受控模式（選填）；未傳入時由元件內部自動依值與按鈕管理。 */
+  /** 受控模式（選填）。未傳入時預設條碼模式，只由「文字搜尋／取消」切換，不依關鍵字內容推測。 */
   mode?: DualSearchMode;
   onModeChange?: (mode: DualSearchMode) => void;
   /** 按下「取消」切回條碼模式時的額外回呼（預設已會呼叫 onChange('')）。 */
@@ -26,6 +35,8 @@ export interface BarcodeTextSearchInputProps {
   inputClassName?: string;
   /** 文字搜尋輸入框的額外樣式 */
   expandedInputClassName?: string;
+  /** 「文字搜尋／取消」按鈕的額外樣式。用來對齊較矮的篩選列，不改預設高度。 */
+  actionClassName?: string;
   className?: string;
 }
 
@@ -52,6 +63,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
       textPlaceholder = '輸入品名或貨號搜尋...',
       inputClassName,
       expandedInputClassName,
+      actionClassName,
       className,
     },
     ref
@@ -59,9 +71,7 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
     const barcodeRef = useRef<HTMLInputElement>(null);
     const textRef = useRef<HTMLInputElement>(null);
 
-    const [uncontrolledMode, setUncontrolledMode] = useState<DualSearchMode>(() =>
-      value && /[^0-9]/.test(value) ? 'text' : 'barcode'
-    );
+    const [uncontrolledMode, setUncontrolledMode] = useState<DualSearchMode>('barcode');
     const mode = controlledMode ?? uncontrolledMode;
     const isTextMode = mode === 'text';
 
@@ -93,23 +103,8 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
 
     const [imeWarning, setImeWarning] = useState(false);
     const [barcodeCompositionDraft, setBarcodeCompositionDraft] = useState<string | null>(null);
-    const lastEmittedValueRef = useRef(value);
-
-    // 若外部主動帶入含非數字的關鍵字（例如從匯入完成跳轉 `imp-abc123` 或退貨預填 `AA-100`，而非本元件內部輸入造成），自動展開為文字模式；外部清空時亦支援受控同步。
-    useEffect(() => {
-      if (value !== lastEmittedValueRef.current) {
-        lastEmittedValueRef.current = value;
-        if (value && /[^0-9]/.test(value) && mode === 'barcode') {
-          if (controlledMode === undefined) {
-            setUncontrolledMode('text');
-          }
-          onModeChange?.('text');
-        }
-      }
-    }, [value, mode, controlledMode, onModeChange]);
 
     const emitChange = (nextVal: string) => {
-      lastEmittedValueRef.current = nextVal;
       onChange(nextVal);
     };
 
@@ -300,7 +295,10 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
               data-testid="cancel-text-search"
               title="取消文字搜尋並切回條碼模式"
               onClick={handleCancelText}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-rose-700/70 bg-rose-950/50 px-3.5 py-2 text-sm font-bold text-rose-200 hover:bg-rose-900/60 hover:text-white transition-colors"
+              className={cn(
+                'shrink-0 whitespace-nowrap rounded-lg border border-rose-700/70 bg-rose-950/50 px-3.5 py-2 text-sm font-bold text-rose-200 transition-colors hover:bg-rose-900/60 hover:text-white',
+                actionClassName
+              )}
             >
               取消
             </button>
@@ -309,7 +307,10 @@ export const BarcodeTextSearchInput = forwardRef<HTMLInputElement, BarcodeTextSe
               type="button"
               data-testid="enable-text-search"
               onClick={handleSwitchToText}
-              className="shrink-0 whitespace-nowrap rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3.5 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-900/50 hover:text-cyan-100 transition-colors"
+              className={cn(
+                'shrink-0 whitespace-nowrap rounded-lg border border-cyan-700/60 bg-cyan-950/40 px-3.5 py-2 text-sm font-semibold text-cyan-300 transition-colors hover:bg-cyan-900/50 hover:text-cyan-100',
+                actionClassName
+              )}
             >
               文字搜尋
             </button>

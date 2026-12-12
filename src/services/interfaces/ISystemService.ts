@@ -4,6 +4,7 @@ import type {
   UpdateStoreBindingRequest,
   DeleteStoreResponse,
   OAuthAccountDto,
+  CashierChoice,
   CreateOAuthAccountRequest,
   UpdateOAuthAccountRequest,
   StoreProductScope,
@@ -36,6 +37,9 @@ export interface ISystemService {
    * 店員用它挑要編輯商品清單的門市、判斷登入門市是否只賣清單商品。
    */
   listStoreChoices(options?: { fresh?: boolean }): Promise<StoreDto[]>;
+
+  /** 日報／月報的收銀員按鈕（GET /auth/cashiers）。任何已選門市的帳號都能讀。有 name 時按鈕顯示名稱，否則顯示 email。 */
+  listCashierChoices(): Promise<CashierChoice[]>;
 
   /** 切換門市販售範圍 all / list。一般店員也可以切換。 */
   setStoreProductScope(storeName: string, productScope: StoreProductScope): Promise<StoreDto>;

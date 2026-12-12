@@ -12,7 +12,7 @@ import { ProductEditModal } from './components/ProductEditModal';
 import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams, ProductStatusFilter } from '@/types/product';
 import { Button } from '@/components/common/Button';
-import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -23,9 +23,9 @@ import {
   findStore,
   focusStoreName,
   sameStoreFilter,
-  selectedStoreScope,
   storeFilterButtons,
   storeFilterScope,
+  storeFilterTabGroups,
   type InventoryStoreFilter,
 } from './storeFilter';
 
@@ -41,10 +41,10 @@ export type StockFilterType =
 const STOCK_FILTER_OPTIONS: { value: StockFilterType; label: string }[] = [
   { value: 'ALL', label: '全部庫存狀況' },
   { value: 'STORE_LOW', label: '⚠️ 門市低庫存 (≤ 2)' },
-  { value: 'STORE_OUT', label: '🚫 門市缺貨 (= 0)' },
+  { value: 'STORE_OUT', label: '🚫 門市缺貨 (≤ 0)' },
   { value: 'STORE_HAS_STOCK', label: '門市有現貨 (> 0)' },
   { value: 'TOTAL_LOW', label: '⚠️ 全據點低庫存 (≤ 2)' },
-  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (= 0)' },
+  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (≤ 0)' },
   { value: 'HAS_STOCK', label: '任一據點有現貨 (> 0)' },
 ];
 
@@ -60,11 +60,11 @@ export function stockFilterParams(filter: StockFilterType): ProductSearchParams 
     case 'STORE_LOW':
       return { loginStoreQuantityMax: 2 };
     case 'STORE_OUT':
-      return { loginStoreQuantityMin: 0, loginStoreQuantityMax: 0 };
+      return { loginStoreQuantityMax: 0 };
     case 'TOTAL_LOW':
       return { totalInventoryMax: 2 };
     case 'TOTAL_OUT':
-      return { totalInventoryMin: 0, totalInventoryMax: 0 };
+      return { totalInventoryMax: 0 };
     case 'STORE_HAS_STOCK':
       return { loginStoreQuantityMin: 1 };
     case 'HAS_STOCK':
@@ -86,7 +86,7 @@ export function InventoryPage() {
     }),
     [stockFilter, statusFilter]
   );
-  // 表頭門市按鈕：登入門市、全部商品、其他門市。所選門市決定商品清單、地點欄位順序、
+  // 表頭門市按鈕：全部商品，再加上全商品門市與限定商品門市。所選門市決定商品清單、地點欄位順序、
   // 未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
   const { stores } = useStoreChoices();
@@ -95,9 +95,9 @@ export function InventoryPage() {
     setStoreFilter(defaultStoreFilter(loginStoreName));
   }, [loginStoreName]);
   const storeButtons = useMemo(() => storeFilterButtons(stores, loginStoreName), [stores, loginStoreName]);
+  const storeTabLayout = useMemo(() => storeFilterTabGroups(storeButtons, stores), [storeButtons, stores]);
   const productScope = useMemo(() => storeFilterScope(storeFilter, loginStoreName), [storeFilter, loginStoreName]);
   const focusStore = focusStoreName(storeFilter, loginStoreName);
-  const selectedScope = selectedStoreScope(storeFilter, stores);
   const otherStoreSelected = storeFilter.kind === 'store' && storeFilter.storeName !== loginStoreName;
   const storeLabel = otherStoreSelected && focusStore ? `「${focusStore}」` : '本門市';
   // 進貨預設進到所選門市（全部商品時是登入門市）的可售地點。
@@ -108,6 +108,8 @@ export function InventoryPage() {
   const {
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     appliedFilters,
     products,
     total,
@@ -130,16 +132,27 @@ export function InventoryPage() {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState('');
+  const [createPrefillMode, setCreatePrefillMode] = useState<DualSearchMode | null>(null);
   const pendingCreate = useUiStore((s) => s.isProductCreateModalOpen);
   const pendingKeyword = useUiStore((s) => s.productCreateKeyword);
+  const pendingMode = useUiStore((s) => s.productCreateMode);
   const closeProductCreateModal = useUiStore((s) => s.closeProductCreateModal);
+  // 異動紀錄的搜尋關鍵字與模式留在這一層：子分頁卸載後再進來，兩者一起還原。
+  // 若是帶著預填跳進來（例如匯入單），第一幀就用那個模式，不要先畫成條碼再改。
+  const [logKeyword, setLogKeyword] = useState(
+    () => useUiStore.getState().inventoryLogSearch?.keyword ?? ''
+  );
+  const [logSearchMode, setLogSearchMode] = useState<DualSearchMode>(
+    () => useUiStore.getState().inventoryLogSearch?.mode ?? 'barcode'
+  );
 
   useEffect(() => {
     if (!pendingCreate) return;
     setCreatePrefill(pendingKeyword);
+    setCreatePrefillMode(pendingMode);
     setIsCreateModalOpen(true);
     closeProductCreateModal();
-  }, [pendingCreate, pendingKeyword, closeProductCreateModal]);
+  }, [pendingCreate, pendingKeyword, pendingMode, closeProductCreateModal]);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
   const [isMoveAllModalOpen, setIsMoveAllModalOpen] = useState(false);
 
@@ -172,36 +185,47 @@ export function InventoryPage() {
 
   return (
     // 商品清單：頁面固定在視窗高度，只有表格自己捲動（單一垂直捲軸，表頭與操作欄維持固定）。
-    <div className={inventorySubTab === 'logs' ? 'space-y-3 text-base' : 'flex h-full min-h-0 flex-col gap-3 text-base'}>
-      {/* 頂部子頁籤切換：[商品庫存管理] / [庫存異動紀錄] */}
-      <div
-        className="flex items-end gap-1 border-b border-zinc-800"
-        data-testid="inventory-subtabs"
-      >
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('products')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'products'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
-            }`}
+    <div className="flex h-full min-h-0 flex-col gap-3 text-base">
+      {/* 標題與子頁開關同一列。樣式比照日報表／月報表標題旁的開關（PR #85，尚未合併，先複製 class，之後可抽成共用元件）。 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+        <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
+          {inventorySubTab === 'logs' ? '庫存異動紀錄' : '商品庫存管理'}
+        </h1>
+        <div
+          className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5"
+          data-testid="inventory-subtabs"
         >
-          商品庫存管理
-        </button>
-        <button
-          type="button"
-          onClick={() => setInventorySubTab('logs')}
-          className={`-mb-px rounded-t-lg border px-4 py-2 text-sm font-bold transition-colors ${inventorySubTab === 'logs'
-            ? 'border-zinc-700 border-b-zinc-950 bg-zinc-900/90 text-cyan-300'
-            : 'border-transparent text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200'
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('products')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'products' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
             }`}
-        >
-          庫存異動紀錄
-        </button>
+          >
+            商品庫存管理
+          </button>
+          <button
+            type="button"
+            onClick={() => setInventorySubTab('logs')}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+              inventorySubTab === 'logs' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+            }`}
+          >
+            庫存異動紀錄
+          </button>
+        </div>
       </div>
 
       {inventorySubTab === 'logs' ? (
-        <InventoryLogsView enabled={inventorySubTab === 'logs'} />
+        <InventoryLogsView
+          enabled={inventorySubTab === 'logs'}
+          persistedSearch={{
+            keyword: logKeyword,
+            mode: logSearchMode,
+            setKeyword: setLogKeyword,
+            setMode: setLogSearchMode,
+          }}
+        />
       ) : (
         <>
           {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
@@ -210,6 +234,8 @@ export function InventoryPage() {
               {/* 1. 條碼 / 文字搜尋切換框 */}
               <div className="relative flex-1 min-w-[180px]">
                 <BarcodeTextSearchInput
+                  mode={searchMode}
+                  onModeChange={setSearchMode}
                   value={keyword}
                   onChange={setKeyword}
                   barcodePlaceholder="掃描或輸入條碼..."
@@ -286,6 +312,7 @@ export function InventoryPage() {
                 size="sm"
                 onClick={() => {
                   setCreatePrefill('');
+                  setCreatePrefillMode(null);
                   setIsCreateModalOpen(true);
                 }}
                 className="flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-semibold border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40"
@@ -295,10 +322,12 @@ export function InventoryPage() {
             </div>
           </div>
 
-          {/* 門市篩選 (Store Tabs)：登入門市、全部商品、其他門市 */}
+          {/* 門市篩選：全部商品，以及依販售範圍分成的兩組門市 */}
           <StoreFilterTabs
             testId="inventory-store-tabs"
-            tabs={storeButtons}
+            compact
+            tabs={storeTabLayout.loose}
+            groups={storeTabLayout.groups}
             activeKey={storeButtons.find((button) => sameStoreFilter(button.filter, storeFilter))?.key ?? ''}
             onSelect={(key) => {
               const button = storeButtons.find((row) => row.key === key);
@@ -306,25 +335,8 @@ export function InventoryPage() {
             }}
           />
 
-          <div
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-sm text-amber-100"
-            role="status"
-            data-testid="store-product-scope-hint"
-          >
-            <span className="font-bold">
-              {storeFilter.kind === 'all'
-                ? '顯示全部商品（含門市未販售）'
-                : selectedScope === 'all'
-                  ? '此門市販售全部商品'
-                  : selectedScope === 'list'
-                    ? `僅顯示「${storeFilter.storeName}」的可售商品`
-                    : `門市「${storeFilter.storeName}」的商品`}
-            </span>
-            <span className="text-xs text-amber-200/80">各據點欄位與總庫存仍是全部據點的數量。</span>
-          </div>
-
-          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存） */}
-          <div className="flex min-h-[280px] flex-1 flex-col">
+          {/* 庫存列表表格（各地點數量唯讀；點列開啟商品詳情後再改庫存）。剩餘高度給表格，短視窗時由表格捲動。 */}
+          <div className="flex min-h-0 flex-1 flex-col">
             <ProductTable
               products={products}
               isLoading={isLoading}
@@ -345,6 +357,7 @@ export function InventoryPage() {
               autoLoad={autoLoad}
               sentinel={false}
               loadMoreFailed={Boolean(loadMoreError)}
+              compact
             />
           )}
 
@@ -372,6 +385,7 @@ export function InventoryPage() {
           <CreateProductModal
             open={isCreateModalOpen}
             initialKeyword={createPrefill}
+            initialMode={createPrefillMode ?? undefined}
             onClose={() => setIsCreateModalOpen(false)}
             onSuccess={handleCreateProductSuccess}
           />

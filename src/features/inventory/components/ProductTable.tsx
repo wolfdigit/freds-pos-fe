@@ -28,6 +28,25 @@ function getOrigStock(product: Product, location: string): number {
   return product.inventories.find((row) => row.location === location)?.quantity ?? 0;
 }
 
+/** 有貨白字、零灰字、負數紅字。沒有數字（尚未選定門市）用灰字。 */
+function stockTone(value: number | null | undefined): string {
+  if (typeof value !== 'number') return 'text-zinc-500';
+  if (value < 0) return 'text-rose-400';
+  if (value === 0) return 'text-zinc-500';
+  return 'text-zinc-100';
+}
+
+function StockQty({ value, testId }: { value: number | null | undefined; testId?: string }) {
+  return (
+    <span
+      data-testid={testId}
+      className={`inline-flex min-w-[2.75rem] items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-base font-semibold tabular-nums ${stockTone(value)}`}
+    >
+      {typeof value === 'number' ? value : '—'}
+    </span>
+  );
+}
+
 export function ProductTable({
   products,
   isLoading,
@@ -82,22 +101,22 @@ export function ProductTable({
     <div
       data-autoload-root
       data-testid="product-table-scroll"
-      className="max-h-full min-h-[280px] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
+      className="min-h-0 flex-1 overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 shadow-md [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-corner]:bg-zinc-900 [&::-webkit-scrollbar-track]:rounded-lg [&::-webkit-scrollbar-track]:bg-zinc-900 [&::-webkit-scrollbar-thumb]:rounded-lg [&::-webkit-scrollbar-thumb]:bg-cyan-500/80 hover:[&::-webkit-scrollbar-thumb]:bg-cyan-400"
     >
-      <table className="w-full text-left text-base border-collapse">
-        <thead className="sticky top-0 z-20 bg-zinc-900 text-sm font-semibold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 shadow-md">
+      <table className="w-full text-left text-sm border-collapse">
+        <thead className="sticky top-0 z-20 bg-zinc-900 text-xs font-semibold text-zinc-400 border-b border-zinc-800 shadow-md">
           <tr>
-            <th className="w-12 whitespace-nowrap bg-zinc-900 py-4 pl-4 pr-1 text-right" scope="col">#</th>
-            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap bg-zinc-900">商品貨號 (SKU) / 條碼</th>
-            <th className="px-4 py-4 min-w-[280px] whitespace-nowrap bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
-            <th className="px-4 py-4 min-w-[160px] whitespace-nowrap text-right bg-zinc-900">門市定價 (MSRP)</th>
+            <th className="w-10 whitespace-nowrap bg-zinc-900 py-1.5 pl-3 pr-1 text-right" scope="col">#</th>
+            <th className="px-3 py-1.5 min-w-[8rem] whitespace-nowrap bg-zinc-900">商品貨號 (SKU) / 條碼</th>
+            <th className="px-3 py-1.5 min-w-[16rem] whitespace-nowrap bg-zinc-900">車型與塗裝品名 (廠牌/比例)</th>
+            <th className="px-3 py-1.5 min-w-[6.5rem] whitespace-nowrap text-right bg-zinc-900">門市定價 (MSRP)</th>
             {availableLocations.map((loc) => (
-              <th key={loc.key} className="px-4 py-4 text-center min-w-[120px] whitespace-nowrap bg-zinc-900">
+              <th key={loc.key} className="px-2 py-1.5 text-center min-w-[4.5rem] whitespace-nowrap bg-zinc-900">
                 {loc.name}
               </th>
             ))}
-            <th className="px-4 py-4 text-center whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
-            <th className="sticky right-0 z-30 min-w-[7.25rem] whitespace-nowrap bg-zinc-900 pl-4 pr-5 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
+            <th className="px-2 py-1.5 text-center min-w-[4.5rem] whitespace-nowrap font-bold bg-zinc-900">全據點合計</th>
+            <th className="sticky right-0 z-30 min-w-[5.5rem] whitespace-nowrap bg-zinc-900 pl-3 pr-3 py-1.5 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.45)]">操作</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
@@ -115,72 +134,58 @@ export function ProductTable({
                 title="點擊查看商品詳細資訊與編輯"
               >
                 {/* 行號：目前已載入清單中的位置（從 1 開始） */}
-                <td className="w-12 py-3.5 pl-4 pr-1 text-right font-mono text-sm tabular-nums text-zinc-500" data-testid="product-row-number">
+                <td className="w-10 py-2 pl-3 pr-1 text-right font-mono text-sm tabular-nums text-zinc-500" data-testid="product-row-number">
                   {index + 1}
                 </td>
 
-                {/* 第一重點欄位：商品貨號 (SKU) 與 國際條碼 */}
-                <td className="px-4 py-3.5">
-                  <p className="font-mono text-lg font-bold text-cyan-400 tracking-wide group-hover:text-cyan-300 transition-colors">
+                <td className="px-3 py-2">
+                  <p className="font-mono text-base font-semibold leading-tight text-cyan-300 group-hover:text-cyan-200">
                     {p.sku}
                   </p>
-                  <p className="font-mono text-sm font-medium text-zinc-300 flex items-center gap-1 mt-0.5">
-                    <span>{p.barcode || '無條碼'}</span>
+                  <p className="mt-0.5 font-mono text-xs leading-tight text-zinc-400">
+                    {p.barcode || '無條碼'}
                   </p>
                 </td>
 
-                {/* 第二重點欄位：車型與塗裝品名、廠牌與比例 */}
-                <td className="px-4 py-3.5 max-w-md">
-                  <p className="truncate text-lg font-bold text-zinc-100 group-hover:text-cyan-300 transition-colors">
+                <td className="max-w-md px-3 py-2">
+                  <p className="truncate text-base font-semibold leading-tight text-zinc-100 group-hover:text-cyan-300">
                     {p.name}
                   </p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-sm font-bold text-zinc-200 shadow-sm">
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0 text-xs font-medium text-zinc-200">
                       {p.brand}
                     </span>
-                    {p.scale && <Badge color="zinc">{p.scale}</Badge>}
-                    {isDelistedProduct(p) && <Badge color="rose">已下架</Badge>}
-                    {p.soldInLoginStore === false && <Badge color="rose">{storeLabel}未販售</Badge>}
-                    {p.spec && <span className="text-xs text-zinc-400">{p.spec}</span>}
+                    {p.scale && <Badge color="zinc" className="px-1.5 py-0 text-[11px] leading-4">{p.scale}</Badge>}
+                    {isDelistedProduct(p) && <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">已下架</Badge>}
+                    {p.soldInLoginStore === false && <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">{storeLabel}未販售</Badge>}
+                    {p.spec && <span className="truncate text-xs text-zinc-400">{p.spec}</span>}
                   </div>
                 </td>
 
-                {/* 建議售價 (MSRP / 門市定價) */}
-                <td className="px-4 py-3.5 min-w-[160px] whitespace-nowrap text-right font-mono text-xl font-bold tabular-nums text-zinc-100">
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-base font-semibold tabular-nums text-zinc-100">
                   {formatCurrency(p.listPrice)}
                 </td>
 
-                {/* 各地點庫存（唯讀；調整改在商品詳情裡對單一商品進行） */}
                 {availableLocations.map((loc) => {
                   const qty = getOrigStock(p, loc.key);
                   return (
-                    <td key={loc.key} className="px-4 py-3.5 text-center">
-                      <span
-                        data-testid="product-stock-qty"
-                        className={`inline-flex min-w-[4.5rem] items-center justify-center rounded-xl border px-2 py-1.5 font-mono text-xl font-bold tabular-nums ${
-                          qty > 0
-                            ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
-                            : 'border-zinc-800 bg-zinc-900/80 text-zinc-500'
-                        }`}
-                      >
-                        {qty}
-                      </span>
+                    <td key={loc.key} className="px-2 py-2 text-center">
+                      <StockQty value={qty} testId="product-stock-qty" />
                     </td>
                   );
                 })}
 
-                <td data-testid="product-stock-total" className="px-4 py-3.5 text-center font-mono font-extrabold text-xl text-cyan-300">
-                  {totalCalculated}
+                <td data-testid="product-stock-total" className="px-2 py-2 text-center">
+                  <StockQty value={totalCalculated} />
                 </td>
 
-                {/* 操作按鈕 (單項調撥) */}
-                <td className="sticky right-0 z-10 min-w-[7.25rem] whitespace-nowrap bg-zinc-950 pl-4 pr-5 py-3.5 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.35)] group-hover:bg-zinc-900">
+                <td className="sticky right-0 z-10 min-w-[5.5rem] whitespace-nowrap bg-zinc-950 px-3 py-2 text-right shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.35)] group-hover:bg-zinc-900">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       onTransfer(p);
                     }}
-                    className="whitespace-nowrap rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-cyan-300 transition-colors"
+                    className="whitespace-nowrap rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-cyan-300 transition-colors"
                     title="跨據點庫存調撥"
                   >
                     ⇄ 調撥

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import {
   MAX_PRODUCT_PAGE_SIZE,
   storeScopeParams,
@@ -49,6 +50,8 @@ export async function refreshPinnedProduct(product: Product, scope: ProductStore
 /** 庫存頁商品清單：關鍵字、門市清單與庫存狀況都在後端篩選，分頁載入。 */
 export function useProductList(options: ProductListOptions = {}) {
   const [keyword, setKeyword] = useState('');
+  // 與關鍵字一起留下。切去異動紀錄再回來時，字母條碼不會被改判成文字搜尋。
+  const [searchMode, setSearchMode] = useState<DualSearchMode>('barcode');
   // 停止輸入 300ms 後才查詢；切換門市立即生效。
   const searchKeyword = useDebouncedValue(keyword);
   const storeName = useSessionStore((state) => state.storeName);
@@ -134,6 +137,8 @@ export function useProductList(options: ProductListOptions = {}) {
   return {
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     /** 目前清單實際送出的篩選（不含分頁）。匯出跟這一份相同。 */
     appliedFilters,
     products,

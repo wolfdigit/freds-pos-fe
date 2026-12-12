@@ -384,23 +384,121 @@ describe('HttpCheckoutService.getDailyReport and searchOrderPage', () => {
       businessDate: '2026-06-13',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
     });
     const list = await service.searchOrderPage({
       businessDate: '2026-06-13',
       storeName: '台北旗艦店',
       paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
       page: 2,
       pageSize: 50,
     });
 
     expect(totals.totalRevenue).toBe(100);
     expect(totals.totalOrdersCount).toBe(2);
+    expect(totals.pointsRedemption).toEqual({
+      items: [],
+      redeemedQuantity: 0,
+      redeemedDiscountAmount: 0,
+      returnedQuantity: 0,
+      returnedDiscountAmount: 0,
+      totalQuantity: 0,
+      totalDiscountAmount: 0,
+    });
     expect(list.total).toBe(51);
     expect(list.items.map((row) => row.id)).toEqual(['p1']);
     expect(calls).toEqual([
-      '/api/v1/checkout/reports/daily?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash',
-      '/api/v1/checkout/orders?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&page=2&pageSize=50',
+      '/api/v1/checkout/reports/daily?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk',
+      '/api/v1/checkout/orders?businessDate=2026-06-13&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk&page=2&pageSize=50',
     ]);
   });
 });
 
+
+
+describe('HttpCheckoutService.getMonthlyReport and month-filtered searchOrderPage', () => {
+  const calls: string[] = [];
+
+  beforeEach(() => {
+    calls.length = 0;
+    localStorage.clear();
+    window.__APP_CONFIG__ = {
+      USE_MOCK: false,
+      API_BASE_URL: 'http://pos.test/api/v1',
+      GOOGLE_CLIENT_ID: 'test-client',
+    };
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requests monthly totals and a paged list for that month', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        calls.push(`${url.pathname}${url.search}`);
+        if (url.pathname.endsWith('/checkout/reports/monthly')) {
+          return json({
+            month: '2026-06',
+            totalRevenue: 250,
+            totalOrdersCount: 3,
+            totalCashAmount: 100,
+            cashInflow: 100,
+            cashOutflow: 0,
+            totalReturnedQuantity: 0,
+            totalReturnOrdersCount: 0,
+            totalRefundAmount: 0,
+            totalSoldQuantity: 3,
+            totalDiscountAmount: -10,
+            totalPointsDiscountAmount: 360,
+            paymentStats: [],
+            pointsRedemption: {
+              items: [
+                { productId: 'prd-1', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360 },
+              ],
+              totalQuantity: 1,
+              totalDiscountAmount: 360,
+            },
+          });
+        }
+        return json({ items: [order('p1', '2026-06-13T02:00:00.000Z')], page: 1, pageSize: 50, total: 3 });
+      }),
+    );
+
+    const service = new HttpCheckoutService();
+    const totals = await service.getMonthlyReport({
+      month: '2026-06',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
+    });
+    const list = await service.searchOrderPage({
+      month: '2026-06',
+      storeName: '台北旗艦店',
+      paymentMethod: 'cash',
+      cashierId: 'acct-clerk',
+      page: 1,
+      pageSize: 50,
+    });
+
+    expect(totals.month).toBe('2026-06');
+    expect(totals.totalRevenue).toBe(250);
+    expect(totals.pointsRedemption).toEqual({
+      items: [{ productId: 'prd-1', sku: 'SKU-PTS-A', name: '車 SKU-PTS-A', quantity: 1, discountAmount: 360, isReturn: false }],
+      redeemedQuantity: 1,
+      redeemedDiscountAmount: 360,
+      returnedQuantity: 0,
+      returnedDiscountAmount: 0,
+      totalQuantity: 1,
+      totalDiscountAmount: 360,
+    });
+    expect(list.total).toBe(3);
+    expect(calls).toEqual([
+      '/api/v1/checkout/reports/monthly?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk',
+      '/api/v1/checkout/orders?month=2026-06&storeName=%E5%8F%B0%E5%8C%97%E6%97%97%E8%89%A6%E5%BA%97&paymentMethod=cash&cashierId=acct-clerk&page=1&pageSize=50',
+    ]);
+  });
+});

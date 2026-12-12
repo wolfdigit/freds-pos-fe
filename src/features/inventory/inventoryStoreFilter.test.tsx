@@ -118,21 +118,32 @@ describe('inventory page store filter', () => {
       .map((cell) => cell.textContent ?? '')
       .filter((text) => LOCATIONS.some((location) => location.name === text));
 
-  it('replaces the brand tabs with login store, 全部商品, then other stores', async () => {
+  it('groups stores by product scope and drops the amber scope note', async () => {
     const { InventoryPage } = await import('./InventoryPage');
     render(<InventoryPage />);
     expect(await screen.findByText('車-MAIN-1')).toBeInTheDocument();
     const tabs = screen.getByTestId('inventory-store-tabs');
     await waitFor(() =>
       expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
-        '奇可門市',
         '全部商品',
+        '奇可門市',
         '台南快閃店',
       ])
     );
+    expect(within(tabs).getByText('全商品門市')).toBeInTheDocument();
+    expect(within(tabs).getByText('限定商品門市')).toBeInTheDocument();
+    const title = screen.getByRole('heading', { level: 1, name: '商品庫存管理' });
+    expect(title.className).toContain('text-lg font-bold tracking-tight text-zinc-100');
+    expect(title.nextElementSibling).toBe(screen.getByTestId('inventory-subtabs'));
+    const subtabs = screen.getByTestId('inventory-subtabs');
+    expect(subtabs.className).toContain('rounded-lg');
+    expect(subtabs.className).toContain('p-0.5');
+    expect(within(subtabs).getByRole('button', { name: '商品庫存管理' }).className).toContain('px-2 py-0.5 text-xs');
+    expect(within(subtabs).getByRole('button', { name: '庫存異動紀錄' }).className).toContain('text-zinc-300');
     expect(screen.queryByText('全部品牌')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('顯示全部商品')).not.toBeInTheDocument();
-    expect(screen.getByTestId('store-product-scope-hint')).toHaveTextContent('此門市販售全部商品');
+    expect(screen.queryByTestId('store-product-scope-hint')).not.toBeInTheDocument();
+    expect(screen.queryByText('此門市販售全部商品')).not.toBeInTheDocument();
     // 登入門市不帶 storeName，跟現在的後端相容。
     expect(productCalls()).toContain('GET /api/v1/products?page=1&pageSize=50');
     expect(headers()).toEqual(['奇可現貨', '預購保留', '退貨品', '公司總倉', '快閃現貨', '後方倉庫']);
@@ -152,7 +163,7 @@ describe('inventory page store filter', () => {
     expect(productCalls()).toContain(
       `GET /api/v1/products?storeName=${encodeURIComponent('台南快閃店')}&page=1&pageSize=50`
     );
-    expect(screen.getByTestId('store-product-scope-hint')).toHaveTextContent('僅顯示「台南快閃店」的可售商品');
+    expect(screen.queryByText(/僅顯示「台南快閃店」的可售商品/)).not.toBeInTheDocument();
     expect(headers()).toEqual(['快閃現貨', '預購保留', '退貨品', '公司總倉', '奇可現貨', '後方倉庫']);
     expect(screen.queryByRole('columnheader', { name: '「台南快閃店」可售' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: '「台南快閃店」退貨' })).not.toBeInTheDocument();
@@ -182,7 +193,7 @@ describe('inventory page store filter', () => {
     await user.click(within(screen.getByTestId('inventory-store-tabs')).getByRole('button', { name: '全部商品' }));
     expect(await screen.findByText('車-ANY-1')).toBeInTheDocument();
     expect(productCalls()).toContain('GET /api/v1/products?allProducts=true&page=1&pageSize=50');
-    expect(screen.getByTestId('store-product-scope-hint')).toHaveTextContent('顯示全部商品');
+    expect(screen.queryByText('顯示全部商品（含門市未販售）')).not.toBeInTheDocument();
     expect(headers()[0]).toBe('奇可現貨');
     expect(screen.getByText('本門市未販售')).toBeInTheDocument();
 

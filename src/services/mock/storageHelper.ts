@@ -6,6 +6,8 @@ import {
   INITIAL_ORDERS,
   INITIAL_STORES,
 } from './mockDataSeed';
+import { buildReportDemoOrders } from './reportDemoOrders';
+import { buildInventoryDemoRecords } from './inventoryDemoMovements';
 import type { Product } from '@/types/product';
 import type { Customer } from '@/types/customer';
 import type { CheckoutOrder } from '@/types/checkout';
@@ -31,12 +33,32 @@ export const STORAGE_KEYS = {
 
 // 每次修改 seed 資料結構（型別新增/移除欄位）時，遞增此版本號，
 // 讓已存在瀏覽器中的舊資料自動失效並重新寫入 seed，避免開發期間手動清 localStorage。
-export const CURRENT_SCHEMA_VERSION = '6';
+export const CURRENT_SCHEMA_VERSION = '13';
 
 /** 模擬非同步網路延遲，讓 Loading / Skeleton 呈現更真實 */
 export function simulateDelay(minMs = 80, maxMs = 180): Promise<void> {
   const ms = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** mock 明細分頁的固定延遲，讓「載入中…」與進度文字看得清楚。測試環境不加，以免拖慢 Vitest。 */
+export const MOCK_ORDER_PAGE_DELAY_MS = 400;
+
+export function simulateOrderPageDelay(): Promise<void> {
+  if (import.meta.env.MODE === 'test' || import.meta.env.VITEST) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, MOCK_ORDER_PAGE_DELAY_MS));
+}
+
+function storedSchemaVersion(): string | null {
+  const raw = localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION);
+  if (raw == null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === 'string' || typeof parsed === 'number') return String(parsed);
+  } catch {
+    // 舊資料可能是未加引號的純文字
+  }
+  return raw;
 }
 
 function readRaw<T>(key: string): T | null {
@@ -53,6 +75,31 @@ function writeRaw<T>(key: string, value: T): void {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+const DEMO_CASHIER_ACCOUNTS = [
+  { id: 'staff-001', email: 'fred@gmail.com', role: 'admin', name: '店長 Fred', note: null },
+  { id: 'staff-fay', email: 'fay@example.com', role: 'staff', name: 'Fay', note: '示範收銀員' },
+  { id: 'staff-martin', email: 'martin@example.com', role: 'staff', name: 'Martin', note: '示範收銀員' },
+];
+
+/** 補上報表篩選看得到的收銀員。已存在的帳號不覆蓋。 */
+function seedDemoCashiers(): void {
+  const key = 'FREDS_POS_MOCK_OAUTH_ACCOUNTS';
+  let existing: Array<{ id?: string }> = [];
+  const raw = localStorage.getItem(key);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      existing = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      existing = [];
+    }
+  }
+  const ids = new Set(existing.map((account) => account.id));
+  const missing = DEMO_CASHIER_ACCOUNTS.filter((account) => !ids.has(account.id));
+  if (missing.length === 0) return;
+  localStorage.setItem(key, JSON.stringify([...existing, ...missing]));
+}
+
 /** 寫入預設示範資料種子（首次啟動或 resetDemoData 時呼叫） */
 function seedAll(): void {
   const locations = defaultLocationRows();
@@ -61,13 +108,15 @@ function seedAll(): void {
     INITIAL_PRODUCTS.map((product) => normalizeSeedProduct(product, locations))
   );
   writeRaw(STORAGE_KEYS.CUSTOMERS, INITIAL_CUSTOMERS);
-  writeRaw(STORAGE_KEYS.ORDERS, INITIAL_ORDERS);
+  writeRaw(STORAGE_KEYS.ORDERS, [...INITIAL_ORDERS, ...buildReportDemoOrders()]);
   writeRaw(STORAGE_KEYS.STORES, INITIAL_STORES);
   writeRaw(LOCATIONS_STORAGE_KEY, locations);
-  localStorage.removeItem(RECEIPTS_STORAGE_KEY);
-  localStorage.removeItem(MOVEMENTS_STORAGE_KEY);
+  const inventoryDemo = buildInventoryDemoRecords();
+  writeRaw(RECEIPTS_STORAGE_KEY, inventoryDemo.receipts);
+  writeRaw(MOVEMENTS_STORAGE_KEY, inventoryDemo.movements);
   localStorage.removeItem(STORAGE_KEYS.STOCK_LOGS);
   localStorage.removeItem(STORE_PRODUCTS_STORAGE_KEY);
+  seedDemoCashiers();
   writeRaw(STORAGE_KEYS.INITIALIZED, true);
   writeRaw(STORAGE_KEYS.SCHEMA_VERSION, CURRENT_SCHEMA_VERSION);
 }
@@ -75,7 +124,7 @@ function seedAll(): void {
 /** 確保 localStorage 已初始化，且 schema 版本一致；否則自動還原 seed */
 export function ensureInitialized(): void {
   const initialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
-  const version = localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION);
+  const version = storedSchemaVersion();
 
   if (!initialized || version !== CURRENT_SCHEMA_VERSION) {
     seedAll();
