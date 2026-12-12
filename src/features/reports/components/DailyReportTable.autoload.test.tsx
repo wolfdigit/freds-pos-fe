@@ -83,6 +83,7 @@ describe('DailyReportTable auto-load', () => {
     expect(screen.getByTestId('report-list-heading')).toHaveTextContent('銷售 70 筆');
     expect(screen.getByTestId('report-list-heading')).toHaveTextContent('退貨 0 筆');
     expect(screen.getByTestId('report-load-progress')).toHaveTextContent('已載入 50 / 70 筆');
+    expect(screen.getByTestId('report-load-progress')).toHaveClass('ml-auto');
     expect(screen.queryByRole('button', { name: '上一頁' })).toBeNull();
     expect(screen.queryByTestId('daily-report-pager')).toBeNull();
     expect(activeAutoLoadObserver().options?.root).toBe(screen.getByTestId('daily-report-scroll'));

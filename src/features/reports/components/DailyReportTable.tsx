@@ -135,7 +135,7 @@ export function DailyReportTable({
         </span>
         {/* 分段載入指示：還沒載完時顯示進度，載完就只留上面的總筆數。 */}
         {pageTotal > 0 && orders.length < pageTotal && (
-          <span className="whitespace-nowrap font-mono text-xs text-zinc-400" data-testid="report-load-progress">
+          <span className="ml-auto whitespace-nowrap font-mono text-xs text-zinc-400" data-testid="report-load-progress">
             已載入 {orders.length} / {pageTotal} 筆
           </span>
         )}
