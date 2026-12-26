@@ -235,21 +235,23 @@ export function DailyReportTable({
                     }
                   >
                     {/* 單號與狀態 */}
-                    <td className={isAttachedReturn ? 'border-l-2 border-rose-500/60 pl-5 pr-2.5 py-1' : 'px-2.5 py-1'}>
-                      <div className="flex flex-wrap items-center gap-1">
+                    <td className={isAttachedReturn ? 'border-l-2 border-rose-500/60 pl-4 pr-2.5 py-1' : 'px-2.5 py-1'}>
+                      <div className={isAttachedReturn ? 'flex items-start gap-1.5' : ''}>
                         {isAttachedReturn && (
-                          <span aria-hidden="true" className="select-none font-mono text-sm text-rose-400/80">
+                          <span aria-hidden="true" className="shrink-0 select-none font-mono text-sm leading-tight text-rose-400/80">
                             └
                           </span>
                         )}
-                        <span className="font-mono text-sm font-bold leading-tight text-zinc-100">{order.orderNumber}</span>
-                        {renderStatusBadge(order.status)}
-                        {kind === 'return' && (
-                          <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">退貨</Badge>
-                        )}
-                        {kind === 'exchange' && (
-                          <Badge color="amber" className="px-1.5 py-0 text-[11px] leading-4">換貨</Badge>
-                        )}
+                        <div className="flex min-w-0 flex-wrap items-center gap-1">
+                          <span className="font-mono text-sm font-bold leading-tight text-zinc-100">{order.orderNumber}</span>
+                          {renderStatusBadge(order.status)}
+                          {kind === 'return' && (
+                            <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">退貨</Badge>
+                          )}
+                          {kind === 'exchange' && (
+                            <Badge color="amber" className="px-1.5 py-0 text-[11px] leading-4">換貨</Badge>
+                          )}
+                        </div>
                       </div>
                     </td>
 
