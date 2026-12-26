@@ -295,3 +295,76 @@ describe('mock 未綁原單退貨手動歸屬門市', () => {
     expect(webToday.crossPeriodRefunds?.count).toBe(0);
   });
 });
+
+
+describe('mock 訂單列表排序：退貨單緊跟原售貨單下一條', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setStoredStores([{ name: '奇可門市', isDefault: true } as never]);
+    setProducts([]);
+  });
+
+  it('同日與跨日有綁原單退貨都排在原售貨單正下方，多筆退貨按時間正序，未綁原單退貨與換貨維持自身時間倒序', async () => {
+    const mk = (
+      id: string,
+      businessDate: string,
+      createdAt: string,
+      items: CheckoutOrderItem[],
+    ): CheckoutOrder => ({
+      id,
+      orderNumber: id,
+      cashierId: 'staff-001',
+      cashierName: '店長 Fred',
+      status: 'completed',
+      businessDate,
+      items,
+      itemsSubtotal: items.reduce((s, i) => s + i.subtotal, 0),
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount: items.reduce((s, i) => s + i.subtotal, 0),
+      payments: [{ type: 'cash', name: '現金支付', amount: items.reduce((s, i) => s + i.subtotal, 0) }],
+      branchId: '奇可門市',
+      createdAt,
+      updatedAt: createdAt,
+    });
+    const line = (qty: number, originalOrderId?: string): CheckoutOrderItem => ({
+      productId: 'p1',
+      sku: 'SKU-1',
+      name: '模型',
+      originalPrice: 500,
+      unitPrice: 500,
+      isManualPrice: false,
+      quantity: qty,
+      subtotal: 500 * qty,
+      ...(originalOrderId ? { originalOrderId } : {}),
+    });
+
+    setOrders([
+      // 同日
+      mk('sale-a', '2026-12-26', '2026-12-26T10:00:00+08:00', [line(3)]),
+      mk('sale-b', '2026-12-26', '2026-12-26T14:00:00+08:00', [line(1)]),
+      mk('ret-a1', '2026-12-26', '2026-12-26T16:00:00+08:00', [line(-1, 'sale-a')]),
+      mk('ret-a2', '2026-12-26', '2026-12-26T18:00:00+08:00', [line(-1, 'sale-a')]),
+      mk('unlinked', '2026-12-26', '2026-12-26T19:00:00+08:00', [line(-1)]),
+      mk('exchange', '2026-12-26', '2026-12-26T20:00:00+08:00', [line(-1, 'sale-a'), line(1)]),
+      // 跨日歸屬 2026-12-01
+      mk('old-a', '2026-12-01', '2026-12-01T10:00:00+08:00', [line(1)]),
+      mk('old-b', '2026-12-01', '2026-12-01T14:00:00+08:00', [line(1)]),
+      mk('cross-ret', '2026-12-01', '2026-12-26T18:00:00+08:00', [line(-1, 'old-a')]),
+    ]);
+
+    const service = new MockCheckoutService();
+    const todayPage = await service.searchOrderPage({ businessDate: '2026-12-26', page: 1, pageSize: 50 });
+    expect(todayPage.items.map((o) => o.id)).toEqual([
+      'exchange',
+      'unlinked',
+      'sale-b',
+      'sale-a',
+      'ret-a1',
+      'ret-a2',
+    ]);
+
+    const oldPage = await service.searchOrderPage({ businessDate: '2026-12-01', page: 1, pageSize: 50 });
+    expect(oldPage.items.map((o) => o.id)).toEqual(['old-b', 'old-a', 'cross-ret']);
+  });
+});

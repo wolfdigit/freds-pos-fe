@@ -71,6 +71,40 @@ function attributedStore(order: CheckoutOrder, byId: Map<string, CheckoutOrder>)
   return stores[0] ?? order.branchId;
 }
 
+function linkedReturnAnchorMs(order: CheckoutOrder, byId: Map<string, CheckoutOrder>): number | null {
+  if (orderKind(order) !== 'return') return null;
+  let maxMs: number | null = null;
+  for (const item of order.items) {
+    if (item.quantity >= 0 || !item.originalOrderId) continue;
+    const orig = byId.get(item.originalOrderId);
+    if (!orig) continue;
+    const ms = Date.parse(orig.createdAt);
+    if (Number.isFinite(ms) && (maxMs === null || ms > maxMs)) {
+      maxMs = ms;
+    }
+  }
+  return maxMs;
+}
+
+function compareReportOrders(a: CheckoutOrder, b: CheckoutOrder, byId: Map<string, CheckoutOrder>, crossPeriod?: boolean): number {
+  const aCreated = Date.parse(a.createdAt);
+  const bCreated = Date.parse(b.createdAt);
+  if (crossPeriod) {
+    if (aCreated !== bCreated) return bCreated - aCreated;
+    return b.id.localeCompare(a.id);
+  }
+  const aLink = linkedReturnAnchorMs(a, byId);
+  const bLink = linkedReturnAnchorMs(b, byId);
+  const aAnchor = aLink ?? aCreated;
+  const bAnchor = bLink ?? bCreated;
+  if (aAnchor !== bAnchor) return bAnchor - aAnchor;
+  const aIsLinked = aLink !== null ? 1 : 0;
+  const bIsLinked = bLink !== null ? 1 : 0;
+  if (aIsLinked !== bIsLinked) return aIsLinked - bIsLinked;
+  if (aCreated !== bCreated) return aCreated - bCreated;
+  return a.id.localeCompare(b.id);
+}
+
 function monthRange(month: string | undefined): { from: string; to: string } | null {
   return month && isYearMonth(month) ? monthBounds(month) : null;
 }
@@ -410,9 +444,10 @@ export class MockCheckoutService implements ICheckoutService {
     const { page, pageSize, ...filters } = params;
     await simulateOrderPageDelay();
     assertStores(filters.storeName);
+    const byId = new Map(getOrders().map((o) => [o.id, o]));
     const matched = this.filterOrders(filters)
       .slice()
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      .sort((a, b) => compareReportOrders(a, b, byId, filters.crossPeriod));
     const start = (Math.max(1, page) - 1) * pageSize;
     return { items: matched.slice(start, start + pageSize).map(decorateOrder), page, pageSize, total: matched.length };
   }
