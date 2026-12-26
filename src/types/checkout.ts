@@ -91,6 +91,8 @@ export interface CheckoutOrder {
    */
   branchId?: string;
   branchName?: string;
+  /** 未綁原單退貨的手動歸屬門市（由店員在結帳時指定）；其他單據為 null/undefined。 */
+  attributedBranchId?: string | null;
   createdAt: string;
   createdBy?: string;
   updatedAt: string;
@@ -154,6 +156,8 @@ export interface CreateOrderPayload {
    * 有綁原單的退貨一律用原單的營業日；銷售與換貨一律是今天，後端會忽略。
    */
   businessDate?: string;
+  /** 未綁原單退貨的手動歸屬門市，不送 = 辦理門市。其他單據後端忽略。 */
+  attributedBranchId?: string;
 }
 
 export interface OrderSearchParams {
@@ -185,17 +189,23 @@ export interface OrderSearchParams {
   maxAmount?: number;
   status?: OrderStatus | 'all';
   /**
-   * 只看歸屬這間門市的訂單：有綁原單的退貨算原單門市，其他算結帳門市（crossPeriod 時是辦理門市）。空白 = 不送 = 全部門市。
-   * 找不到門市時後端回 404 STORE_NOT_FOUND。不算限縮條件（見 hasOrderHistoryFilter）。
+   * 只看歸屬這些門市的訂單（可多個，OR）：有綁原單的退貨算原單門市，未綁原單退貨有指定歸屬門市算該門市，其他算辦理門市（crossPeriod 時是辦理門市）。
+   * 不送或 all = 全部門市。['__none__'] = 沒有任何一筆。找不到門市時後端回 404 STORE_NOT_FOUND。
    */
-  storeName?: string;
-  /** 只看含此付款方式的訂單。與日報表付款篩選相同；不送或 all = 不限。 */
-  paymentMethod?: PaymentMethodType | 'all';
+  storeName?: string | string[];
+  /** 只看含這些付款方式的訂單（OR）。不送或 all = 不限。['__none__'] = 沒有任何一筆。 */
+  paymentMethod?: PaymentMethodType | PaymentMethodType[] | 'all';
+  /**
+   * 只看這些收銀員結的訂單（後端比對 cashierId，值是 oauth 帳號 id，可多個，OR）。
+   * 不送或 all = 全部收銀員。['__none__'] = 沒有任何一筆。找不到帳號時後端回 404 CASHIER_NOT_FOUND。
+   */
+  cashierId?: string | string[];
 }
 
-/** getRecentOrders 的選項：storeName 只看那間門市（空白 = 全部門市）。 */
+/** getRecentOrders 的選項。不送 = 不限；陣列是 OR；['__none__'] = 沒有任何一筆。 */
 export interface RecentOrdersOptions {
-  storeName?: string;
+  storeName?: string | string[];
+  cashierId?: string | string[];
 }
 
 /**

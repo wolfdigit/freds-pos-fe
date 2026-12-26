@@ -253,8 +253,13 @@ export function OrderDetailModal({
                     <span className="font-mono text-xs font-bold text-cyan-400 shrink-0 select-text">
                       {item.sku}
                     </span>
-                    <span className="truncate font-semibold text-zinc-100 text-sm select-text">
-                      {item.name}
+                    {/* 明細寬度足夠，退貨列保留 [退貨] 前綴並標紅；列表寬度有限，只用負數呈現。 */}
+                    <span
+                      className={`truncate font-semibold text-sm select-text ${
+                        item.quantity < 0 ? 'text-rose-400' : 'text-zinc-100'
+                      }`}
+                    >
+                      {item.quantity < 0 ? `[退貨] ${item.name}` : item.name}
                     </span>
                     {item.scale && (
                       <span className="shrink-0 font-mono text-xs text-zinc-500">

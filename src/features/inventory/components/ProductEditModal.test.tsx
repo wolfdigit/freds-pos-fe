@@ -19,32 +19,47 @@ const MOCK_PRODUCT: Product = {
   loginStoreReturnedQuantity: 0,
 };
 
-describe('ProductEditModal barcode numeric lock', () => {
+describe('ProductEditModal barcode input', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('locks barcode to digits only, warns on IME composition / non-digits, and submits sanitized digits', async () => {
-    const updateSpy = vi.spyOn(productService, 'updateProduct').mockResolvedValue(MOCK_PRODUCT);
+  it('keeps letters and symbols, strips IME / full-width text, and submits the ASCII barcode', async () => {
+    const updateSpy = vi.spyOn(productService, 'updateProduct').mockResolvedValue({
+      ...MOCK_PRODUCT,
+      barcode: 'ABC-12/3',
+    });
     const onSuccess = vi.fn();
     const onClose = vi.fn();
 
-    render(<ProductEditModal product={MOCK_PRODUCT} onClose={onClose} onSuccess={onSuccess} />);
+    render(
+      <ProductEditModal
+        product={{ ...MOCK_PRODUCT, barcode: 'PR640194' }}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />
+    );
 
     const barcodeInput = screen.getByLabelText(/國際條碼/) as HTMLInputElement;
-    expect(barcodeInput).toHaveAttribute('inputmode', 'numeric');
-    expect(barcodeInput.value).toBe('4981932075266');
+    expect(barcodeInput).toHaveAttribute('inputmode', 'text');
+    expect(barcodeInput).not.toHaveAttribute('pattern');
+    expect(barcodeInput).toHaveAttribute('autocomplete', 'off');
+    expect(barcodeInput).toHaveAttribute('spellcheck', 'false');
+    expect(barcodeInput.value).toBe('PR640194');
 
-    // 觸發中文輸入法組字時顯示提示，組字結束後清除非數字
+    fireEvent.change(barcodeInput, { target: { value: 'AbC-12/3 .#' } });
+    expect(barcodeInput.value).toBe('AbC-12/3 .#');
+    expect(screen.queryByText(/中文與全形字不會寫入/)).not.toBeInTheDocument();
+
+    fireEvent.change(barcodeInput, { target: { value: 'ABC-12/3中文１２' } });
+    expect(barcodeInput.value).toBe('ABC-12/3');
+    expect(screen.getByText(/中文與全形字不會寫入/)).toBeInTheDocument();
+
     fireEvent.compositionStart(barcodeInput);
-    expect(screen.getByText(/僅允許輸入數字，請切換至英數輸入法/)).toBeInTheDocument();
-    fireEvent.change(barcodeInput, { target: { value: '4981932075266ㄩㄢ' } });
-    fireEvent.compositionEnd(barcodeInput, { currentTarget: { value: '4981932075266ㄩㄢ' } });
-    expect(barcodeInput.value).toBe('4981932075266');
-
-    // 改為新條碼（含非數字字元會被濾除）並送出
-    fireEvent.change(barcodeInput, { target: { value: '8801234567890XYZ' } });
-    expect(barcodeInput.value).toBe('8801234567890');
+    expect(screen.getByText(/中文與全形字不會寫入/)).toBeInTheDocument();
+    fireEvent.change(barcodeInput, { target: { value: 'ABC-12/3ㄩㄢ' } });
+    fireEvent.compositionEnd(barcodeInput, { currentTarget: { value: 'ABC-12/3元' } });
+    expect(barcodeInput.value).toBe('ABC-12/3');
 
     fireEvent.click(screen.getByRole('button', { name: '確認更新' }));
 
@@ -52,7 +67,7 @@ describe('ProductEditModal barcode numeric lock', () => {
     expect(updateSpy).toHaveBeenCalledWith(
       'prod-1',
       expect.objectContaining({
-        barcode: '8801234567890',
+        barcode: 'ABC-12/3',
       })
     );
     expect(updateSpy.mock.calls[0][1]).not.toHaveProperty('status');

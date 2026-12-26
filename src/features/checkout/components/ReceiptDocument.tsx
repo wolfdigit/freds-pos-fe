@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import type { CheckoutOrder } from '@/types/checkout';
+import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
+import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { formatCurrency, formatSignedCurrency } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { formatReceiptDateTimeWithZone } from '@/utils/date';
@@ -144,7 +145,9 @@ function buildReceiptModel(order: CheckoutOrder): ReceiptModel {
     totalAmountLabel: formatCurrency(order.totalAmount),
     payments: payments.map((payment, index) => ({
       key: `${payment.type}-${index}`,
-      name: payment.name,
+      name: (PAYMENT_METHOD_LABELS as Record<string, string>)[payment.type]
+        ? paymentTenderName(payment.type as PaymentMethodType, payment.amount)
+        : payment.name,
       amountLabel: formatCurrency(payment.amount),
     })),
   };

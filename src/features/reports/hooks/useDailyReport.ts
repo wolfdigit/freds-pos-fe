@@ -1,16 +1,30 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { checkoutService } from '@/services';
+import { useState, useEffect, useMemo, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import { checkoutService, systemService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
-import { orderKind } from '@/types/checkout';
-import type { CrossPeriodRefunds, DailyReportSummary, DailyReportTotals, PaymentMethodStat } from '@/types/report';
-import { emptyCrossPeriodRefunds, PAYMENT_METHOD_OPTIONS } from '@/types/report';
+import { orderKind, POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
+import type {
+  CrossPeriodRefunds,
+  DailyReportSummary,
+  DailyReportTotals,
+  MonthlyReportTotals,
+  PaymentMethodStat,
+  PointsRedemptionItem,
+  PointsRedemptionReport,
+} from '@/types/report';
+import {
+  emptyCrossPeriodRefunds,
+  emptyPointsRedemption,
+  normalizePointsRedemption,
+  PAYMENT_METHOD_OPTIONS,
+  pointsRedemptionFromItems,
+} from '@/types/report';
 import { isYmd, isYearMonth, shiftYmd, shiftYearMonth, taipeiMonth, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
 import { orderBusinessDate } from '@/utils/orderDates';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
-import { defaultReportStoreFilter, reportStoreName, type ReportStoreFilter } from '../reportStoreFilter';
+import { ALL_SELECTED, defaultCashierSelection, defaultStoreSelection, pruneSelection, selectionQuery, type MultiSelection } from '../reportMultiFilter';
 
 /** 「有紀錄」日期捷徑只看最近這麼多筆訂單，不再抓全部歷史。 */
 const RECENT_ORDERS_FOR_DATE_CHIPS = 100;
@@ -31,12 +45,20 @@ export function monthQuery(month: string): { month: string } | null {
   return isYearMonth(month) ? { month } : null;
 }
 
-function storeParam(storeName: string | undefined): { storeName?: string } {
-  return storeName ? { storeName } : {};
+function multiParam(key: 'storeName' | 'paymentMethod' | 'cashierId', selection: MultiSelection) {
+  const values = selectionQuery(selection);
+  return values ? { [key]: values } : {};
 }
 
-function paymentParam(method: PaymentMethodType | 'all'): { paymentMethod?: PaymentMethodType } {
-  return method === 'all' ? {} : { paymentMethod: method };
+type PaymentArgument = PaymentMethodType | readonly PaymentMethodType[] | 'all' | string | undefined;
+
+/** all = 不限付款；none = 整張報表清空；陣列 = 含其中任一種。 */
+function chosenPayments(method: PaymentArgument): PaymentMethodType[] | 'all' | 'none' {
+  if (method == null || method === 'all') return 'all';
+  const list = (Array.isArray(method) ? method : [method]).map(String);
+  const names = list.filter((item) => item !== '' && item !== 'all' && item !== '__none__');
+  if (names.length === 0) return list.includes('__none__') ? 'none' : 'all';
+  return names as PaymentMethodType[];
 }
 
 /**
@@ -69,12 +91,13 @@ export function reportDiscountSplit(order: CheckoutOrder): { discount: number; p
  */
 export function buildCrossPeriodRefunds(
   orders: CheckoutOrder[],
-  selectedPaymentMethod: PaymentMethodType | 'all' = 'all',
+  selectedPaymentMethod: PaymentMethodType | readonly PaymentMethodType[] | 'all' = 'all',
 ): CrossPeriodRefunds {
-  const matched =
+  const allowed: Set<string> | null =
     selectedPaymentMethod === 'all'
-      ? orders
-      : orders.filter((o) => o.payments.some((p) => p.type === selectedPaymentMethod));
+      ? null
+      : new Set<string>(Array.isArray(selectedPaymentMethod) ? selectedPaymentMethod : [selectedPaymentMethod]);
+  const matched = allowed === null ? orders : orders.filter((o) => o.payments.some((p) => allowed.has(p.type)));
   let returnedQuantity = 0;
   let refundAmount = 0;
   const paymentMap = new Map<PaymentMethodType, { count: number; totalAmount: number }>();
@@ -86,7 +109,7 @@ export function buildCrossPeriodRefunds(
       }
     }
     for (const p of order.payments) {
-      if (selectedPaymentMethod !== 'all' && p.type !== selectedPaymentMethod) continue;
+      if (allowed !== null && !allowed.has(p.type)) continue;
       const current = paymentMap.get(p.type) || { count: 0, totalAmount: 0 };
       current.count += 1;
       current.totalAmount = safeAdd(current.totalAmount, p.amount);
@@ -125,6 +148,60 @@ export function emptyDailyReportTotals(date: string): DailyReportTotals {
     totalPointsDiscountAmount: 0,
     paymentStats: [],
     crossPeriodRefunds: emptyCrossPeriodRefunds(),
+    pointsRedemption: emptyPointsRedemption(),
+  };
+}
+
+/** 點數折扣 = min(原價, 360) × 數量。扣完 360 之後的手動改價不算點數；退貨數量為負。 */
+function pointsDiscountForLine(originalPrice: number, quantity: number): number {
+  const expectedAfterPoints = Math.max(0, originalPrice - POINTS_DISCOUNT_AMOUNT);
+  return (originalPrice - expectedAfterPoints) * quantity;
+}
+
+/**
+ * 從已篩選的訂單彙總點數兌換品項。只算 pointsDiscountApplied 的列。
+ * 兌換與退貨分開，同一商品在同一邊才合併。某一邊件數與折扣都是 0 才不列出。
+ */
+export function buildPointsRedemption(orders: CheckoutOrder[]): PointsRedemptionReport {
+  const groups = new Map<string, PointsRedemptionItem>();
+  for (const order of orders) {
+    const kind = orderKind(order);
+    for (const item of order.items ?? []) {
+      if (!item?.pointsDiscountApplied) continue;
+      if ((item.quantity || 0) < 0 && kind === 'exchange') continue;
+      const productId = item.productId ?? '';
+      const sku = item.sku ?? '';
+      const name = item.name ?? '';
+      const quantity = item.quantity || 0;
+      const isReturn = quantity < 0;
+      const hasOriginal = typeof item.originalPrice === 'number' && Number.isFinite(item.originalPrice);
+      const discount = hasOriginal ? pointsDiscountForLine(item.originalPrice, quantity) : 0;
+      const key = `${isReturn ? 'r' : 's'}\0${productId}\0${sku}\0${name}`;
+      const current = groups.get(key) ?? { productId, sku, name, quantity: 0, discountAmount: 0, isReturn };
+      current.quantity += quantity;
+      current.discountAmount = safeAdd(current.discountAmount, discount);
+      groups.set(key, current);
+    }
+  }
+  const items = [...groups.values()].filter((item) => item.quantity !== 0 || item.discountAmount !== 0);
+  return pointsRedemptionFromItems(items);
+}
+
+/** 套上 API 加總，並把缺漏的 pointsRedemption 補成空報表。 */
+function totalsFromReport(
+  periodLabel: string,
+  report: DailyReportTotals | MonthlyReportTotals,
+  isMonthly: boolean,
+): DailyReportTotals {
+  const reportDate = isMonthly
+    ? ('month' in report ? report.month : periodLabel)
+    : ('date' in report ? report.date : periodLabel);
+  return {
+    ...emptyDailyReportTotals(periodLabel),
+    ...report,
+    date: reportDate || periodLabel,
+    crossPeriodRefunds: report.crossPeriodRefunds ?? emptyCrossPeriodRefunds(),
+    pointsRedemption: normalizePointsRedemption(report.pointsRedemption),
   };
 }
 
@@ -134,8 +211,11 @@ export function emptyDailyReportTotals(date: string): DailyReportTotals {
 export function buildDailyReportSummary(
   dayOrders: CheckoutOrder[],
   selectedDate: string,
-  selectedPaymentMethod: PaymentMethodType | 'all' = 'all',
+  selectedPaymentMethod: PaymentArgument = 'all',
 ): DailyReportSummary {
+  const chosen = chosenPayments(selectedPaymentMethod);
+  if (chosen === 'none') dayOrders = [];
+  const allowedPayments = chosen === 'all' || chosen === 'none' ? null : new Set(chosen);
   let cashInflow = 0;
   let cashOutflow = 0;
   for (const order of dayOrders) {
@@ -170,10 +250,9 @@ export function buildDailyReportSummary(
     }
   }
 
-  const filteredOrders =
-    selectedPaymentMethod === 'all'
-      ? dayOrders
-      : dayOrders.filter((o) => o.payments.some((p) => p.type === selectedPaymentMethod));
+  const filteredOrders = allowedPayments
+    ? dayOrders.filter((o) => o.payments.some((p) => allowedPayments.has(p.type)))
+    : dayOrders;
 
   let totalRevenue = 0;
   let totalSoldQuantity = 0;
@@ -195,7 +274,7 @@ export function buildDailyReportSummary(
   let positivePaymentsSum = 0;
   for (const order of filteredOrders) {
     for (const p of order.payments) {
-      if (selectedPaymentMethod !== 'all' && p.type !== selectedPaymentMethod) {
+      if (allowedPayments && !allowedPayments.has(p.type)) {
         continue;
       }
       const current = paymentMap.get(p.type) || { count: 0, totalAmount: 0 };
@@ -236,6 +315,7 @@ export function buildDailyReportSummary(
     totalDiscountAmount,
     totalPointsDiscountAmount,
     paymentStats,
+    pointsRedemption: buildPointsRedemption(filteredOrders),
     orders: filteredOrders,
   };
 }
@@ -246,14 +326,46 @@ export function useDailyReport() {
   const setReportTab = useUiStore((state) => state.setReportsSubTab);
   const [selectedDate, setSelectedDate] = useState<string>(() => taipeiToday());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => taipeiMonth());
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType | 'all'>('all');
-  // 門市篩選：預設登入門市（沒有登入門市時是所有門市總計）。換日期、付款方式時保留；
-  // 重新載入頁面或換登入門市時回到登入門市。
-  const [storeFilter, setStoreFilter] = useState<ReportStoreFilter>(() => defaultReportStoreFilter(loginStoreName));
+  // 門市預設只選登入門市（沒選門市時全選）；開啟報表頁時決定一次，之後使用者改的選擇不會被蓋掉。
+  const [storeSelection, setStoreSelection] = useState<MultiSelection>(() => defaultStoreSelection(loginStoreName));
+  const [paymentSelection, setPaymentSelection] = useState<MultiSelection>(ALL_SELECTED);
+  const [cashierSelection, setCashierSelectionState] = useState<MultiSelection>(ALL_SELECTED);
+  // 收銀員預設要等收銀員清單讀完才知道自己在不在清單裡；決定前先不查報表，避免先閃出全部收銀員的資料。
+  const [cashierDefaultPending, setCashierDefaultPending] = useState(true);
+  const cashierTouched = useRef(false);
+  const setCashierSelection = useCallback<Dispatch<SetStateAction<MultiSelection>>>((next) => {
+    cashierTouched.current = true;
+    setCashierSelectionState(next);
+  }, []);
+
+  /** 清單變動後拿掉已不存在的收銀員；不算使用者操作。 */
+  const pruneCashierSelection = useCallback((ids: readonly string[]) => {
+    setCashierSelectionState((current) => {
+      const pruned = pruneSelection(current, ids);
+      // 選到的收銀員都已不在清單時，回到全選，不讓篩選變成全空。
+      return pruned.kind === 'none' && current.kind === 'some' ? ALL_SELECTED : pruned;
+    });
+  }, []);
+
+  // 收銀員預設只選目前登入帳號（不在收銀員清單時全選）。清單第一次讀完時決定一次；
+  // 決定前先不查報表，避免先閃出全部收銀員的資料。讀不到清單時視為不在清單，維持全選。
   useEffect(() => {
-    setStoreFilter(defaultReportStoreFilter(loginStoreName));
-  }, [loginStoreName]);
-  const storeName = reportStoreName(storeFilter);
+    let cancelled = false;
+    const decide = (ids: string[]) => {
+      if (cancelled) return;
+      if (!cashierTouched.current) {
+        setCashierSelectionState(defaultCashierSelection(useSessionStore.getState().cashierId, ids));
+      }
+      setCashierDefaultPending(false);
+    };
+    systemService
+      .listCashierChoices()
+      .then((rows) => decide(Array.isArray(rows) ? rows.map((row) => row.id) : []))
+      .catch(() => decide([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [totals, setTotals] = useState<DailyReportTotals>(() => emptyDailyReportTotals(taipeiToday()));
   const [pageOrders, setPageOrders] = useState<CheckoutOrder[]>([]);
@@ -271,6 +383,7 @@ export function useDailyReport() {
   const loadedCountRef = useRef(0);
   const shownDayStore = useRef<string | undefined | null>(null);
   const shownRecentStore = useRef<string | undefined | null>(null);
+  const reportScope = JSON.stringify({ store: storeSelection, pay: paymentSelection, cashier: cashierSelection });
 
   const rememberPage = (next: number) => {
     pageRef.current = next;
@@ -286,12 +399,19 @@ export function useDailyReport() {
   };
 
   const periodFilters = useCallback(() => {
-    const isMonthly = reportTab === 'monthly';
+    const isMonthly = reportTab === 'monthly' || reportTab === 'points-monthly';
     const range = isMonthly ? monthQuery(selectedMonth) : businessDateQuery(selectedDate);
     const periodLabel = isMonthly ? selectedMonth : selectedDate;
-    const filters = range ? { ...range, ...storeParam(storeName), ...paymentParam(selectedPaymentMethod) } : null;
+    const filters = range
+      ? {
+          ...range,
+          ...multiParam('storeName', storeSelection),
+          ...multiParam('paymentMethod', paymentSelection),
+          ...multiParam('cashierId', cashierSelection),
+        }
+      : null;
     return { isMonthly, periodLabel, filters };
-  }, [selectedDate, selectedMonth, reportTab, storeName, selectedPaymentMethod]);
+  }, [selectedDate, selectedMonth, reportTab, storeSelection, paymentSelection, cashierSelection]);
 
   const loadDay = useCallback(async (options?: { quiet?: boolean }) => {
     const requestId = ++dayRequest.current;
@@ -307,7 +427,7 @@ export function useDailyReport() {
         rememberOrders([]);
         rememberTotal(0);
         rememberPage(1);
-        shownDayStore.current = storeName;
+        shownDayStore.current = reportScope;
         return;
       }
       const [report, list] = await Promise.all([
@@ -321,28 +441,25 @@ export function useDailyReport() {
         }),
       ]);
       if (requestId !== dayRequest.current) return;
-      const reportDate = isMonthly
-        ? ('month' in report ? report.month : periodLabel)
-        : ('date' in report ? report.date : periodLabel);
-      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      setTotals(totalsFromReport(periodLabel, report, isMonthly));
       rememberOrders(list.items);
       rememberTotal(list.total);
       rememberPage(list.page);
-      shownDayStore.current = storeName;
+      shownDayStore.current = reportScope;
     } catch (err) {
       if (requestId !== dayRequest.current) return;
       console.error('Failed to load daily report:', err);
-      if (shownDayStore.current !== storeName) {
-        setTotals(emptyDailyReportTotals(reportTab === 'monthly' ? selectedMonth : selectedDate));
+      if (shownDayStore.current !== reportScope) {
+        setTotals(emptyDailyReportTotals(periodFilters().periodLabel));
         rememberOrders([]);
         rememberTotal(0);
         rememberPage(1);
-        shownDayStore.current = storeName;
+        shownDayStore.current = reportScope;
       }
     } finally {
       if (requestId === dayRequest.current) setIsLoading(false);
     }
-  }, [periodFilters, storeName, reportTab, selectedMonth, selectedDate]);
+  }, [periodFilters, reportScope]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current) return;
@@ -383,29 +500,32 @@ export function useDailyReport() {
   const loadRecentOrders = useCallback(async () => {
     const requestId = ++recentRequest.current;
     try {
-      const orders = storeName
-        ? await checkoutService.getRecentOrders(RECENT_ORDERS_FOR_DATE_CHIPS, { storeName })
+      const recentOptions = { ...multiParam('storeName', storeSelection), ...multiParam('cashierId', cashierSelection) };
+      const orders = Object.keys(recentOptions).length > 0
+        ? await checkoutService.getRecentOrders(RECENT_ORDERS_FOR_DATE_CHIPS, recentOptions)
         : await checkoutService.getRecentOrders(RECENT_ORDERS_FOR_DATE_CHIPS);
       if (requestId !== recentRequest.current) return;
       setRecentOrders(orders);
-      shownRecentStore.current = storeName;
+      shownRecentStore.current = reportScope;
     } catch (err) {
       if (requestId !== recentRequest.current) return;
       console.error('Failed to load recent orders for report date shortcuts:', err);
-      if (shownRecentStore.current !== storeName) {
+      if (shownRecentStore.current !== reportScope) {
         setRecentOrders([]);
-        shownRecentStore.current = storeName;
+        shownRecentStore.current = reportScope;
       }
     }
-  }, [storeName]);
+  }, [reportScope, storeSelection, cashierSelection]);
 
   useEffect(() => {
+    if (cashierDefaultPending) return;
     void loadDay();
-  }, [loadDay]);
+  }, [loadDay, cashierDefaultPending]);
 
   useEffect(() => {
+    if (cashierDefaultPending) return;
     void loadRecentOrders();
-  }, [loadRecentOrders]);
+  }, [loadRecentOrders, cashierDefaultPending]);
 
   const reload = useCallback(async () => {
     await Promise.all([loadDay(), loadRecentOrders()]);
@@ -433,10 +553,7 @@ export function useDailyReport() {
         ),
       ]);
       if (requestId !== dayRequest.current) return;
-      const reportDate = isMonthly
-        ? ('month' in report ? report.month : periodLabel)
-        : ('date' in report ? report.date : periodLabel);
-      setTotals({ ...emptyDailyReportTotals(periodLabel), ...report, date: reportDate || periodLabel });
+      setTotals(totalsFromReport(periodLabel, report, isMonthly));
       rememberOrders(lists.flatMap((list) => list.items));
       rememberTotal(lists[0]?.total ?? 0);
       rememberPage(loadedPages);
@@ -446,7 +563,7 @@ export function useDailyReport() {
     }
   }, [periodFilters]);
 
-  const periodLabel = reportTab === 'monthly' ? selectedMonth : selectedDate;
+  const periodLabel = reportTab === 'monthly' || reportTab === 'points-monthly' ? selectedMonth : selectedDate;
   const summary: DailyReportSummary = useMemo(
     () => ({ ...totals, date: periodLabel, orders: pageOrders }),
     [totals, periodLabel, pageOrders],
@@ -473,8 +590,13 @@ export function useDailyReport() {
   }, [pageOrders, recentOrders]);
 
   return {
-    storeFilter,
-    setStoreFilter,
+    storeSelection,
+    setStoreSelection,
+    paymentSelection,
+    setPaymentSelection,
+    cashierSelection,
+    setCashierSelection,
+    pruneCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,
@@ -482,8 +604,6 @@ export function useDailyReport() {
     setSelectedDate,
     selectedMonth,
     setSelectedMonth,
-    selectedPaymentMethod,
-    setSelectedPaymentMethod,
     summary,
     isLoading,
     isLoadingMore,

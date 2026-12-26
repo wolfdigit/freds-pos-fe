@@ -26,6 +26,13 @@ export function buildExportPath(path: string, params?: ExportParams): string {
   for (const [key, value] of Object.entries(params ?? {})) {
     if (PAGINATION_KEYS.has(key)) continue;
     if (value === undefined || value === null || value === '') continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item === undefined || item === null || item === '') continue;
+        query.append(key, String(item));
+      }
+      continue;
+    }
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
     query.set(key, String(value));
   }

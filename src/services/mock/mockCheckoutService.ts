@@ -29,6 +29,7 @@ import type { InventoryMovement } from '@/types/inventory';
 import { safeAdd } from '@/utils/currency';
 import { isYearMonth, monthBounds, nowIso, taipeiDate, taipeiToday } from '@/utils/date';
 import { BusinessError } from '@/utils/errors';
+import { matchesAny, matchesMulti, normalizeMultiQuery } from '@/features/reports/reportMultiFilter';
 import { canEditOrderPayments } from '@/auth/permissions';
 import { PAYMENT_METHOD_LABELS, paymentTenderName } from '@/types/report';
 import { MockCustomerService } from './mockCustomerService';
@@ -56,11 +57,13 @@ function decorateOrder(order: CheckoutOrder): CheckoutOrder {
 }
 
 /**
- * 跟後端一樣的歸屬門市：有綁原單的退貨單算原單門市（多間取名稱最小的），
- * 未綁原單的退貨、銷售與換貨算結帳門市。
+ * 跟後端一樣的歸屬門市：有手動歸屬門市的未綁原單退貨算該門市，
+ * 有綁原單的退貨單算原單門市（多間取名稱最小的），其餘算結帳（辦理）門市。
  */
 function attributedStore(order: CheckoutOrder, byId: Map<string, CheckoutOrder>): string | undefined {
   if (orderKind(order) !== 'return') return order.branchId;
+  const manual = order.attributedBranchId?.trim();
+  if (manual) return manual;
   const stores = order.items
     .map((item) => (item.originalOrderId ? byId.get(item.originalOrderId)?.branchId : undefined))
     .filter((name): name is string => Boolean(name))
@@ -70,6 +73,12 @@ function attributedStore(order: CheckoutOrder, byId: Map<string, CheckoutOrder>)
 
 function monthRange(month: string | undefined): { from: string; to: string } | null {
   return month && isYearMonth(month) ? monthBounds(month) : null;
+}
+
+function assertStores(value: string | readonly string[] | undefined): void {
+  const names = normalizeMultiQuery(value);
+  if (!names) return;
+  for (const name of names) assertStoreExists(name);
 }
 
 export class MockCheckoutService implements ICheckoutService {
@@ -215,6 +224,7 @@ export class MockCheckoutService implements ICheckoutService {
     // 未綁原單用店員填的日期（不檢查），沒填 = 今天。銷售與換貨一律今天。
     const today = taipeiToday();
     let businessDate = today;
+    let attributedBranchId: string | undefined;
     if (calculatedItems.length > 0 && calculatedItems.every((item) => item.quantity < 0)) {
       const originalDates = new Set(
         calculatedItems
@@ -229,6 +239,15 @@ export class MockCheckoutService implements ICheckoutService {
         );
       }
       businessDate = originalDates.size === 1 ? [...originalDates][0] : payload.businessDate || today;
+      const originalBranches = calculatedItems
+        .map((item) => (item.originalOrderId ? orders.find((o) => o.id === item.originalOrderId)?.branchId : undefined))
+        .filter((name): name is string => Boolean(name))
+        .sort();
+      if (originalBranches.length > 0) {
+        attributedBranchId = originalBranches[0];
+      } else if (payload.attributedBranchId?.trim()) {
+        attributedBranchId = payload.attributedBranchId.trim();
+      }
     }
 
     const shippingFee = payload.shippingFee ?? 0;
@@ -344,6 +363,7 @@ export class MockCheckoutService implements ICheckoutService {
       // 跟後端一樣記下結帳當下的登入門市（退貨單 = 處理退貨的門市）。
       branchId: loginStore?.name,
       branchName: loginStore?.name,
+      ...(attributedBranchId ? { attributedBranchId } : {}),
       status: 'completed',
       businessDate,
       customerId: payload.customerId,
@@ -376,10 +396,10 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getRecentOrders(limit: number, options?: RecentOrdersOptions): Promise<CheckoutOrder[]> {
     await simulateDelay();
-    const storeName = options?.storeName?.trim();
-    if (storeName) assertStoreExists(storeName);
+    assertStores(options?.storeName);
     return getOrders()
-      .filter((o) => !storeName || o.branchId === storeName)
+      .filter((o) => matchesMulti(o.branchId, options?.storeName))
+      .filter((o) => matchesMulti(o.cashierId, options?.cashierId))
       .slice()
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
       .slice(0, Math.max(0, limit))
@@ -389,7 +409,7 @@ export class MockCheckoutService implements ICheckoutService {
   async searchOrderPage(params: OrderPageParams): Promise<CheckoutOrderPage> {
     const { page, pageSize, ...filters } = params;
     await simulateOrderPageDelay();
-    if (filters.storeName?.trim()) assertStoreExists(filters.storeName.trim());
+    assertStores(filters.storeName);
     const matched = this.filterOrders(filters)
       .slice()
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -403,7 +423,7 @@ export class MockCheckoutService implements ICheckoutService {
     if (!hasOrderHistoryFilter(typeof params === 'string' ? { customerId: params } : params)) {
       throw new Error(ORDER_HISTORY_FILTER_REQUIRED);
     }
-    if (typeof params === 'object' && params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    if (typeof params === 'object') assertStores(params.storeName);
     return this.filterOrders(params).map(decorateOrder);
   }
 
@@ -439,9 +459,10 @@ export class MockCheckoutService implements ICheckoutService {
       if (params.orderNumber && !o.orderNumber.toLowerCase().includes(params.orderNumber.toLowerCase())) return false;
       if (params.productId && !o.items.some((i) => i.productId === params.productId)) return false;
       if (params.status && params.status !== 'all' && o.status !== params.status) return false;
-      const storeName = params.storeName?.trim();
-      // 跨期退款看辦理門市；其他看歸屬門市（有綁原單的退貨算原單門市）。
-      if (storeName && (params.crossPeriod ? o.branchId : attributedStore(o, byId)) !== storeName) return false;
+      // 跨期退款看辦理門市；其他看歸屬門市（手動歸屬門市 / 原單門市 / 辦理門市）。
+      const effectiveStore = params.crossPeriod ? o.branchId : attributedStore(o, byId);
+      if (!matchesMulti(effectiveStore, params.storeName)) return false;
+      if (!matchesMulti(o.cashierId, params.cashierId)) return false;
       // 歸屬營業日（跨日退貨算原單那天）。
       const day = orderBusinessDate(o);
       if (params.businessDate && day !== params.businessDate) return false;
@@ -458,7 +479,7 @@ export class MockCheckoutService implements ICheckoutService {
         if (orderKind(o) !== 'return') return false;
         if (processedFrom && processedTo && day >= processedFrom && day <= processedTo) return false;
       }
-      if (params.paymentMethod && params.paymentMethod !== 'all' && !o.payments.some((p) => p.type === params.paymentMethod)) return false;
+      if (!matchesAny(o.payments.map((payment) => payment.type), params.paymentMethod)) return false;
       if (params.startDate && o.createdAt < params.startDate) return false;
       if (params.endDate) {
         // If endDate has time (e.g. YYYY-MM-DDTHH:mm), compare directly, otherwise append end of day
@@ -474,7 +495,7 @@ export class MockCheckoutService implements ICheckoutService {
           return (
             i.name.toLowerCase().includes(pkw) ||
             i.sku.toLowerCase().includes(pkw) ||
-            barcode.includes(pkw)
+            barcode.toLowerCase().includes(pkw)
           );
         });
         if (!hasProduct) return false;
@@ -490,7 +511,7 @@ export class MockCheckoutService implements ICheckoutService {
           return (
             i.name.toLowerCase().includes(kw) ||
             i.sku.toLowerCase().includes(kw) ||
-            barcode.includes(kw)
+            barcode.toLowerCase().includes(kw)
           );
         });
         if (!matchNumber && !matchCustomer && !matchProduct) return false;
@@ -503,16 +524,18 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getDailyReport(params: import('@/types/report').DailyReportQuery): Promise<import('@/types/report').DailyReportTotals> {
     await simulateDelay();
-    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    assertStores(params.storeName);
     const dayOrders = this.filterOrders({
       businessDate: params.businessDate,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     // 動態載入，避免 mock 結帳服務在模組初始化時拉回 services（isMockService 還沒賦值）。
     const crossOrders = this.filterOrders({
       processedDate: params.businessDate,
       crossPeriod: true,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     const { buildDailyReportSummary, buildCrossPeriodRefunds } = await import('@/features/reports/hooks/useDailyReport');
     const { orders: _orders, ...totals } = buildDailyReportSummary(
@@ -525,15 +548,17 @@ export class MockCheckoutService implements ICheckoutService {
 
   async getMonthlyReport(params: import('@/types/report').MonthlyReportQuery): Promise<import('@/types/report').MonthlyReportTotals> {
     await simulateDelay();
-    if (params.storeName?.trim()) assertStoreExists(params.storeName.trim());
+    assertStores(params.storeName);
     const monthOrders = this.filterOrders({
       month: params.month,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     const crossOrders = this.filterOrders({
       processedMonth: params.month,
       crossPeriod: true,
       storeName: params.storeName,
+      cashierId: params.cashierId,
     });
     const { buildDailyReportSummary, buildCrossPeriodRefunds } = await import('@/features/reports/hooks/useDailyReport');
     const { orders: _orders, date: _date, ...totals } = buildDailyReportSummary(

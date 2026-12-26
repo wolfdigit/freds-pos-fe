@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { taipeiToday } from '@/utils/date';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/common/Button';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
+import { useStoreChoices } from '@/hooks/useStoreChoices';
+import { useSessionStore } from '@/store/sessionStore';
 import { formatCurrency } from '@/utils/currency';
 import { formatLoginStoreQuantity } from '@/types/product';
 import type { PaymentMethodType, PaymentTender } from '@/types/checkout';
+import { PAYMENT_METHOD_LABELS } from '@/types/report';
 
 export interface OverStockItemDetail {
   productId?: string;
@@ -22,24 +26,26 @@ interface PaymentModalProps {
   overStockItemsList?: OverStockItemDetail[];
   /** 打開時預選的付款方式（有原單時是原單的付款方式），店員可再改。 */
   defaultMethod?: PaymentMethodType;
-  /** 整張是未綁原單的退貨：顯示歸屬營業日欄位（預設今天，不檢查）。 */
+  /** 整張是未綁原單的退貨：顯示歸屬營業日與歸屬門市欄位（預設今天與登入門市）。 */
   askBusinessDate?: boolean;
+  /** 退貨原單跨不同營業日：顯示提示並停用確認按鈕。 */
+  mixedOriginalDates?: boolean;
   onClose: () => void;
-  onConfirm: (payments: PaymentTender[], options?: { businessDate?: string }) => void;
+  onConfirm: (payments: PaymentTender[], options?: { businessDate?: string; attributedBranchId?: string }) => void;
 }
 
 // 付款方式分組：門市與官網
 const STORE_PAYMENT_METHODS: { type: PaymentMethodType; label: string }[] = [
-  { type: 'cash', label: '現金' },
-  { type: 'bank_transfer_ctbc', label: '轉帳(中信)' },
-  { type: 'bank_transfer_ubot', label: '轉帳(聯邦)' },
-  { type: 'credit_card_physical', label: '信用卡' },
-  { type: 'line_pay', label: 'LINE Pay' },
+  { type: 'cash', label: PAYMENT_METHOD_LABELS.cash },
+  { type: 'bank_transfer_ctbc', label: PAYMENT_METHOD_LABELS.bank_transfer_ctbc },
+  { type: 'bank_transfer_ubot', label: PAYMENT_METHOD_LABELS.bank_transfer_ubot },
+  { type: 'credit_card_physical', label: PAYMENT_METHOD_LABELS.credit_card_physical },
+  { type: 'line_pay', label: PAYMENT_METHOD_LABELS.line_pay },
 ];
 
 const ONLINE_PAYMENT_METHODS: { type: PaymentMethodType; label: string }[] = [
-  { type: 'cod', label: '貨到付款' },
-  { type: 'credit_card_online', label: '官網刷卡' },
+  { type: 'cod', label: PAYMENT_METHOD_LABELS.cod },
+  { type: 'credit_card_online', label: PAYMENT_METHOD_LABELS.credit_card_online },
 ];
 
 const PAYMENT_METHODS = [...STORE_PAYMENT_METHODS, ...ONLINE_PAYMENT_METHODS];
@@ -52,20 +58,33 @@ export function PaymentModal({
   overStockItemsList = [],
   defaultMethod = 'cash',
   askBusinessDate = false,
+  mixedOriginalDates = false,
   onClose,
   onConfirm,
 }: PaymentModalProps) {
 
+  const loginStoreName = useSessionStore((state) => state.storeName);
+  const { stores } = useStoreChoices();
+  const storeOptions = useMemo(() => {
+    const names = stores.map((store) => store.name).filter((name) => Boolean(name.trim()));
+    if (loginStoreName && !names.includes(loginStoreName)) {
+      names.unshift(loginStoreName);
+    }
+    return names;
+  }, [stores, loginStoreName]);
+
   const [method, setMethod] = useState<PaymentMethodType>(defaultMethod);
   const [businessDate, setBusinessDate] = useState<string>(() => taipeiToday());
+  const [attributedBranchId, setAttributedBranchId] = useState<string>(loginStoreName);
   const [showOverStockConfirm, setShowOverStockConfirm] = useState(false);
 
-  // 每次打開都回到預設付款方式與今天。
+  // 每次打開都回到預設付款方式、今天與登入門市。
   useEffect(() => {
     if (!open) return;
     setMethod(defaultMethod);
     setBusinessDate(taipeiToday());
-  }, [open, defaultMethod]);
+    setAttributedBranchId(loginStoreName);
+  }, [open, defaultMethod, loginStoreName]);
 
   const isNegative = totalAmount < 0;
   const selectedMethodObj = PAYMENT_METHODS.find((m) => m.type === method) || PAYMENT_METHODS[0];
@@ -78,7 +97,14 @@ export function PaymentModal({
     };
 
     setShowOverStockConfirm(false);
-    onConfirm([payment], askBusinessDate && businessDate ? { businessDate } : undefined);
+    if (askBusinessDate) {
+      const opts: { businessDate?: string; attributedBranchId?: string } = {};
+      if (businessDate) opts.businessDate = businessDate;
+      if (attributedBranchId.trim()) opts.attributedBranchId = attributedBranchId.trim();
+      onConfirm([payment], Object.keys(opts).length > 0 ? opts : undefined);
+    } else {
+      onConfirm([payment], undefined);
+    }
   };
 
   const handleConfirmClick = () => {
@@ -118,19 +144,49 @@ export function PaymentModal({
         </div>
 
         {askBusinessDate && (
-          <div className="flex items-center gap-2.5">
-            <label htmlFor="payment-business-date" className="w-20 shrink-0 text-sm font-bold text-zinc-300">
-              營業日
-            </label>
-            <input
-              id="payment-business-date"
-              type="date"
-              value={businessDate}
-              disabled={isSubmitting}
-              onChange={(event) => setBusinessDate(event.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
-              data-testid="payment-business-date"
-            />
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="payment-business-date" className="w-16 shrink-0 text-sm font-bold text-zinc-300">
+                營業日
+              </label>
+              <YmdDateInput
+                id="payment-business-date"
+                value={businessDate}
+                disabled={isSubmitting}
+                onChange={(event) => setBusinessDate(event.target.value)}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+                data-testid="payment-business-date"
+              />
+            </div>
+            <div className="flex items-center gap-2.5">
+              <label htmlFor="payment-attributed-store" className="w-16 shrink-0 text-sm font-bold text-zinc-300">
+                歸屬門市
+              </label>
+              <select
+                id="payment-attributed-store"
+                value={attributedBranchId}
+                disabled={isSubmitting}
+                onChange={(event) => setAttributedBranchId(event.target.value)}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+                data-testid="payment-attributed-store"
+              >
+                {storeOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {mixedOriginalDates && (
+          <div
+            role="alert"
+            data-testid="payment-mixed-original-dates-warning"
+            className="rounded-lg border border-rose-500/50 bg-rose-950/60 px-3 py-2 text-sm font-bold text-rose-200"
+          >
+            原單跨不同營業日，請依原單日期分開退貨
           </div>
         )}
 
@@ -203,6 +259,7 @@ export function PaymentModal({
             size="lg"
             onClick={handleConfirmClick}
             loading={isSubmitting}
+            disabled={isSubmitting || mixedOriginalDates}
             className="px-8 text-base font-bold shadow-lg"
           >
             {isSubmitting

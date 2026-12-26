@@ -97,9 +97,9 @@ describe('inventory page stock filters', () => {
     ]);
     const expected: Array<[string, string]> = [
       ['STORE_LOW', 'loginStoreQuantityMax=2'],
-      ['STORE_OUT', 'loginStoreQuantityMin=0&loginStoreQuantityMax=0'],
+      ['STORE_OUT', 'loginStoreQuantityMax=0'],
       ['TOTAL_LOW', 'totalInventoryMax=2'],
-      ['TOTAL_OUT', 'totalInventoryMin=0&totalInventoryMax=0'],
+      ['TOTAL_OUT', 'totalInventoryMax=0'],
       ['STORE_HAS_STOCK', 'loginStoreQuantityMin=1'],
       ['HAS_STOCK', 'inInventoryOnly=true'],
     ];

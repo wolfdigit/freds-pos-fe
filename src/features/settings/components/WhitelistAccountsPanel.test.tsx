@@ -27,6 +27,7 @@ function serviceWith(accounts: OAuthAccountDto[]): ISystemService {
     rebindStore: vi.fn(),
     deleteStore: vi.fn(),
     listStoreChoices: vi.fn(async () => []),
+    listCashierChoices: vi.fn(async () => []),
     setStoreProductScope: vi.fn(),
     listStoreProducts: vi.fn(),
     saveStoreProducts: vi.fn(),

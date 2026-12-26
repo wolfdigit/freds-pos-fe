@@ -18,7 +18,19 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-const LOCATIONS = [
+type TestLocation = {
+  id: string;
+  name: string;
+  displayOrder: number;
+  storeNames: string[];
+  returnedStoreNames: string[];
+  preorderStoreNames: string[];
+  systemRole?: string;
+};
+
+let locationRows: TestLocation[] = [];
+
+const LOCATIONS: TestLocation[] = [
   { id: 'loc-main', name: '奇可現貨', displayOrder: 1, storeNames: ['奇可門市'], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-wh', name: '後方倉庫', displayOrder: 2, storeNames: [], returnedStoreNames: [], preorderStoreNames: [] },
   { id: 'loc-company', name: '公司總倉', displayOrder: 3, storeNames: [], returnedStoreNames: [], preorderStoreNames: [], systemRole: 'company' },
@@ -64,6 +76,12 @@ describe('inventory page store filter', () => {
 
   beforeEach(async () => {
     calls.length = 0;
+    locationRows = LOCATIONS.map((row) => ({
+      ...row,
+      storeNames: [...row.storeNames],
+      returnedStoreNames: [...row.returnedStoreNames],
+      preorderStoreNames: [...row.preorderStoreNames],
+    }));
     localStorage.clear();
     localStorage.setItem('AUTH_TOKEN', 'pos-session');
     window.__APP_CONFIG__ = liveConfig;
@@ -72,7 +90,7 @@ describe('inventory page store filter', () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
         calls.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`);
-        if (url.pathname.endsWith('/inventory/locations')) return json(LOCATIONS);
+        if (url.pathname.endsWith('/inventory/locations')) return json(locationRows);
         if (url.pathname.endsWith('/auth/stores')) return json(STORES);
         if (url.pathname.endsWith('/products')) {
           const popup = url.searchParams.get('storeName') === '台南快閃店';
@@ -129,6 +147,8 @@ describe('inventory page store filter', () => {
     // 登入門市不帶 storeName，跟現在的後端相容。
     expect(productCalls()).toContain('GET /api/v1/products?page=1&pageSize=50');
     expect(headers()).toEqual(['奇可現貨', '預購保留', '退貨品', '公司總倉', '快閃現貨', '後方倉庫']);
+    expect(screen.queryByRole('columnheader', { name: '本門市可售' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: '本門市退貨' })).not.toBeInTheDocument();
   });
 
   it('switches products, location order, labels and restock to another store', async () => {
@@ -145,7 +165,8 @@ describe('inventory page store filter', () => {
     );
     expect(screen.queryByText(/僅顯示「台南快閃店」的可售商品/)).not.toBeInTheDocument();
     expect(headers()).toEqual(['快閃現貨', '預購保留', '退貨品', '公司總倉', '奇可現貨', '後方倉庫']);
-    expect(screen.getByRole('columnheader', { name: '「台南快閃店」可售' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: '「台南快閃店」可售' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: '「台南快閃店」退貨' })).not.toBeInTheDocument();
 
     // 門市低庫存篩選也跟著所選門市。
     await user.selectOptions(screen.getByRole('combobox', { name: '庫存狀況' }), 'STORE_LOW');
@@ -216,5 +237,28 @@ describe('inventory page store filter', () => {
     expect(await screen.findByRole('heading', { name: '庫存狀況' })).toBeInTheDocument();
     expect(firstDetailLocationName()).toBe('奇可現貨');
     expect(within(screen.getByRole('dialog')).getAllByRole('spinbutton')[0]).toHaveAccessibleName('奇可現貨 庫存');
+  });
+
+  it('reorders location columns after the store bindings change', async () => {
+    const { InventoryPage } = await import('./InventoryPage');
+    const view = render(<InventoryPage />);
+    expect(await screen.findByText('車-MAIN-1')).toBeInTheDocument();
+    expect(headers()).toEqual(['奇可現貨', '預購保留', '退貨品', '公司總倉', '快閃現貨', '後方倉庫']);
+
+    locationRows = locationRows.map((row) => {
+      if (row.id === 'loc-main') return { ...row, storeNames: [] };
+      if (row.id === 'loc-wh') return { ...row, storeNames: ['奇可門市'] };
+      if (row.id === 'loc-defective') return { ...row, returnedStoreNames: ['台南快閃店'] };
+      if (row.id === 'loc-company') return { ...row, returnedStoreNames: ['奇可門市'] };
+      return row;
+    });
+    const { invalidateStoreAndLocationCaches } = await import('@/services/api/sharedCaches');
+    invalidateStoreAndLocationCaches();
+    view.unmount();
+    render(<InventoryPage />);
+    expect(await screen.findByText('車-MAIN-1')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(headers()).toEqual(['後方倉庫', '預購保留', '公司總倉', '退貨品', '快閃現貨', '奇可現貨'])
+    );
   });
 });

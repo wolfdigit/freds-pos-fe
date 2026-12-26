@@ -92,7 +92,7 @@ describe('ReportsPage 跨日／跨月退款區塊', () => {
     fireEvent.click(within(panel).getByTestId('cross-period-toggle'));
     await waitFor(() => expect(within(panel).getAllByTestId('cross-period-row')).toHaveLength(50));
     const first = pageCalls.find((p) => p.crossPeriod);
-    expect(first).toMatchObject({ processedDate: taipeiToday(), crossPeriod: true, storeName: '奇可門市', page: 1, pageSize: 50 });
+    expect(first).toMatchObject({ processedDate: taipeiToday(), crossPeriod: true, storeName: ['奇可門市'], page: 1, pageSize: 50 });
     expect(first).not.toHaveProperty('businessDate');
     expect(within(panel).getByTestId('cross-period-load-progress')).toHaveTextContent('已載入 50 / 60 筆');
     expect(within(panel).getAllByTestId('cross-period-business-date')[0]).toHaveTextContent('2026-11-10');

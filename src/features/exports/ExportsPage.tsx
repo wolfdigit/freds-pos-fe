@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import type { VipTier } from '@/types/customer';
@@ -115,8 +116,7 @@ function ExportCard({
         {definition.filters.includes('businessDate') && (
           <label className="text-sm text-zinc-300">
             營業日
-            <input
-              type="date"
+            <YmdDateInput
               aria-label={`${definition.title} 營業日`}
               className={fieldClass}
               value={filters.businessDate}
@@ -128,8 +128,7 @@ function ExportCard({
           <div className="flex items-end gap-2 text-sm text-zinc-300">
             <label>
               起始日期
-              <input
-                type="date"
+              <YmdDateInput
                 aria-label={`${definition.title} 起始日期`}
                 className={fieldClass}
                 value={filters.startDate}
@@ -139,8 +138,7 @@ function ExportCard({
             <span className="pb-2 text-zinc-500">~</span>
             <label>
               結束日期
-              <input
-                type="date"
+              <YmdDateInput
                 aria-label={`${definition.title} 結束日期`}
                 className={fieldClass}
                 value={filters.endDate}

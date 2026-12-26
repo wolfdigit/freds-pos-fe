@@ -33,12 +33,12 @@ describe('CartItemRow 點數折抵 $360', () => {
     const onDisabledClick = vi.fn();
     renderRow(
       { ...base, quantity: 2 },
-      { applied: false, disabledReason: '此商品已有點數折抵項', onDisabledClick, onToggle }
+      { applied: false, disabledReason: '已有點數折抵項', onDisabledClick, onToggle }
     );
-    const box = screen.getByRole('checkbox', { name: /此商品已有點數折抵項/ });
+    const box = screen.getByRole('checkbox', { name: /已有點數折抵項/ });
     expect(box).toBeDisabled();
     expect(screen.queryByText(/點數折抵 \$360/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('（此商品已有點數折抵項）'));
+    fireEvent.click(screen.getByText('（已有點數折抵項）'));
     expect(onDisabledClick).toHaveBeenCalledTimes(1);
     expect(onToggle).not.toHaveBeenCalled();
   });

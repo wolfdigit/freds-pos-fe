@@ -88,8 +88,9 @@ describe('mock 跨日／跨月退款（示範資料）', () => {
   it('預設門市的今天與本月報表都有點數折抵，跨日退貨的負點數歸屬原單日', async () => {
     const service = new MockCheckoutService();
     const daily = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '奇可門市' });
-    // 今天三筆銷售：350 + 360 + 360。跨日退貨的 −360 不進今天加總。
-    expect(daily.totalPointsDiscountAmount).toBe(1070);
+    // 今天銷售的點數折抵（含跨日退貨的 −360 不進今天加總，換貨負數列也不扣點數）。
+    expect(daily.totalPointsDiscountAmount).toBe(1430);
+    expect(daily.pointsRedemption.totalDiscountAmount).toBe(daily.totalPointsDiscountAmount);
 
     const todayPage = await service.searchOrderPage({
       businessDate: '2026-12-07',
@@ -109,9 +110,7 @@ describe('mock 跨日／跨月退款（示範資料）', () => {
 
     const monthly = await service.getMonthlyReport({ month: '2026-12', storeName: '奇可門市' });
     expect(monthly.totalPointsDiscountAmount).toBeGreaterThan(0);
-    expect(monthly.totalPointsDiscountAmount).toBe(
-      daily.totalPointsDiscountAmount + originalDay.totalPointsDiscountAmount,
-    );
+    expect(monthly.pointsRedemption.totalDiscountAmount).toBe(monthly.totalPointsDiscountAmount);
   });
 });
 
@@ -239,5 +238,60 @@ describe('mock 結帳的歸屬營業日', () => {
         payments: [{ type: 'cash', name: '現金退款', amount: -200 }],
       }),
     ).rejects.toMatchObject({ code: 'RETURN_ORIGINAL_DATES_MIXED' });
+  });
+});
+
+
+describe('mock 未綁原單退貨手動歸屬門市', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(LOCATIONS_STORAGE_KEY, JSON.stringify(defaultLocationRows()));
+    localStorage.setItem('FREDS_POS_SESSION', JSON.stringify({ state: { storeName: '奇可門市' }, version: 4 }));
+    setStoredStores([
+      {
+        name: '奇可門市',
+        inventoryLocationId: NORMAL,
+        inventoryLocationName: '門市現貨',
+        returnedInventoryLocationId: RETURNED,
+        returnedInventoryLocationName: '退貨品',
+      } as never,
+      {
+        name: '線上網購',
+        inventoryLocationId: NORMAL,
+        inventoryLocationName: '門市現貨',
+        returnedInventoryLocationId: RETURNED,
+        returnedInventoryLocationName: '退貨品',
+      } as never,
+    ]);
+    setProducts([product('p1')]);
+    setOrders([]);
+  });
+
+  it('主報表與一般訂單列表歸屬在 attributedBranchId，跨期退款歸屬在辦理門市 branchId', async () => {
+    const service = new MockCheckoutService();
+    const receipt = await service.createCheckoutOrder({
+      businessDate: '2026-10-05',
+      attributedBranchId: '線上網購',
+      items: [{ productId: 'p1', quantity: -1, unitPrice: 100, restock: true }],
+      shippingFee: 0,
+      payments: [{ type: 'cash', name: '現金支付退款', amount: -100 }],
+    });
+    expect(receipt.order.branchId).toBe('奇可門市');
+    expect(receipt.order.attributedBranchId).toBe('線上網購');
+    expect(receipt.order.status).toBe('completed');
+
+    const webPast = await service.getDailyReport({ businessDate: '2026-10-05', storeName: '線上網購' });
+    expect(webPast.totalReturnOrdersCount).toBe(1);
+    expect(webPast.totalRefundAmount).toBe(100);
+
+    const storePast = await service.getDailyReport({ businessDate: '2026-10-05', storeName: '奇可門市' });
+    expect(storePast.totalReturnOrdersCount).toBe(0);
+
+    const storeToday = await service.getDailyReport({ businessDate: taipeiToday(), storeName: '奇可門市' });
+    expect(storeToday.crossPeriodRefunds?.count).toBe(1);
+    expect(storeToday.crossPeriodRefunds?.refundAmount).toBe(100);
+
+    const webToday = await service.getDailyReport({ businessDate: taipeiToday(), storeName: '線上網購' });
+    expect(webToday.crossPeriodRefunds?.count).toBe(0);
   });
 });

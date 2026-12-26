@@ -55,7 +55,7 @@ describe('CustomerHistoryTab 付款方式', () => {
 
     const [single, multi] = screen.getAllByTestId('history-payment-methods');
     expect(single).toHaveTextContent('官網刷卡');
-    expect(within(multi).getByText(/現金\s*NT\$\s*60/)).toBeInTheDocument();
+    expect(within(multi).getByText(/現金支付\s*NT\$\s*60/)).toBeInTheDocument();
     expect(within(multi).getByText(/LINE Pay\s*NT\$\s*40/)).toBeInTheDocument();
     expect(screen.queryByText(/組合支付/)).toBeNull();
 

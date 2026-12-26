@@ -118,6 +118,14 @@ export interface OAuthAccountDto {
   note?: string | null;
 }
 
+/** 報表收銀員按鈕。id 是結帳快照的 cashierId。有 name 時按鈕顯示名稱，否則顯示 email。 */
+export interface CashierChoice {
+  id: string;
+  email: string;
+  /** 白名單顯示名稱。空白或 null 時按鈕改顯示 email。 */
+  name?: string | null;
+}
+
 export interface CreateOAuthAccountRequest {
   email: string;
   role: string;

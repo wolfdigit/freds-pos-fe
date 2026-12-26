@@ -1,22 +1,50 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { checkoutService } from '@/services';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
 import { CrossPeriodRefundsPanel } from './components/CrossPeriodRefundsPanel';
 import { useCrossPeriodRefundList } from './hooks/useCrossPeriodRefundList';
+import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
+import type { OrderSearchParams, PaymentMethodType } from '@/types/checkout';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
 import { Button } from '@/components/common/Button';
+import { YmdDateInput } from '@/components/common/YmdDateInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Spinner } from '@/components/feedback/Spinner';
 import { taipeiMonth, taipeiToday } from '@/utils/date';
-import { StoreFilterTabs } from '@/components/common/StoreFilterTabs';
 import { MonthPicker } from './MonthPicker';
 import { useStoreChoices } from '@/hooks/useStoreChoices';
-import { reportStoreButtons, reportStoreKey, reportStoreName } from './reportStoreFilter';
+import { useCashierChoices } from '@/hooks/useCashierChoices';
+import { displayAccountName } from '@/auth/displayName';
+import { ReportMultiFilter } from './ReportMultiFilter';
+import { selectionQuery, showsStoreColumn, type MultiSelection } from './reportMultiFilter';
+import { reportStoreNames } from './reportStoreFilter';
+import {
+  downloadPointsRedemptionCsv,
+  downloadPointsRedemptionDetailCsv,
+  pointsRedemptionDetailFilename,
+  pointsRedemptionExportFilename,
+} from './pointsRedemptionExport';
+
+function exportFilterLabel(
+  selection: MultiSelection,
+  options: ReadonlyArray<{ id: string; label: string }>,
+  allLabel: string,
+): string {
+  if (selection.kind === 'all') return allLabel;
+  if (selection.kind === 'none' || selection.ids.length === 0) return '無';
+  return selection.ids.map((id) => options.find((option) => option.id === id)?.label ?? id).join('、');
+}
 
 export function ReportsPage() {
   const {
-    storeFilter,
-    setStoreFilter,
+    storeSelection,
+    setStoreSelection,
+    paymentSelection,
+    setPaymentSelection,
+    cashierSelection,
+    setCashierSelection,
+    pruneCashierSelection,
     loginStoreName,
     reportTab,
     setReportTab,
@@ -24,8 +52,6 @@ export function ReportsPage() {
     setSelectedDate,
     selectedMonth,
     setSelectedMonth,
-    selectedPaymentMethod,
-    setSelectedPaymentMethod,
     summary,
     isLoading,
     reload,
@@ -41,22 +67,52 @@ export function ReportsPage() {
     loadMore,
   } = useDailyReport();
 
-  const isMonthly = reportTab === 'monthly';
+  const isPointsMonthly = reportTab === 'points-monthly';
+  const isPoints = reportTab === 'points' || isPointsMonthly;
+  const isMonthly = reportTab === 'monthly' || isPointsMonthly;
   const isToday = selectedDate === taipeiToday();
   const isCurrentMonth = selectedMonth === taipeiMonth();
   const { stores } = useStoreChoices();
+  const { cashiers, loaded: cashiersLoaded } = useCashierChoices();
   const storeNames = useMemo(() => new Set(stores.map((store) => store.name)), [stores]);
-  const storeButtons = useMemo(() => reportStoreButtons(stores, loginStoreName), [stores, loginStoreName]);
-  const allStores = storeFilter.kind === 'all';
+  const storeOptions = useMemo(
+    () => reportStoreNames(stores, loginStoreName).map((name) => ({ id: name, label: name })),
+    [stores, loginStoreName],
+  );
+  const paymentOptions = useMemo(
+    () => PAYMENT_METHOD_OPTIONS.filter((option) => option.type !== 'all').map((option) => ({ id: option.type, label: option.label })),
+    [],
+  );
+  const cashierOptions = useMemo(
+    () =>
+      [...cashiers]
+        .sort((a, b) => a.email.localeCompare(b.email))
+        .map((cashier) => ({ id: cashier.id, label: displayAccountName(cashier.name, cashier.email) })),
+    [cashiers],
+  );
+  // 訂單列表的收銀員欄用和篩選按鈕相同的名稱（依帳號 id 對應）。
+  const cashierLabels = useMemo(() => new Map(cashierOptions.map((option) => [option.id, option.label])), [cashierOptions]);
+  const cashierIds = useMemo(() => cashierOptions.map((option) => option.id), [cashierOptions]);
+  useEffect(() => {
+    if (!cashiersLoaded) return;
+    pruneCashierSelection(cashierIds);
+  }, [cashiersLoaded, cashierIds, pruneCashierSelection]);
   const crossSummary = summary.crossPeriodRefunds;
   const hasCrossRefunds = (crossSummary?.count ?? 0) > 0;
   const [crossExpanded, setCrossExpanded] = useState(false);
+  const crossStoreQuery = useMemo(() => selectionQuery(storeSelection), [storeSelection]);
+  const crossPaymentQuery = useMemo(
+    () => selectionQuery(paymentSelection) as PaymentMethodType[] | undefined,
+    [paymentSelection],
+  );
+  const crossCashierQuery = useMemo(() => selectionQuery(cashierSelection), [cashierSelection]);
   const crossList = useCrossPeriodRefundList({
-    enabled: crossExpanded && hasCrossRefunds,
+    enabled: !isPoints && crossExpanded && hasCrossRefunds,
     isMonthly,
     period: periodLabel,
-    storeName: reportStoreName(storeFilter),
-    paymentMethod: selectedPaymentMethod,
+    storeName: crossStoreQuery,
+    paymentMethod: crossPaymentQuery,
+    cashierId: crossCashierQuery,
   });
   const { refresh: refreshCross, reload: reloadCross } = crossList;
   // 換日期／月份或日報、月報時收合跨期退款明細。
@@ -69,12 +125,36 @@ export function ReportsPage() {
   const handleReload = useCallback(async () => {
     await Promise.all([reload(), reloadCross()]);
   }, [reload, reloadCross]);
-  const orderExportParams = useMemo(
-    () => ({
+  const orderExportParams = useMemo((): OrderSearchParams => {
+    const storeName = selectionQuery(storeSelection);
+    const paymentMethod = selectionQuery(paymentSelection) as PaymentMethodType[] | undefined;
+    const cashierId = selectionQuery(cashierSelection);
+    return {
       ...(isMonthly ? (monthQuery(selectedMonth) ?? {}) : (businessDateQuery(selectedDate) ?? {})),
-      storeName: reportStoreName(storeFilter),
+      ...(storeName ? { storeName } : {}),
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(cashierId ? { cashierId } : {}),
+    };
+  }, [isMonthly, selectedDate, selectedMonth, storeSelection, paymentSelection, cashierSelection]);
+
+  const pointsExportMeta = useMemo(
+    () => ({
+      periodKind: (isPointsMonthly ? 'month' : 'day') as 'day' | 'month',
+      periodLabel,
+      storeLabel: exportFilterLabel(storeSelection, storeOptions, '所有門市'),
+      paymentLabel: exportFilterLabel(paymentSelection, paymentOptions, '所有付款方式'),
+      cashierLabel: exportFilterLabel(cashierSelection, cashierOptions, '所有收銀員'),
     }),
-    [isMonthly, selectedDate, selectedMonth, storeFilter]
+    [
+      isPointsMonthly,
+      periodLabel,
+      storeSelection,
+      storeOptions,
+      paymentSelection,
+      paymentOptions,
+      cashierSelection,
+      cashierOptions,
+    ],
   );
 
   return (
@@ -83,14 +163,14 @@ export function ReportsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/80 pb-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-            {isMonthly ? '營運月報表' : '營運日報表'}
+            營運報表
           </h1>
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5" data-testid="report-period-tabs">
             <button
               type="button"
               onClick={() => setReportTab('daily')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                !isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'daily' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               日報表
@@ -99,29 +179,74 @@ export function ReportsPage() {
               type="button"
               onClick={() => setReportTab('monthly')}
               className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
-                isMonthly ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+                reportTab === 'monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               月報表
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換日報表
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTab('points-monthly')}
+              className={`rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                reportTab === 'points-monthly' ? 'bg-cyan-500 text-zinc-950 font-bold' : 'text-zinc-300 hover:text-zinc-100'
+              }`}
+            >
+              點數兌換月報表
             </button>
           </div>
         </div>
 
         {/* 重新整理按鈕 */}
         <div className="flex items-center gap-1.5">
-          <ExportCsvButton
-            label="匯出明細"
-            path="/checkout/orders/export"
-            params={orderExportParams}
-            fallbackFilename="orders.csv"
-            testId="export-orders"
-            className="flex items-center gap-1 text-xs px-2.5 py-1"
-          />
-          {isMonthly ? (
+          {isPoints ? (
+            <ExportCsvButton
+              label="匯出明細"
+              fallbackFilename={pointsRedemptionDetailFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={async () => {
+                const orders = await checkoutService.getOrderHistory(orderExportParams);
+                downloadPointsRedemptionDetailCsv(orders, pointsExportMeta);
+              }}
+              testId="export-points-detail"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : (
+            <ExportCsvButton
+              label="匯出明細"
+              path="/checkout/orders/export"
+              params={orderExportParams}
+              fallbackFilename="orders.csv"
+              testId="export-orders"
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          )}
+          {isPoints ? (
+            <ExportCsvButton
+              label={isPointsMonthly ? '匯出月報' : '匯出日報'}
+              fallbackFilename={pointsRedemptionExportFilename(
+                pointsExportMeta.periodKind,
+                pointsExportMeta.periodLabel,
+              )}
+              onExport={() => downloadPointsRedemptionCsv(summary.pointsRedemption, pointsExportMeta)}
+              testId={isPointsMonthly ? 'export-points-monthly-report' : 'export-points-daily-report'}
+              className="flex items-center gap-1 text-xs px-2.5 py-1"
+            />
+          ) : isMonthly ? (
             <ExportCsvButton
               label="匯出月報"
               path="/checkout/reports/monthly/export"
-              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              params={orderExportParams}
               fallbackFilename="monthly-report.csv"
               testId="export-monthly-report"
               className="flex items-center gap-1 text-xs px-2.5 py-1"
@@ -130,7 +255,7 @@ export function ReportsPage() {
             <ExportCsvButton
               label="匯出日報"
               path="/checkout/reports/daily/export"
-              params={{ ...orderExportParams, paymentMethod: selectedPaymentMethod }}
+              params={orderExportParams}
               fallbackFilename="daily-report.csv"
               testId="export-daily-report"
               className="flex items-center gap-1 text-xs px-2.5 py-1"
@@ -149,20 +274,17 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {/* 篩選：門市與日期同一列可換行；門市與付款列在報表頁改換行，不用橫向捲動。 */}
+      {/* 篩選：門市、付款、收銀員各一列，選項換行，不用橫向捲動。 */}
       <div className="shrink-0 space-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2 py-1 shadow-md">
         <div className="grid grid-cols-1 items-stretch gap-y-1.5 lg:grid-cols-[minmax(0,1fr)_auto]" data-testid="report-store-period-filters">
           <div className="min-w-0 max-w-full" data-testid="report-store-filter-group">
-            <StoreFilterTabs
+            <ReportMultiFilter
               testId="report-store-tabs"
-              size="sm"
-              wrap
-              tabs={storeButtons}
-              activeKey={reportStoreKey(storeFilter)}
-              onSelect={(key) => {
-                const button = storeButtons.find((row) => row.key === key);
-                if (button) setStoreFilter(button.filter);
-              }}
+              title="門市篩選："
+              allLabel="所有門市"
+              options={storeOptions}
+              selection={storeSelection}
+              onChange={setStoreSelection}
             />
           </div>
           {isMonthly ? (
@@ -195,8 +317,7 @@ export function ReportsPage() {
               <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-zinc-400">
                 結算日期：
               </span>
-              <input
-                type="date"
+              <YmdDateInput
                 value={selectedDate}
                 onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                 className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-mono text-zinc-100 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -249,29 +370,23 @@ export function ReportsPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" data-testid="report-payment-tabs">
-          <span className="text-xs font-semibold text-zinc-400 shrink-0 whitespace-nowrap flex items-center gap-1">
-            付款篩選：
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {PAYMENT_METHOD_OPTIONS.map((option) => {
-              const isSelected = selectedPaymentMethod === option.type;
-              return (
-                <button
-                  key={option.type}
-                  onClick={() => setSelectedPaymentMethod(option.type)}
-                  className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-medium transition-all ${
-                    isSelected
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50 shadow-sm font-semibold'
-                      : 'bg-zinc-950/80 text-zinc-400 border border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
-                  }`}
-                >
-                  <span>{option.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ReportMultiFilter
+          testId="report-payment-tabs"
+          title="付款篩選："
+          allLabel="所有付款方式"
+          options={paymentOptions}
+          selection={paymentSelection}
+          onChange={setPaymentSelection}
+        />
+
+        <ReportMultiFilter
+          testId="report-cashier-tabs"
+          title="收銀員篩選："
+          allLabel="所有收銀員"
+          options={cashierOptions}
+          selection={cashierSelection}
+          onChange={setCashierSelection}
+        />
       </div>
 
       {/* 載入中狀態 */}
@@ -283,27 +398,37 @@ export function ReportsPage() {
       ) : (
         /* 結帳明細表格與最末行總計 */
         <div className="flex min-h-0 flex-1 flex-col">
-          <DailyReportTable
-            orders={summary.orders}
-            summary={summary}
-            selectedDate={periodLabel}
-            periodKind={isMonthly ? 'month' : 'day'}
-            selectedPaymentMethod={selectedPaymentMethod}
-            availableDates={availableDatesWithOrders}
-            onSelectDate={setSelectedDate}
-            showStoreColumn={allStores}
-            storeNames={storeNames}
-            onOrderUpdated={handleOrderUpdated}
-            pageTotal={pageTotal}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            loadMoreFailed={loadMoreFailed}
-            onLoadMore={loadMore}
-          />
+          {isPoints ? (
+            <PointsRedemptionScreen
+              report={summary.pointsRedemption}
+              periodKind={isPointsMonthly ? 'month' : 'day'}
+              periodLabel={periodLabel}
+            />
+          ) : (
+            <DailyReportTable
+              orders={summary.orders}
+              summary={summary}
+              selectedDate={periodLabel}
+              periodKind={isMonthly ? 'month' : 'day'}
+              selectedPaymentMethod={paymentSelection.kind === 'all' ? 'all' : 'filtered'}
+              availableDates={availableDatesWithOrders}
+              onSelectDate={setSelectedDate}
+              showStoreColumn={showsStoreColumn(storeSelection)}
+              cashierLabels={cashierLabels}
+              storeNames={storeNames}
+              onOrderUpdated={handleOrderUpdated}
+              onOpenPoints={() => setReportTab(reportTab === 'monthly' ? 'points-monthly' : 'points')}
+              pageTotal={pageTotal}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              loadMoreFailed={loadMoreFailed}
+              onLoadMore={loadMore}
+            />
+          )}
         </div>
       )}
 
-      {!isLoading && hasCrossRefunds && crossSummary && (
+      {!isLoading && !isPoints && hasCrossRefunds && crossSummary && (
         <CrossPeriodRefundsPanel
           periodKind={isMonthly ? 'month' : 'day'}
           summary={crossSummary}
@@ -318,7 +443,7 @@ export function ReportsPage() {
           loadMoreFailed={crossList.loadMoreFailed}
           onLoadMore={crossList.loadMore}
           onRetry={reloadCross}
-          showStoreColumn={allStores}
+          showStoreColumn={showsStoreColumn(storeSelection)}
           storeNames={storeNames}
           onOrderUpdated={handleOrderUpdated}
         />

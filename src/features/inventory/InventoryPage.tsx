@@ -12,7 +12,7 @@ import { ProductEditModal } from './components/ProductEditModal';
 import { InventoryLogsView } from './components/InventoryLogsView';
 import type { Product, ProductSearchParams, ProductStatusFilter } from '@/types/product';
 import { Button } from '@/components/common/Button';
-import { BarcodeTextSearchInput } from '@/components/common/BarcodeTextSearchInput';
+import { BarcodeTextSearchInput, type DualSearchMode } from '@/components/common/BarcodeTextSearchInput';
 import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { useUiStore } from '@/store/uiStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -41,10 +41,10 @@ export type StockFilterType =
 const STOCK_FILTER_OPTIONS: { value: StockFilterType; label: string }[] = [
   { value: 'ALL', label: '全部庫存狀況' },
   { value: 'STORE_LOW', label: '⚠️ 門市低庫存 (≤ 2)' },
-  { value: 'STORE_OUT', label: '🚫 門市缺貨 (= 0)' },
+  { value: 'STORE_OUT', label: '🚫 門市缺貨 (≤ 0)' },
   { value: 'STORE_HAS_STOCK', label: '門市有現貨 (> 0)' },
   { value: 'TOTAL_LOW', label: '⚠️ 全據點低庫存 (≤ 2)' },
-  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (= 0)' },
+  { value: 'TOTAL_OUT', label: '🚫 全據點缺貨 (≤ 0)' },
   { value: 'HAS_STOCK', label: '任一據點有現貨 (> 0)' },
 ];
 
@@ -60,11 +60,11 @@ export function stockFilterParams(filter: StockFilterType): ProductSearchParams 
     case 'STORE_LOW':
       return { loginStoreQuantityMax: 2 };
     case 'STORE_OUT':
-      return { loginStoreQuantityMin: 0, loginStoreQuantityMax: 0 };
+      return { loginStoreQuantityMax: 0 };
     case 'TOTAL_LOW':
       return { totalInventoryMax: 2 };
     case 'TOTAL_OUT':
-      return { totalInventoryMin: 0, totalInventoryMax: 0 };
+      return { totalInventoryMax: 0 };
     case 'STORE_HAS_STOCK':
       return { loginStoreQuantityMin: 1 };
     case 'HAS_STOCK':
@@ -87,7 +87,7 @@ export function InventoryPage() {
     [stockFilter, statusFilter]
   );
   // 表頭門市按鈕：全部商品，再加上全商品門市與限定商品門市。所選門市決定商品清單、地點欄位順序、
-  // 可售／退貨欄位、未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
+  // 未販售標示與門市低庫存篩選；全部商品時這些都看登入門市。所有店員都可以切換。
   const loginStoreName = useSessionStore((state) => state.storeName).trim();
   const { stores } = useStoreChoices();
   const [storeFilter, setStoreFilter] = useState<InventoryStoreFilter>(() => defaultStoreFilter(loginStoreName));
@@ -108,6 +108,8 @@ export function InventoryPage() {
   const {
     keyword,
     setKeyword,
+    searchMode,
+    setSearchMode,
     appliedFilters,
     products,
     total,
@@ -130,16 +132,27 @@ export function InventoryPage() {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState('');
+  const [createPrefillMode, setCreatePrefillMode] = useState<DualSearchMode | null>(null);
   const pendingCreate = useUiStore((s) => s.isProductCreateModalOpen);
   const pendingKeyword = useUiStore((s) => s.productCreateKeyword);
+  const pendingMode = useUiStore((s) => s.productCreateMode);
   const closeProductCreateModal = useUiStore((s) => s.closeProductCreateModal);
+  // 異動紀錄的搜尋關鍵字與模式留在這一層：子分頁卸載後再進來，兩者一起還原。
+  // 若是帶著預填跳進來（例如匯入單），第一幀就用那個模式，不要先畫成條碼再改。
+  const [logKeyword, setLogKeyword] = useState(
+    () => useUiStore.getState().inventoryLogSearch?.keyword ?? ''
+  );
+  const [logSearchMode, setLogSearchMode] = useState<DualSearchMode>(
+    () => useUiStore.getState().inventoryLogSearch?.mode ?? 'barcode'
+  );
 
   useEffect(() => {
     if (!pendingCreate) return;
     setCreatePrefill(pendingKeyword);
+    setCreatePrefillMode(pendingMode);
     setIsCreateModalOpen(true);
     closeProductCreateModal();
-  }, [pendingCreate, pendingKeyword, closeProductCreateModal]);
+  }, [pendingCreate, pendingKeyword, pendingMode, closeProductCreateModal]);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
   const [isMoveAllModalOpen, setIsMoveAllModalOpen] = useState(false);
 
@@ -204,7 +217,15 @@ export function InventoryPage() {
       </div>
 
       {inventorySubTab === 'logs' ? (
-        <InventoryLogsView enabled={inventorySubTab === 'logs'} />
+        <InventoryLogsView
+          enabled={inventorySubTab === 'logs'}
+          persistedSearch={{
+            keyword: logKeyword,
+            mode: logSearchMode,
+            setKeyword: setLogKeyword,
+            setMode: setLogSearchMode,
+          }}
+        />
       ) : (
         <>
           {/* 頂部搜尋列、庫存條件過濾選單與功能操作列 */}
@@ -213,9 +234,11 @@ export function InventoryPage() {
               {/* 1. 條碼 / 文字搜尋切換框 */}
               <div className="relative flex-1 min-w-[180px]">
                 <BarcodeTextSearchInput
+                  mode={searchMode}
+                  onModeChange={setSearchMode}
                   value={keyword}
                   onChange={setKeyword}
-                  barcodePlaceholder="掃描或輸入數字條碼..."
+                  barcodePlaceholder="掃描或輸入條碼..."
                   textPlaceholder="搜尋貨號 / 車型品名 / 廠牌..."
                   inputClassName="rounded-xl py-2 text-sm"
                 />
@@ -289,6 +312,7 @@ export function InventoryPage() {
                 size="sm"
                 onClick={() => {
                   setCreatePrefill('');
+                  setCreatePrefillMode(null);
                   setIsCreateModalOpen(true);
                 }}
                 className="flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-semibold border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40"
@@ -361,6 +385,7 @@ export function InventoryPage() {
           <CreateProductModal
             open={isCreateModalOpen}
             initialKeyword={createPrefill}
+            initialMode={createPrefillMode ?? undefined}
             onClose={() => setIsCreateModalOpen(false)}
             onSuccess={handleCreateProductSuccess}
           />

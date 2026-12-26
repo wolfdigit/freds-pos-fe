@@ -45,7 +45,7 @@ export function storeFilterScope(filter: InventoryStoreFilter, loginStoreName: s
 }
 
 /**
- * 地點欄位、本門市可售／退貨、未販售標示、門市低庫存篩選以哪間門市為準：
+ * 地點欄位、未販售標示、門市低庫存篩選以哪間門市為準：
  * 選門市時是那間；全部商品時是登入門市（沒有時 null）。
  */
 export function focusStoreName(filter: InventoryStoreFilter, loginStoreName: string): string | null {

@@ -46,6 +46,55 @@ const LOCATIONS_WITH_OVERLAP: InventoryLocationDto[] = [
   },
 ];
 
+describe('CreateProductModal search prefill', () => {
+  beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(locationService, 'getLocations').mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('seeds the barcode field for barcode mode and strips non-ASCII', async () => {
+    render(
+      <CreateProductModal
+        open
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        initialKeyword="ABC-12/3中文"
+        initialMode="barcode"
+      />
+    );
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('ABC-12/3');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('');
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('');
+  });
+
+  it('seeds name and SKU for text mode, including a letter-containing SKU', async () => {
+    const { rerender } = render(
+      <CreateProductModal open onClose={vi.fn()} onSuccess={vi.fn()} initialKeyword="AA-100" initialMode="text" />
+    );
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('AA-100');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('AA-100');
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('');
+
+    rerender(
+      <CreateProductModal
+        open
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        initialKeyword="Skyline R34"
+        initialMode="text"
+      />
+    );
+    expect(screen.getByLabelText(/商品品名/)).toHaveValue('Skyline R34');
+    expect(screen.getByLabelText(/商品貨號/)).toHaveValue('');
+    expect(screen.getByLabelText(/國際條碼/)).toHaveValue('');
+  });
+});
+
 describe('CreateProductModal featured initial stock locations', () => {
   beforeEach(() => {
     useToastStore.setState({ toasts: [] });
@@ -187,24 +236,43 @@ describe('CreateProductModal featured initial stock locations', () => {
     expect(name.closest('div')).toHaveClass('min-w-0');
   });
 
-  it('restricts barcode input to digits only, normalizes full-width digits, and warns on non-digit / IME input', async () => {
+  it('accepts letters and symbols, strips IME / full-width paste, and submits the ASCII barcode', async () => {
     render(<CreateProductModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
     const barcodeInput = screen.getByLabelText(/國際條碼/) as HTMLInputElement;
-    expect(barcodeInput).toHaveAttribute('inputmode', 'numeric');
+    expect(barcodeInput).toHaveAttribute('inputmode', 'text');
+    expect(barcodeInput).not.toHaveAttribute('pattern');
+    expect(barcodeInput).toHaveAttribute('autocapitalize', 'off');
+    expect(barcodeInput).toHaveAttribute('spellcheck', 'false');
 
-    // 輸入夾雜英文或注音符號時，自動過濾為純數字並顯示提示
+    fireEvent.change(barcodeInput, { target: { value: '  AbC-12/3 .#  ' } });
+    expect(barcodeInput.value).toBe('  AbC-12/3 .#  ');
+    expect(screen.queryByText(/中文與全形字不會寫入/)).not.toBeInTheDocument();
+
     fireEvent.change(barcodeInput, { target: { value: '471abcㄅㄆ123' } });
-    expect(barcodeInput.value).toBe('471123');
-    expect(screen.getByText(/僅允許輸入數字，請切換至英數輸入法/)).toBeInTheDocument();
+    expect(barcodeInput.value).toBe('471abc123');
+    expect(screen.getByText(/中文與全形字不會寫入/)).toBeInTheDocument();
 
-    // 輸入正常半形數字時，提示自動消失
-    fireEvent.change(barcodeInput, { target: { value: '4711239' } });
-    expect(barcodeInput.value).toBe('4711239');
-    expect(screen.queryByText(/僅允許輸入數字，請切換至英數輸入法/)).not.toBeInTheDocument();
+    fireEvent.change(barcodeInput, { target: { value: '471abc1239' } });
+    expect(barcodeInput.value).toBe('471abc1239');
+    expect(screen.queryByText(/中文與全形字不會寫入/)).not.toBeInTheDocument();
 
-    // 全形數字自動轉半形，同時提示切換英數輸入法
+    fireEvent.compositionStart(barcodeInput);
+    fireEvent.change(barcodeInput, { target: { value: '471abc1239ㄅㄆ' } });
+    fireEvent.compositionEnd(barcodeInput, { currentTarget: { value: '471abc1239中' } });
+    expect(barcodeInput.value).toBe('471abc1239');
+
     fireEvent.change(barcodeInput, { target: { value: '４９８１９３２' } });
-    expect(barcodeInput.value).toBe('4981932');
-    expect(screen.getByText(/僅允許輸入數字，請切換至英數輸入法/)).toBeInTheDocument();
+    expect(barcodeInput.value).toBe('');
+    expect(screen.getByText(/中文與全形字不會寫入/)).toBeInTheDocument();
+
+    fireEvent.change(barcodeInput, { target: { value: '  ABC-12/3  ' } });
+    fireEvent.change(screen.getByLabelText(/商品廠牌/), { target: { value: 'AutoArt' } });
+    fireEvent.change(screen.getByLabelText(/商品貨號/), { target: { value: 'AA-100' } });
+    fireEvent.change(screen.getByLabelText(/商品品名/), { target: { value: 'Skyline R34' } });
+    fireEvent.change(screen.getByLabelText(/建議售價/), { target: { value: '630' } });
+    fireEvent.click(screen.getByRole('button', { name: '確認建檔' }));
+    await waitFor(() =>
+      expect(productService.createProduct).toHaveBeenCalledWith(expect.objectContaining({ barcode: 'ABC-12/3' }))
+    );
   });
 });

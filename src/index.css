@@ -244,3 +244,17 @@ body {
 .inventory-log-hscrollbar-thumb:active {
   background: #d4d4d8;
 }
+
+/* 日期文字改由 YmdDateInput 疊上 yyyy-mm-dd；日曆按鈕保留。 */
+.ymd-date::-webkit-datetime-edit,
+.ymd-date::-webkit-datetime-edit-fields-wrapper,
+.ymd-date::-webkit-datetime-edit-text,
+.ymd-date::-webkit-datetime-edit-year-field,
+.ymd-date::-webkit-datetime-edit-month-field,
+.ymd-date::-webkit-datetime-edit-day-field,
+.ymd-date::-webkit-datetime-edit-hour-field,
+.ymd-date::-webkit-datetime-edit-minute-field,
+.ymd-date::-webkit-datetime-edit-second-field,
+.ymd-date::-webkit-datetime-edit-ampm-field {
+  color: transparent;
+}

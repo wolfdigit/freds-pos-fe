@@ -53,7 +53,7 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
   const { items, attachedCustomer, shippingFee, orderNote, clearCart } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
 
-  const submitCheckout = async (payments: PaymentTender[], options?: { businessDate?: string }) => {
+  const submitCheckout = async (payments: PaymentTender[], options?: { businessDate?: string; attributedBranchId?: string }) => {
     // 檢查退貨數量限制
     const overReturnItem = items.find(
       (i) => i.quantity < 0 && i.maxReturnableQty !== undefined && Math.abs(i.quantity) > i.maxReturnableQty

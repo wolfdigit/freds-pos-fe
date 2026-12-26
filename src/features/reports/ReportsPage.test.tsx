@@ -39,7 +39,7 @@ describe('ReportsPage store buttons', () => {
     useUiStore.setState({ reportsSubTab: 'daily' });
   });
 
-  it('lists the login store, other stores, then 所有門市總計, and adds a store column only for all stores', async () => {
+  it('puts 所有門市 first, starts on the login store, and shows the store column until only one store stays on', async () => {
     useSessionStore.setState({ storeName: '奇可門市' });
     vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('台南快閃店'), store('奇可門市')]);
     const { daily } = stubDailyReportApis([
@@ -52,22 +52,65 @@ describe('ReportsPage store buttons', () => {
     const tabs = screen.getByTestId('report-store-tabs');
     await waitFor(() =>
       expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '所有門市',
         '奇可門市',
         '台南快閃店',
-        '所有門市總計',
       ])
     );
+    // 預設只選登入門市。
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
     await screen.findByText('SO-a');
     expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull();
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
+    expect(screen.queryByText('SO-b')).toBeNull();
 
-    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市總計' }));
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
     await screen.findByText('SO-b');
-    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
+    expect(daily).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeName: expect.anything() }));
     // 對不到現有門市的舊訂單門市留空，不顯示 branchName / branchId。
     expect(screen.getAllByTestId('report-order-store').map((cell) => cell.textContent).sort()).toEqual(['', '台南快閃店', '奇可門市']);
     expect(screen.queryByText(/台北旗艦店|branch-store/)).toBeNull();
+
+    // 「所有門市」已全選時再按不會變成全空。
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有門市' }));
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('SO-b')).toBeInTheDocument();
+
+    // 全選時按奇可門市，改成只選奇可門市。
+    fireEvent.click(within(tabs).getByRole('button', { name: '奇可門市' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('SO-a')).toBeInTheDocument();
+    expect(screen.queryByText('SO-b')).toBeNull();
+
+    // 只有兩間門市：再加上台南快閃店就等於全選。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await screen.findByText('SO-b');
+    expect(screen.getByRole('columnheader', { name: '門市' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 全選時按台南快閃店，改成只選台南快閃店。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
+    expect(within(tabs).getByRole('button', { name: '台南快閃店' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: '奇可門市' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('SO-a')).toBeNull();
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    // 取消最後一個時回到全選，不會變成全空。
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await screen.findByText('SO-a');
+    expect(within(tabs).getByRole('button', { name: '所有門市' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    fireEvent.click(within(tabs).getByRole('button', { name: '台南快閃店' }));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: '門市' })).toBeNull());
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
 
     const rowOf = (orderNumber: string) => screen.getByText(orderNumber).closest('tr') as HTMLElement;
     fireEvent.click(within(rowOf('SO-b')).getByRole('button', { name: '查看明細' }));
@@ -136,22 +179,19 @@ describe('ReportsPage 點數折抵', () => {
     render(<ReportsPage />);
     await screen.findByText('SO-points');
 
-    // 摘要列：先點數折抵再折讓（400 元點數折抵後再改成 0 → 實收 0，點數 360、折讓 40）
-    const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
-    const stripLabels = [...strip.querySelectorAll('.text-zinc-400')].map((el) => el.textContent);
-    expect(stripLabels.indexOf('點數折抵')).toBeGreaterThanOrEqual(0);
-    expect(stripLabels.indexOf('點數折抵')).toBeLessThan(stripLabels.indexOf('折讓'));
-    expect(within(strip).getByText('NT$ 360')).toBeInTheDocument();
-    expect(within(strip).getByText('NT$ 40')).toBeInTheDocument();
-    expect(within(strip).queryByText(/^-NT\$/)).toBeNull();
-
     const orderRow = screen.getByText('SO-points').closest('tr') as HTMLElement;
-    const orderAddons = [...orderRow.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(orderAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    expect(within(orderRow).getByText('點數折抵').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(orderRow).getByText('點數折抵').parentElement).toHaveTextContent('點數折抵 NT$ 360');
+    expect(within(orderRow).getByText('折讓').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(orderRow).getByText('折讓').parentElement).toHaveTextContent('折讓 NT$ 40');
 
-    const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
-    const totalAddons = [...totals.querySelectorAll('.text-amber-400')].map((el) => el.textContent);
-    expect(totalAddons).toEqual(['點數折抵 NT$ 360', '折讓 NT$ 40']);
+    const totals = screen.getByTestId('report-settlement');
+    expect(within(totals).getByText('總營業額').nextElementSibling).toHaveClass('text-cyan-300');
+    expect(within(totals).queryByText(/實收淨額/)).toBeNull();
+    expect(within(totals).getByText('點數折抵').nextElementSibling).toHaveClass('text-amber-400');
+    expect(within(totals).getByText('點數折抵').parentElement).toHaveTextContent('點數折抵 NT$ 360');
+    expect(within(totals).getByText('折讓').nextElementSibling).toHaveClass('text-amber-400');
+    expect(within(totals).getByText('折讓').parentElement).toHaveTextContent('折讓 NT$ 40');
   });
 
   it('shows a net markup day as 折讓 −NT$ 40 instead of 0', async () => {
@@ -193,16 +233,18 @@ describe('ReportsPage 點數折抵', () => {
     render(<ReportsPage />);
     await screen.findByText('SO-markup');
 
-    const strip = screen.getByText('營業額').parentElement?.parentElement as HTMLElement;
-    expect(within(strip).getByText('−NT$ 40')).toBeInTheDocument();
-
     const orderRow = screen.getByText('SO-markup').closest('tr') as HTMLElement;
-    expect(within(orderRow).getByText('折讓 −NT$ 40')).toBeInTheDocument();
+    expect(within(orderRow).getByText('折讓').parentElement).toHaveTextContent('折讓 −NT$ 40');
+    expect(within(orderRow).getByText('−NT$ 40')).toHaveClass('text-cyan-300');
     expect(within(orderRow).queryByText(/點數折抵/)).toBeNull();
 
-    const totals = screen.getByText('當日結算總計').closest('tr') as HTMLElement;
-    expect(within(totals).getByText('折讓 −NT$ 40')).toBeInTheDocument();
-    expect(within(totals).queryByText(/點數折抵/)).toBeNull();
+    const totals = screen.getByTestId('report-settlement');
+    expect(within(totals).getByText('折讓').parentElement).toHaveTextContent('折讓 −NT$ 40');
+    expect(within(totals).getByText('−NT$ 40')).toHaveClass('text-amber-400');
+    expect(within(totals).getByTestId('points-discount-footer-link')).toHaveTextContent('點數折抵 NT$ 0');
+    fireEvent.click(within(totals).getByTestId('points-discount-footer-link'));
+    expect(await screen.findByTestId('points-redemption-report')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
   });
 });
 
@@ -228,19 +270,20 @@ describe('ReportsPage 月報表', () => {
 
     render(<ReportsPage />);
     await screen.findByText('SO-m1');
-    expect(screen.getByRole('heading', { name: '營運日報表' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(daily).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
     await waitFor(() => expect(monthly).toHaveBeenCalled());
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
-    expect(screen.getByText('當月結算總計')).toBeInTheDocument();
-    expect(screen.getByText('報表月份：')).toBeInTheDocument();
-    expect(screen.getByText(taipeiMonth(), { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
+    expect(screen.getByText('明細清單')).toBeInTheDocument();
+    expect(screen.getByTestId('report-settlement')).toHaveTextContent(taipeiMonth());
     expect(screen.getByRole('button', { name: '選擇結算月份' })).toHaveTextContent(taipeiMonth());
     expect(document.querySelector('input[type="month"]')).toBeNull();
-    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市' }));
-    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), storeName: '奇可門市', page: 1 }));
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth() }));
+    expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
+    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ month: taipeiMonth(), page: 1 }));
+    expect(pages).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
     expect(screen.getByText('SO-m1')).toBeInTheDocument();
     expect(screen.queryByText('SO-m0')).toBeNull();
     expect(screen.getByTestId('export-monthly-report')).toBeInTheDocument();
@@ -302,9 +345,213 @@ describe('ReportsPage 月報表', () => {
     expect(screen.queryByText('結帳紀錄與收支加總')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '月報表' }));
-    expect(await screen.findByRole('heading', { name: '營運月報表' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
     expect(screen.queryByTestId('report-filter-divider')).toBeNull();
     expect(screen.getByTestId('report-store-period-filters').className).toContain('lg:grid-cols-[minmax(0,1fr)_auto]');
     expect(screen.getByTestId('report-period-filter-group')).toHaveTextContent('結算月份');
+  });
+});
+
+describe('ReportsPage cashier buttons', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  it('shows a display name when set, otherwise the email, and keeps only that cashier', async () => {
+    useSessionStore.setState({ storeName: '奇可門市' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    vi.spyOn(systemService, 'listCashierChoices').mockResolvedValue([
+      { id: 'acct-b', email: 'clerk@example.com', name: '   ' },
+      { id: 'acct-a', email: 'cashier@example.com', name: '店長' },
+    ]);
+    const mine = order('a', '奇可門市');
+    const theirs = { ...order('b', '奇可門市'), cashierId: 'acct-b' };
+    const { daily, monthly } = stubDailyReportApis([mine, theirs]);
+
+    render(<ReportsPage />);
+    const tabs = screen.getByTestId('report-cashier-tabs');
+    await waitFor(() =>
+      expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '所有收銀員',
+        '店長',
+        'clerk@example.com',
+      ])
+    );
+    expect(within(tabs).getByRole('button', { name: '所有收銀員' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByText('SO-a');
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+
+    // 全選時按「所有收銀員」不會變成全空。
+    fireEvent.click(within(tabs).getByRole('button', { name: '所有收銀員' }));
+    expect(within(tabs).getByRole('button', { name: 'clerk@example.com' })).toHaveAttribute('aria-pressed', 'true');
+    // 全選時按某一個收銀員，改成只選那一個。
+    fireEvent.click(within(tabs).getByRole('button', { name: 'clerk@example.com' }));
+    await waitFor(() => expect(screen.queryByText('SO-a')).toBeNull());
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] }));
+    expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ storeName: ['奇可門市'] }));
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    await waitFor(() => expect(monthly).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: ['acct-b'] })));
+    expect(screen.queryByText('SO-a')).toBeNull();
+    expect(screen.getByText('SO-b')).toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage 點數兌換報表', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useSessionStore.setState({ storeName: '' });
+    useUiStore.setState({ reportsSubTab: 'daily' });
+  });
+
+  function redeemed(id: string, items: CheckoutOrder['items'], totalAmount: number): CheckoutOrder {
+    const createdAt = new Date().toISOString();
+    return {
+      id,
+      orderNumber: `SO-${id}`,
+      cashierId: 'acct-1',
+      cashierName: '店員甲',
+      status: totalAmount < 0 ? 'refunded' : 'completed',
+      items,
+      itemsSubtotal: totalAmount,
+      discountAmount: 0,
+      shippingFee: 0,
+      totalAmount,
+      payments: [{ type: 'cash', name: totalAmount < 0 ? '現金退款' : '現金', amount: totalAmount }],
+      branchId: '奇可門市',
+      branchName: '奇可門市',
+      createdAt,
+      updatedAt: createdAt,
+    };
+  }
+
+  it('keeps redemptions and returns on their own screens, and the points total opens that screen', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('sale', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: 2,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: 280,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], 280),
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-sale');
+    const tabs = screen.getByTestId('report-period-tabs');
+    expect(within(tabs).getByRole('button', { name: '日報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '月報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換日報表' })).toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: '點數兌換月報表' })).toBeInTheDocument();
+    expect(screen.queryByTestId('points-period-tabs')).toBeNull();
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+
+    // 全選時按某一付款方式會改成「只選那一個」；用非現金篩掉示範訂單，確認點數連結會保留篩選。
+    fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' }));
+    await waitFor(() => expect(screen.queryByText('SO-sale')).toBeNull());
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
+    expect(await screen.findByTestId('points-redemption-report')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: 'LINE Pay' })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('input[type="date"]')).not.toBeNull();
+
+    fireEvent.click(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: '所有付款方式' }));
+    await waitFor(() => expect(screen.getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2'));
+    const section = screen.getByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-redeemed-quantity')).toHaveTextContent('2');
+    expect(within(section).getByTestId('points-redemption-redeemed-discount')).toHaveTextContent('NT$ 720');
+    expect(within(section).getByTestId('points-redemption-returned-quantity')).toHaveTextContent('退1');
+    expect(within(section).getByTestId('points-redemption-returned-discount')).toHaveTextContent('−NT$ 360');
+    const rows = within(section).getAllByTestId('points-redemption-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('2');
+    expect(rows[0].textContent).toContain('NT$ 720');
+    expect(rows[1].textContent).toContain('退1');
+    expect(rows[1].textContent).toContain('−NT$ 360');
+    expect(screen.queryByText(/prd-hidden/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換月報表' }));
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+    expect(within(screen.getByTestId('points-redemption-report')).getAllByTestId('points-redemption-row')).toHaveLength(2);
+    expect(within(screen.getByTestId('report-payment-tabs')).getByRole('button', { name: '所有付款方式' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: '日報表' }));
+    expect(await screen.findByText('SO-sale')).toBeInTheDocument();
+    expect(screen.queryByTestId('points-redemption-report')).toBeNull();
+  });
+
+  it('opens the monthly points report from a zero 點數折抵 total', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([]);
+
+    render(<ReportsPage />);
+    expect(await screen.findByText(/查無符合條件的結帳紀錄/)).toBeInTheDocument();
+    expect(screen.getByTestId('points-discount-footer-link')).toHaveTextContent('點數折抵 NT$ 0');
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
+    expect(await screen.findByText('當日沒有點數兌換')).toBeInTheDocument();
+    expect(screen.getByTestId('points-redemption-returned-quantity')).toHaveTextContent('0');
+
+    fireEvent.click(screen.getByRole('button', { name: '月報表' }));
+    expect(await screen.findByRole('button', { name: '選擇結算月份' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '營運報表' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('points-discount-footer-link'));
+    expect(await screen.findByText('當月沒有點數兌換')).toBeInTheDocument();
+  });
+
+  it('shows a return-only day as 退1 and does not crash when pointsRedemption is missing', async () => {
+    useSessionStore.setState({ storeName: '' });
+    vi.spyOn(systemService, 'listStoreChoices').mockResolvedValue([store('奇可門市')]);
+    stubDailyReportApis([
+      redeemed('ret', [
+        {
+          productId: 'prd-hidden-a',
+          sku: 'SKU-PTS-A',
+          name: '車A',
+          quantity: -1,
+          originalPrice: 500,
+          unitPrice: 140,
+          subtotal: -140,
+          isManualPrice: false,
+          pointsDiscountApplied: true,
+        },
+      ], -140),
+    ]);
+
+    render(<ReportsPage />);
+    await screen.findByText('SO-ret');
+    fireEvent.click(screen.getByRole('button', { name: '點數兌換日報表' }));
+    const section = await screen.findByTestId('points-redemption-report');
+    expect(within(section).getByTestId('points-redemption-row')).toHaveTextContent('退1');
+    expect(screen.queryByText('prd-hidden-a')).toBeNull();
+    expect(screen.queryByText('SO-ret')).toBeNull();
   });
 });

@@ -3,10 +3,12 @@ import { Button } from '@/components/common/Button';
 import { downloadExport, type ExportParams } from '@/services/export/downloadExport';
 
 interface ExportCsvButtonProps {
-  /** Export path, already including `/export`. */
-  path: string;
+  /** Export path, already including `/export`. Required unless `onExport` is set. */
+  path?: string;
   params?: ExportParams;
   fallbackFilename: string;
+  /** 自訂匯出（例如畫面上已載入的點數兌換報表）。有給時就不打 API。 */
+  onExport?: () => void | Promise<void>;
   label?: string;
   testId?: string;
   disabled?: boolean;
@@ -19,6 +21,7 @@ export function ExportCsvButton({
   path,
   params,
   fallbackFilename,
+  onExport,
   label = '匯出 CSV',
   testId,
   disabled,
@@ -30,7 +33,10 @@ export function ExportCsvButton({
   const onClick = () => {
     if (loading || disabled) return;
     setLoading(true);
-    void downloadExport(path, params, fallbackFilename).finally(() => setLoading(false));
+    const run = onExport
+      ? Promise.resolve(onExport())
+      : downloadExport(path ?? '/', params, fallbackFilename);
+    void run.finally(() => setLoading(false));
   };
 
   return (

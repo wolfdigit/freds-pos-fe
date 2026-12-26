@@ -13,6 +13,7 @@ import {
   setProducts,
   setStoredStores,
 } from './storageHelper';
+import { emptyPointsRedemption } from '@/types/report';
 import { mockExportCsv } from '@/services/export/mockExportCsv';
 import { shiftYearMonth, taipeiMonth } from '@/utils/date';
 
@@ -79,6 +80,17 @@ describe('buildReportDemoOrders', () => {
     }
   });
 
+  it('keeps the points sale on the 3rd and attributes the cross-day return back to the 3rd', () => {
+    const orders = buildReportDemoOrders(new Date('2026-12-09T12:00:00+08:00'));
+    const points = orders.filter((order) => order.items.some((item) => item.pointsDiscountApplied && item.sku === 'MGT00895-R'));
+    const sale = points.find((order) => order.items.some((item) => item.quantity > 0));
+    const returned = points.find((order) => order.items.some((item) => item.quantity < 0));
+    expect(sale && taipeiYmd(sale.createdAt)).toBe('2026-12-03');
+    expect(returned?.businessDate).toBe('2026-12-03');
+    expect(returned?.status).toBe('completed');
+    expect(returned?.items.find((item) => item.sku === 'MGT00895-R')?.quantity).toBe(-1);
+  });
+
   it('still includes points, markup, and a return when today is the first of the month', () => {
     const orders = buildReportDemoOrders(new Date('2026-12-01T09:00:00+08:00'));
     const current = orders.filter((order) => order.createdAt.startsWith('2026-11-30') || order.createdAt.startsWith('2026-12-'));
@@ -103,6 +115,9 @@ describe('mock checkout monthly summary and filters', () => {
     ]);
     setProducts([]);
     setOrders(buildReportDemoOrders(NOW));
+    // 報表服務會載入 services，未標版本時 ensureInitialized 會用「今天」重寫訂單。
+    localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+    localStorage.setItem(STORAGE_KEYS.SCHEMA_VERSION, JSON.stringify(CURRENT_SCHEMA_VERSION));
   });
 
   it('totals the current Taipei month, including points, a markup, and a return', async () => {
@@ -113,12 +128,23 @@ describe('mock checkout monthly summary and filters', () => {
     expect(totals.totalPointsDiscountAmount).toBeGreaterThan(0);
     // 加價 70（負折讓）＋換貨換回點數折抵後小計 440（折讓）。
     expect(totals.totalDiscountAmount).toBe(-70 + 440);
+    // 點數兌換明細總折抵與主報表 totalPointsDiscountAmount 一致（換貨負數列不計入點數退貨）。
+    expect(totals.pointsRedemption.totalDiscountAmount).toBe(totals.totalPointsDiscountAmount);
+    expect(totals.pointsRedemption.redeemedQuantity).toBeGreaterThan(0);
+    expect(totals.pointsRedemption.returnedQuantity).toBeLessThan(0);
     expect(totals.totalReturnedQuantity).toBeGreaterThan(0);
     expect(totals.totalReturnOrdersCount).toBeGreaterThan(0);
 
     const previous = await service.getMonthlyReport({ month: shiftYearMonth('2026-12', -1) });
     expect(previous.totalOrdersCount).toBeGreaterThanOrEqual(3);
     expect(previous.totalRevenue).toBeGreaterThan(0);
+    expect(previous.pointsRedemption.items).toEqual([
+      expect.objectContaining({ sku: '18-56801CL16', quantity: 1, discountAmount: 350, isReturn: false }),
+      expect.objectContaining({ sku: 'MGT01100-L', quantity: 1, discountAmount: 360, isReturn: false }),
+    ]);
+    expect(previous.pointsRedemption.redeemedQuantity).toBe(2);
+    expect(previous.pointsRedemption.returnedQuantity).toBe(0);
+    expect(previous.pointsRedemption.totalDiscountAmount).toBe(previous.totalPointsDiscountAmount);
 
     const page = await service.searchOrderPage({ month: '2026-12', page: 1, pageSize: 50 });
     expect(page.total).toBe(totals.totalOrdersCount);
@@ -168,6 +194,68 @@ describe('mock checkout monthly summary and filters', () => {
     expect(previous.total).toBeGreaterThanOrEqual(REPORT_DEMO_PREVIOUS_MONTH_PER_STORE);
     expect(previous.total).toBeGreaterThan(100);
   });
+
+  it('attributes cross-day points return to the original sale business day and keeps redemption total consistent', async () => {
+    const service = new MockCheckoutService();
+    const sale = await service.getDailyReport({ businessDate: '2026-12-03' });
+    expect(sale.pointsRedemption.returnedQuantity).toBe(-1);
+    expect(sale.pointsRedemption.returnedDiscountAmount).toBe(-360);
+    expect(sale.pointsRedemption.totalDiscountAmount).toBe(sale.totalPointsDiscountAmount);
+
+    const today = await service.getDailyReport({ businessDate: '2026-12-07' });
+    // 今天辦理的跨日點數退貨歸回 12/03，換貨負數列不扣點數，所以今天沒有點數退貨列。
+    expect(today.pointsRedemption.returnedQuantity).toBe(0);
+    expect(today.pointsRedemption.totalDiscountAmount).toBe(today.totalPointsDiscountAmount);
+
+    const otherStore = await service.getDailyReport({ businessDate: '2026-12-03', storeName: '線上網購' });
+    expect(otherStore.pointsRedemption).toEqual(emptyPointsRedemption());
+    const otherPay = await service.getDailyReport({ businessDate: '2026-12-03', paymentMethod: 'line_pay' });
+    expect(otherPay.pointsRedemption.items).toEqual([]);
+    expect(otherPay.totalPointsDiscountAmount).toBe(0);
+  });
+
+  it('lists several products, a same-day return, and filterable stores, payments, and cashiers', async () => {
+    const service = new MockCheckoutService();
+    const orders = buildReportDemoOrders(NOW);
+    const pointsOrders = orders.filter((order) => order.items.some((item) => item.pointsDiscountApplied));
+    expect(pointsOrders.length).toBeGreaterThanOrEqual(6);
+    expect(pointsOrders.every((order) => order.orderNumber && order.orderNumber !== order.id)).toBe(true);
+    expect(pointsOrders.every((order) => !order.orderNumber.includes(order.id))).toBe(true);
+    expect(new Set(pointsOrders.map((order) => order.branchId))).toEqual(new Set(['奇可門市', '線上網購']));
+    expect(new Set(pointsOrders.flatMap((order) => order.payments.map((payment) => payment.type))).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(pointsOrders.map((order) => order.cashierId)).has('staff-fay')).toBe(true);
+    expect(new Set(pointsOrders.map((order) => order.cashierId)).has('staff-martin')).toBe(true);
+
+    const sameDay = await service.getDailyReport({ businessDate: '2026-12-05' });
+    expect(sameDay.pointsRedemption.items).toEqual([
+      expect.objectContaining({ sku: 'MGT01100-L', quantity: 2, discountAmount: 720, isReturn: false }),
+      expect.objectContaining({ sku: 'MGT01100-L', quantity: -1, discountAmount: -360, isReturn: true }),
+    ]);
+    expect(sameDay.pointsRedemption.totalDiscountAmount).toBe(sameDay.totalPointsDiscountAmount);
+
+    const web = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '線上網購' });
+    expect(web.pointsRedemption.items.map((row) => row.sku)).toEqual(['18-56801CL16']);
+    expect(web.totalPointsDiscountAmount).toBe(350);
+    const store = await service.getDailyReport({ businessDate: '2026-12-07', storeName: '奇可門市' });
+    expect(store.pointsRedemption.totalDiscountAmount).toBe(store.totalPointsDiscountAmount);
+    expect(store.pointsRedemption.returnedQuantity).toBe(0);
+
+    const line = await service.getDailyReport({ businessDate: '2026-12-07', paymentMethod: 'line_pay' });
+    expect(line.pointsRedemption.items.map((row) => row.sku)).toContain('18-56801CL16');
+    const fay = await service.getDailyReport({ businessDate: '2026-12-05', cashierId: 'staff-fay' });
+    expect(fay.pointsRedemption.items).toEqual([
+      expect.objectContaining({ sku: 'MGT01100-L', quantity: 2, isReturn: false }),
+    ]);
+    const martin = await service.getDailyReport({ businessDate: '2026-12-05', cashierId: 'staff-martin' });
+    expect(martin.pointsRedemption.items).toEqual([
+      expect.objectContaining({ sku: 'MGT01100-L', quantity: -1, isReturn: true }),
+    ]);
+
+    const below = pointsOrders.find((order) => order.note === '示範今日點數折抵（原價未滿 360）');
+    expect(below?.items[0]).toMatchObject({ sku: '18-56801CL16', originalPrice: 350, quantity: 1 });
+    const multi = pointsOrders.find((order) => order.note === '示範點數折抵');
+    expect(multi?.items[0]?.quantity).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe('mock schema reseed for report volume', () => {
@@ -183,7 +271,9 @@ describe('mock schema reseed for report volume', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEMA_VERSION) ?? '')).toBe(CURRENT_SCHEMA_VERSION);
     const orders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS) ?? '[]') as unknown[];
     expect(orders.length).toBeGreaterThanOrEqual(200);
-    expect(CURRENT_SCHEMA_VERSION).toBe('12');
+    expect(CURRENT_SCHEMA_VERSION).toBe('14');
+    const accounts = JSON.parse(localStorage.getItem('FREDS_POS_MOCK_OAUTH_ACCOUNTS') ?? '[]') as { id: string; name: string }[];
+    expect(accounts.map((account) => account.id).sort()).toEqual(['staff-001', 'staff-fay', 'staff-martin']);
   });
 });
 

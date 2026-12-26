@@ -10,16 +10,18 @@ interface CrossPeriodListOptions {
   isMonthly: boolean;
   /** 日報 YYYY-MM-DD／月報 YYYY-MM：辦理日或辦理月。 */
   period: string;
-  storeName?: string;
-  paymentMethod: PaymentMethodType | 'all';
+  storeName?: string | string[];
+  paymentMethod?: PaymentMethodType | PaymentMethodType[] | 'all';
+  cashierId?: string | string[];
 }
 
 /** 跨日／跨月退款明細的查詢條件：辦理日（月）在本期、歸屬營業日在本期外。期別無效時回 null。 */
 export function crossPeriodQuery(
   isMonthly: boolean,
   period: string,
-  storeName: string | undefined,
-  paymentMethod: PaymentMethodType | 'all',
+  storeName: string | string[] | undefined,
+  paymentMethod: PaymentMethodType | PaymentMethodType[] | 'all' | undefined,
+  cashierId?: string | string[],
 ): OrderSearchParams | null {
   const range = isMonthly
     ? isYearMonth(period)
@@ -33,7 +35,8 @@ export function crossPeriodQuery(
     ...range,
     crossPeriod: true,
     ...(storeName ? { storeName } : {}),
-    ...(paymentMethod === 'all' ? {} : { paymentMethod }),
+    ...(paymentMethod && paymentMethod !== 'all' ? { paymentMethod } : {}),
+    ...(cashierId ? { cashierId } : {}),
   };
 }
 
@@ -41,7 +44,7 @@ export function crossPeriodQuery(
  * 報表的跨日／跨月退款明細：pageSize 50，捲到底自動載入下一頁（與主明細相同）。
  * 條件改變時從第一頁重新載入；舊請求的回應會被忽略。
  */
-export function useCrossPeriodRefundList({ enabled, isMonthly, period, storeName, paymentMethod }: CrossPeriodListOptions) {
+export function useCrossPeriodRefundList({ enabled, isMonthly, period, storeName, paymentMethod, cashierId }: CrossPeriodListOptions) {
   const [orders, setOrders] = useState<CheckoutOrder[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
@@ -55,8 +58,8 @@ export function useCrossPeriodRefundList({ enabled, isMonthly, period, storeName
   const loadingMoreRef = useRef(false);
 
   const filters = useCallback(
-    () => crossPeriodQuery(isMonthly, period, storeName, paymentMethod),
-    [isMonthly, period, storeName, paymentMethod],
+    () => crossPeriodQuery(isMonthly, period, storeName, paymentMethod, cashierId),
+    [isMonthly, period, storeName, paymentMethod, cashierId],
   );
 
   const applyPage = (items: CheckoutOrder[], nextTotal: number, page: number) => {

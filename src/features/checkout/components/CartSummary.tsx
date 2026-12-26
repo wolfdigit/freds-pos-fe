@@ -20,6 +20,8 @@ interface CartSummaryProps {
   itemCount: number;
   salesItemCount?: number;
   returnItemCount?: number;
+  /** 退貨原單跨不同營業日時立即擋下並顯示提示，不必等到按確認才報錯。 */
+  mixedOriginalDates?: boolean;
   onClear: () => void;
   onCheckout: () => void;
 }
@@ -43,6 +45,7 @@ export function CartSummary({
   itemCount,
   salesItemCount = 0,
   returnItemCount = 0,
+  mixedOriginalDates = false,
   onClear,
   onCheckout,
 }: CartSummaryProps) {
@@ -153,6 +156,16 @@ export function CartSummary({
         </span>
       </div>
 
+      {mixedOriginalDates && (
+        <div
+          role="alert"
+          data-testid="mixed-original-dates-warning"
+          className="rounded-lg border border-rose-500/50 bg-rose-950/60 px-3 py-2 text-xs font-bold text-rose-200"
+        >
+          原單跨不同營業日，請依原單日期分開退貨
+        </div>
+      )}
+
       {/* 操作按鈕組 */}
       <div className="flex items-center gap-2 pt-1.5">
         <Button
@@ -168,7 +181,7 @@ export function CartSummary({
           variant="primary"
           size="lg"
           onClick={onCheckout}
-          disabled={itemCount === 0}
+          disabled={itemCount === 0 || mixedOriginalDates}
           className={`flex-1 py-2.5 text-base font-bold shadow-lg transition-all ${
             totalAmount < 0
               ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-950/50'

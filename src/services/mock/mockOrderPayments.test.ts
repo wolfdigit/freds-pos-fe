@@ -47,7 +47,7 @@ describe('MockCheckoutService.updateOrderPayments', () => {
       payments: [{ type: 'credit_card_physical' }],
       reason: ' 客人改刷卡 ',
     });
-    expect(updated.payments).toEqual([{ type: 'credit_card_physical', name: '信用卡', amount: 100 }]);
+    expect(updated.payments).toEqual([{ type: 'credit_card_physical', name: '信用卡付款', amount: 100 }]);
     expect(updated.totalAmount).toBe(100);
     expect(updated.updatedBy).toBe('店長 Fred');
     expect(updated.paymentChanges).toHaveLength(1);
@@ -56,7 +56,7 @@ describe('MockCheckoutService.updateOrderPayments', () => {
       storeName: '奇可門市',
       reason: '客人改刷卡',
       before: [{ lineNo: 1, type: 'cash', name: '現金', amount: 100 }],
-      after: [{ lineNo: 1, type: 'credit_card_physical', name: '信用卡', amount: 100 }],
+      after: [{ lineNo: 1, type: 'credit_card_physical', name: '信用卡付款', amount: 100 }],
     });
     expect(getOrders().find((o) => o.id === 'cash')).toEqual(updated);
   });
@@ -83,7 +83,7 @@ describe('MockCheckoutService.updateOrderPayments', () => {
     });
     expect(updated.payments.map((p) => [p.type, p.name, p.amount])).toEqual([
       ['cash', '現金', 60],
-      ['bank_transfer_ubot', '轉帳(聯邦)', 40],
+      ['bank_transfer_ubot', '聯邦轉帳', 40],
     ]);
   });
 
