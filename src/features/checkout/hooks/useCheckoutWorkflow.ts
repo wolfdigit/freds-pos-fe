@@ -101,8 +101,11 @@ export function useCheckoutWorkflow({ onProductNotFound }: CheckoutWorkflowOptio
         shippingFee,
         payments,
         note: orderNote,
-        // 只有整張是未綁原單的退貨才送歸屬營業日；其他情況後端會忽略，不送。
+        // 只有整張是未綁原單的退貨才送歸屬營業日與歸屬門市；其他情況後端會忽略，不送。
         ...(options?.businessDate && isUnlinkedReturnCart(items) ? { businessDate: options.businessDate } : {}),
+        ...(options?.attributedBranchId?.trim() && isUnlinkedReturnCart(items)
+          ? { attributedBranchId: options.attributedBranchId.trim() }
+          : {}),
       };
 
       // 同一筆結帳（內容不變）不論重按幾次、重新整理幾次，都沿用同一把 key。

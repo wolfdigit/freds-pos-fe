@@ -320,6 +320,36 @@ describe('useCheckoutWorkflow 退貨營業日', () => {
     expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('businessDate');
   });
 
+  it('整張未綁原單的退貨才送 attributedBranchId（並去除前後空白）', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-ATTR-1'));
+    setCart([item('p1', -1)]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { businessDate: '2026-11-10', attributedBranchId: ' 線上網購 ' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0].attributedBranchId).toBe('線上網購');
+  });
+
+  it('有綁原單退貨或一般銷售時不送 attributedBranchId', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-ATTR-2'));
+    setCart([{ ...item('p1', -1), originalOrderId: 'o1', originalOrderBusinessDate: '2026-10-01' }]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { attributedBranchId: '線上網購' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('attributedBranchId');
+
+    createCheckoutOrder.mockClear();
+    setCart([item('p1', 1)]);
+    const { result: saleResult } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await saleResult.current.submitCheckout([{ type: 'cash', name: '現金支付', amount: 100 }], {
+        attributedBranchId: '線上網購',
+      });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('attributedBranchId');
+  });
+
   it('原單不同天時先擋下，不送出', async () => {
     setCart([
       { ...item('p1', -1), originalOrderId: 'o1', originalOrderBusinessDate: '2026-10-01' },
