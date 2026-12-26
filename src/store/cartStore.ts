@@ -43,6 +43,20 @@ export interface CartItem {
 
 export { POINTS_DISCOUNT_AMOUNT };
 
+/**
+ * 結帳購物車是否啟用自動合併／自動分裂。
+ * - `false`（預設）：每次掃描／加入商品都新增一列；改數量、改價、點數折抵、預購取貨等不會自動合併或拆列。
+ * - `true`：還原既有合併與分裂行為（掃描併入一般列、切 SKU 併列、點數／預購多件自動拆 1 件、取消旗標併回等）。
+ *
+ * 保留完整合併／分裂實作，僅以此旗標開關。正式環境請改此常數預設值；測試用 {@link setEnableCartAutoMergeSplit}。
+ */
+export let ENABLE_CART_AUTO_MERGE_SPLIT = false;
+
+/** 覆寫 {@link ENABLE_CART_AUTO_MERGE_SPLIT}（測試或暫時切換用）。 */
+export function setEnableCartAutoMergeSplit(enabled: boolean): void {
+  ENABLE_CART_AUTO_MERGE_SPLIT = enabled;
+}
+
 export function pointsDiscountedPrice(basePrice: number): number {
   return Math.max(0, basePrice - POINTS_DISCOUNT_AMOUNT);
 }
@@ -108,6 +122,14 @@ function withoutFlagLine(
     }
   } else {
     delete restored.preorderPickup;
+  }
+  // 關閉自動合併時：只還原這一列，不併回同組合兄弟列、也不標成細項。
+  if (!ENABLE_CART_AUTO_MERGE_SPLIT) {
+    delete restored.splitLine;
+    return {
+      items: items.map((i) => (i === line ? restored : i)),
+      targetLineId: restored.lineId ?? null,
+    };
   }
   const isSibling = (i: CartItem) =>
     i !== line &&
@@ -241,24 +263,27 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         if (!canOperateCart()) return;
         const items = withLineIds(get().items);
         const isTargetReturn = qty < 0;
-        const existing = items.find(
-          (i) =>
-            i.productId === product.id &&
-            !i.originalOrderId &&
-            !i.pointsDiscountApplied &&
-            !i.preorderPickup &&
-            !i.splitLine &&
-            (isTargetReturn ? i.quantity < 0 : i.quantity > 0)
-        );
-        if (existing) {
-          const nextToken = ++highlightSeq;
-          const nextScroll = ++scrollSeq;
-          set((state) => ({
-            items: items.map((i) => (i === existing ? { ...i, quantity: i.quantity + qty } : i)),
-            highlightTokens: { ...state.highlightTokens, [existing.productId]: nextToken },
-            scrollTarget: isTargetReturn ? state.scrollTarget : { productId: existing.productId, seq: nextScroll },
-          }));
-          return;
+        // 自動合併開啟時：同商品一般銷售／退貨列併數量；關閉時每次都新增一列。
+        if (ENABLE_CART_AUTO_MERGE_SPLIT) {
+          const existing = items.find(
+            (i) =>
+              i.productId === product.id &&
+              !i.originalOrderId &&
+              !i.pointsDiscountApplied &&
+              !i.preorderPickup &&
+              !i.splitLine &&
+              (isTargetReturn ? i.quantity < 0 : i.quantity > 0)
+          );
+          if (existing) {
+            const nextToken = ++highlightSeq;
+            const nextScroll = ++scrollSeq;
+            set((state) => ({
+              items: items.map((i) => (i === existing ? { ...i, quantity: i.quantity + qty } : i)),
+              highlightTokens: { ...state.highlightTokens, [existing.productId]: nextToken },
+              scrollTarget: isTargetReturn ? state.scrollTarget : { productId: existing.productId, seq: nextScroll },
+            }));
+            return;
+          }
         }
 
         const newItem: CartItem = {
@@ -293,35 +318,37 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         );
         if (!currentItem) return;
 
-        // 依需求 1：檢查購物車中是否已存在相同貨號的待結品項，若有則自動合併數量（細項不合併）
-        const existingTarget = !currentItem.splitLine
-          ? items.find(
-              (i) =>
-                i.productId === newProduct.id &&
-                i !== currentItem &&
-                i.quantity > 0 &&
-                !i.originalOrderId &&
-                !i.splitLine &&
-                sameKind(i, false, Boolean(currentItem.preorderPickup))
-            )
-          : undefined;
+        // 自動合併開啟時：已有相同貨號待結品項則併數量（細項不合併）
+        if (ENABLE_CART_AUTO_MERGE_SPLIT) {
+          const existingTarget = !currentItem.splitLine
+            ? items.find(
+                (i) =>
+                  i.productId === newProduct.id &&
+                  i !== currentItem &&
+                  i.quantity > 0 &&
+                  !i.originalOrderId &&
+                  !i.splitLine &&
+                  sameKind(i, false, Boolean(currentItem.preorderPickup))
+              )
+            : undefined;
 
-        if (existingTarget) {
-          const mergedQty = existingTarget.quantity + currentItem.quantity;
-          const nextToken = ++highlightSeq;
-          const nextScroll = ++scrollSeq;
-          set((state) => {
-            const nextTokens = { ...state.highlightTokens, [existingTarget.productId]: nextToken };
-            delete nextTokens[currentItem.productId];
-            return {
-              items: items
-                .filter((i) => i !== currentItem)
-                .map((i) => (i === existingTarget ? { ...i, quantity: mergedQty } : i)),
-              highlightTokens: nextTokens,
-              scrollTarget: { productId: existingTarget.productId, seq: nextScroll },
-            };
-          });
-          return;
+          if (existingTarget) {
+            const mergedQty = existingTarget.quantity + currentItem.quantity;
+            const nextToken = ++highlightSeq;
+            const nextScroll = ++scrollSeq;
+            set((state) => {
+              const nextTokens = { ...state.highlightTokens, [existingTarget.productId]: nextToken };
+              delete nextTokens[currentItem.productId];
+              return {
+                items: items
+                  .filter((i) => i !== currentItem)
+                  .map((i) => (i === existingTarget ? { ...i, quantity: mergedQty } : i)),
+                highlightTokens: nextTokens,
+                scrollTarget: { productId: existingTarget.productId, seq: nextScroll },
+              };
+            });
+            return;
+          }
         }
 
         set({
@@ -425,23 +452,26 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         if (!canOperateCart()) return;
         const items = withLineIds(get().items);
         const absQty = Math.max(1, Math.abs(Math.trunc(qty)) || 1);
-        const existing = items.find(
-          (i) =>
-            i.productId === product.id &&
-            i.quantity < 0 &&
-            !i.originalOrderId &&
-            !i.splitLine &&
-            !i.isManualPrice &&
-            i.unitPrice === product.listPrice &&
-            (i.restock ?? true) === restock
-        );
-        if (existing) {
-          set({
-            items: items.map((i) =>
-              i === existing ? { ...i, quantity: i.quantity - absQty, returnReason: reason || i.returnReason } : i
-            ),
-          });
-          return;
+        // 自動合併開啟時：同價、同入庫設定的無原單退貨列併數量
+        if (ENABLE_CART_AUTO_MERGE_SPLIT) {
+          const existing = items.find(
+            (i) =>
+              i.productId === product.id &&
+              i.quantity < 0 &&
+              !i.originalOrderId &&
+              !i.splitLine &&
+              !i.isManualPrice &&
+              i.unitPrice === product.listPrice &&
+              (i.restock ?? true) === restock
+          );
+          if (existing) {
+            set({
+              items: items.map((i) =>
+                i === existing ? { ...i, quantity: i.quantity - absQty, returnReason: reason || i.returnReason } : i
+              ),
+            });
+            return;
+          }
         }
         const returnItem: CartItem = {
           lineId: newLineId(),
@@ -603,9 +633,11 @@ function toggleLineFlag(lineId: string, flag: LineFlag, apply: boolean): string 
   } else {
     flagged.preorderPickup = true;
   }
-  if (line.quantity <= 1) {
-    useCartStore.setState({ items: items.map((i) => (i === line ? flagged : i)) });
-    return flagged.lineId ?? null;
+  // 關閉自動分裂時：整列套用旗標（數量不變），不拆出餘額列。
+  if (!ENABLE_CART_AUTO_MERGE_SPLIT || line.quantity <= 1) {
+    const whole = { ...flagged, quantity: line.quantity };
+    useCartStore.setState({ items: items.map((i) => (i === line ? whole : i)) });
+    return whole.lineId ?? null;
   }
   // 多件時帶旗標的 1 件留在原位置，其餘沒勾的放在下一條。
   const remainder: CartItem = { ...line, lineId: newLineId(), quantity: line.quantity - 1 };

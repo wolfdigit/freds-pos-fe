@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { bindCartToUser } from '@/auth/cartPersistence';
-import { useCartStore } from '@/store/cartStore';
+import { setEnableCartAutoMergeSplit, useCartStore } from '@/store/cartStore';
 import type { Product } from '@/types/product';
 import { CartItemRow } from './CartItemRow';
 
@@ -41,6 +41,7 @@ function Harness() {
 
 describe('CartItemRow 數量合併提醒倒數', () => {
   beforeEach(() => {
+    setEnableCartAutoMergeSplit(true);
     vi.useFakeTimers();
     localStorage.clear();
     bindCartToUser('acct-qa');
@@ -50,6 +51,7 @@ describe('CartItemRow 數量合併提醒倒數', () => {
   afterEach(() => {
     useCartStore.getState().clearCart();
     bindCartToUser(null);
+    setEnableCartAutoMergeSplit(false);
     vi.useRealTimers();
   });
 

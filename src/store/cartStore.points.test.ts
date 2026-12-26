@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setBoundCartUserId } from '@/auth/cartOwner';
 import type { Customer } from '@/types/customer';
 import type { Product } from '@/types/product';
-import { pointsDiscountedPrice, useCartStore, type CartItem } from './cartStore';
+import {
+  pointsDiscountedPrice,
+  setEnableCartAutoMergeSplit,
+  useCartStore,
+  type CartItem,
+} from './cartStore';
 
 const member: Customer = {
   id: 'cust-1',
@@ -41,8 +46,13 @@ const idOf = (item?: CartItem) => item?.lineId ?? '';
 
 describe('cart points discount (點數折抵 $360)', () => {
   beforeEach(() => {
+    setEnableCartAutoMergeSplit(true);
     setBoundCartUserId('user-1');
     useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightTokens: {} });
+  });
+
+  afterEach(() => {
+    setEnableCartAutoMergeSplit(false);
   });
 
   it('takes 360 off the unit price and floors it at 0', () => {
@@ -139,8 +149,13 @@ describe('cart points discount (點數折抵 $360)', () => {
 
 describe('cart split line (分出細項改價)', () => {
   beforeEach(() => {
+    setEnableCartAutoMergeSplit(true);
     setBoundCartUserId('user-1');
     useCartStore.setState({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '', highlightTokens: {} });
+  });
+
+  afterEach(() => {
+    setEnableCartAutoMergeSplit(false);
   });
 
   it('splits one unit into its own line that can be repriced, with a reason', () => {
@@ -172,8 +187,13 @@ describe('cart split line (分出細項改價)', () => {
 
 describe('cart unlinked return (無原單退貨)', () => {
   beforeEach(() => {
+    setEnableCartAutoMergeSplit(true);
     setBoundCartUserId('user-1');
     useCartStore.setState({ items: [], attachedCustomer: null, shippingFee: 0, orderNote: '', highlightTokens: {} });
+  });
+
+  afterEach(() => {
+    setEnableCartAutoMergeSplit(false);
   });
 
   it('adds a return line without an original order and allows repricing', () => {
@@ -184,5 +204,12 @@ describe('cart unlinked return (無原單退貨)', () => {
     cart().updateItemPrice(idOf(line), 450);
     expect(cart().items[0]).toMatchObject({ unitPrice: 450, isManualPrice: true });
     expect(cart().getSubtotal()).toBe(-900);
+  });
+
+  it('merges same-price unlinked returns when auto-merge is on', () => {
+    cart().addUnlinkedReturnItem(product('a', 500), 1, '舊單', true);
+    cart().addUnlinkedReturnItem(product('a', 500), 2, '舊單2', true);
+    expect(cart().items).toHaveLength(1);
+    expect(cart().items[0]).toMatchObject({ quantity: -3, returnReason: '舊單2' });
   });
 });
