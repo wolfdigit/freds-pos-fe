@@ -434,6 +434,17 @@ describe('reportDiscountSplit', () => {
       items: [{ quantity: 1, unitPrice: 140, subtotal: 140 }],
     } as never)).toEqual({ discount: 100, points: 360 });
   });
+
+  it('counts an exchange returned line as 折讓 and does not reduce 點數折抵', () => {
+    expect(reportDiscountSplit({
+      discountAmount: 0,
+      pointsDiscountAmount: -360,
+      items: [
+        { originalPrice: 800, unitPrice: 440, quantity: -1, subtotal: -440, pointsDiscountApplied: true },
+        { originalPrice: 350, unitPrice: 350, quantity: 1, subtotal: 350 },
+      ],
+    } as never)).toEqual({ discount: 440, points: 0 });
+  });
 });
 
 
@@ -547,7 +558,8 @@ describe('buildPointsRedemption', () => {
         item('SKU-PTS-C', 400, 1, { unitPrice: 0, subtotal: 0, isManualPrice: true }),
       ]),
       order('ret', 'cash', [item('SKU-PTS-A', 500, -1, { unitPrice: 140, subtotal: -140 })]),
-      order('gone', 'cash', [item('SKU-PTS-D', 500, 1), item('SKU-PTS-D', 500, -1, { unitPrice: 140, subtotal: -140 })]),
+      order('sale-d', 'cash', [item('SKU-PTS-D', 500, 1)]),
+      order('ret-d', 'cash', [item('SKU-PTS-D', 500, -1, { unitPrice: 140, subtotal: -140 })]),
     ]);
 
     expect(report).toEqual({
@@ -570,7 +582,8 @@ describe('buildPointsRedemption', () => {
 
   it('follows the same payment filter as the points total', () => {
     const orders = [
-      order('cash', 'cash', [item('SKU-PAY-CASH', 500, 2), item('SKU-PAY-CASH', 500, -1)]),
+      order('cash-sale', 'cash', [item('SKU-PAY-CASH', 500, 2)]),
+      order('cash-ret', 'cash', [item('SKU-PAY-CASH', 500, -1)]),
       order('line', 'line_pay', [item('SKU-PAY-LINE', 500, 1)]),
     ];
     const cash = buildDailyReportSummary(orders, '2026-08-23', 'cash');
@@ -590,5 +603,18 @@ describe('buildPointsRedemption', () => {
     const line = buildDailyReportSummary(orders, '2026-08-23', 'line_pay');
     expect(line.pointsRedemption.items.map((row) => row.sku)).toEqual(['SKU-PAY-LINE']);
     expect(line.pointsRedemption.totalDiscountAmount).toBe(line.totalPointsDiscountAmount);
+  });
+
+  it('skips negative points lines inside exchange orders (matching BE #54)', () => {
+    const exchange = order('exch', 'cash', [
+      item('SKU-EX-RET', 800, -1, { unitPrice: 440, subtotal: -440 }),
+      item('SKU-EX-BUY', 500, 1, { unitPrice: 140, subtotal: 140 }),
+    ]);
+    const report = buildPointsRedemption([exchange]);
+    expect(report.items).toEqual([
+      { productId: 'prd-SKU-EX-BUY', sku: 'SKU-EX-BUY', name: '車 SKU-EX-BUY', quantity: 1, discountAmount: 360, isReturn: false },
+    ]);
+    expect(report.returnedQuantity).toBe(0);
+    expect(report.totalDiscountAmount).toBe(360);
   });
 });

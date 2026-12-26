@@ -19,7 +19,14 @@ import { useBarcodeSiblings } from '@/hooks/useBarcodeSiblings';
 import type { DualSearchMode, DualSearchPrefill } from '@/components/common/BarcodeTextSearchInput';
 import { LoadMoreFooter } from '@/components/common/LoadMoreFooter';
 import { AutoLoadSentinel, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
-import { findConflictingFlagLine, useCartStore, withLineIds } from '@/store/cartStore';
+import {
+  defaultTenderType,
+  findConflictingFlagLine,
+  hasMixedOriginalDates,
+  isUnlinkedReturnCart,
+  useCartStore,
+  withLineIds,
+} from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/components/feedback/toastStore';
@@ -188,7 +195,10 @@ export function CheckoutPage() {
   };
 
 
+  const mixedOriginalDates = hasMixedOriginalDates(cart.items);
+
   const handleStartCheckout = async () => {
+    if (mixedOriginalDates) return;
     if (!useSessionStore.getState().storeName.trim()) {
       showToast('請先在上方選擇登入門市，才能結帳或辦理退貨。', 'warning');
       return;
@@ -612,6 +622,7 @@ export function CheckoutPage() {
           itemCount={cart.items.length}
           salesItemCount={cart.getSalesItemsCount()}
           returnItemCount={cart.getReturnItemsCount()}
+          mixedOriginalDates={mixedOriginalDates}
           onClear={() => {
             // 收銀員主動清空購物車，代表放棄這筆結帳，下一筆一定用新 key。
             clearCheckoutKey();
@@ -647,8 +658,11 @@ export function CheckoutPage() {
             isSubmitting={isSubmitting}
             hasOverStockItems={overStockList.length > 0}
             overStockItemsList={overStockList}
-            onConfirm={async (payments) => {
-              const result = await submitCheckout(payments);
+            defaultMethod={totalAmount < 0 ? defaultTenderType(cart.items) : 'cash'}
+            askBusinessDate={isUnlinkedReturnCart(cart.items)}
+            mixedOriginalDates={mixedOriginalDates}
+            onConfirm={async (payments, options) => {
+              const result = await submitCheckout(payments, options);
               if (result) {
                 setIsPaymentOpen(false);
               }
