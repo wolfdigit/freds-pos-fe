@@ -3,6 +3,7 @@ import { setBoundCartUserId } from '@/auth/cartOwner';
 import type { Product } from '@/types/product';
 import {
   ENABLE_CART_AUTO_MERGE_SPLIT,
+  findConflictingFlagLine,
   setEnableCartAutoMergeSplit,
   useCartStore,
   type CartItem,
@@ -140,5 +141,40 @@ describe('ENABLE_CART_AUTO_MERGE_SPLIT default (off)', () => {
     expect(cart().items).toHaveLength(2);
     expect(cart().items[0]).toMatchObject({ quantity: 2 });
     expect(cart().items[1]).toMatchObject({ quantity: 1, splitLine: true, lineId: newId });
+  });
+
+  it('lets each duplicate product row toggle points and preorder independently', () => {
+    const p = product('a');
+    cart().addItem(p);
+    cart().addItem(p);
+    const [first, second] = lines('a');
+    expect(findConflictingFlagLine(cart().items, first, 'points')).toBeUndefined();
+    expect(findConflictingFlagLine(cart().items, second, 'points')).toBeUndefined();
+    expect(findConflictingFlagLine(cart().items, first, 'preorder')).toBeUndefined();
+    expect(findConflictingFlagLine(cart().items, second, 'preorder')).toBeUndefined();
+
+    expect(cart().setPointsDiscount(idOf(first), true)).toBe(idOf(first));
+    expect(cart().setPointsDiscount(idOf(second), true)).toBe(idOf(second));
+    expect(lines('a').every((i) => i.pointsDiscountApplied)).toBe(true);
+    expect(lines('a').map((i) => i.unitPrice)).toEqual([140, 140]);
+
+    cart().setPointsDiscount(idOf(first), false);
+    cart().setPointsDiscount(idOf(second), false);
+    expect(cart().setPreorderPickup(idOf(first), true)).toBe(idOf(first));
+    expect(cart().setPreorderPickup(idOf(second), true)).toBe(idOf(second));
+    expect(lines('a').every((i) => i.preorderPickup)).toBe(true);
+  });
+
+  it('sets scrollTarget.lineId to the newly appended row', () => {
+    const p = product('a');
+    cart().addItem(p);
+    const firstId = idOf(lines('a')[0]);
+    expect(cart().scrollTarget).toMatchObject({ productId: 'a', lineId: firstId });
+
+    cart().addItem(p);
+    const secondId = idOf(lines('a')[1]);
+    expect(secondId).not.toBe(firstId);
+    expect(cart().scrollTarget).toMatchObject({ productId: 'a', lineId: secondId });
+    expect(cart().scrollTarget?.lineId).not.toBe(firstId);
   });
 });

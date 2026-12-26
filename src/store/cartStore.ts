@@ -88,8 +88,10 @@ function sameKind(a: CartItem, points: boolean, preorder: boolean): boolean {
 /**
  * 勾選 flag 之後，這一列會變成的旗標組合若同商品已經有別列是同組合，就回傳那一列（勾選會被擋下）。
  * 同商品每種旗標組合（一般、點數、預購、點數＋預購）各只能有一列。
+ * 自動合併／分裂關閉時不做衝突檢查，同商品各列可各自勾選點數折抵／預購取貨。
  */
 export function findConflictingFlagLine(items: CartItem[], line: CartItem, flag: LineFlag): CartItem | undefined {
+  if (!ENABLE_CART_AUTO_MERGE_SPLIT) return undefined;
   if (hasFlag(line, flag)) return undefined;
   const points = flag === 'points' ? true : Boolean(line.pointsDiscountApplied);
   const preorder = flag === 'preorder' ? true : Boolean(line.preorderPickup);
@@ -172,8 +174,11 @@ interface CartStore {
   highlightLineTokens: Record<string, number>;
   highlightLine: (lineId: string) => void;
   clearHighlightedLine: (lineId: string, token?: number) => void;
-  /** 最近一次新增或合併入待結清單的商品事件，供清單自動捲動至該商品列。 */
-  scrollTarget: { productId: string; seq: number } | null;
+  /**
+   * 最近一次新增或合併入待結清單的事件，供清單自動捲動。
+   * 有 `lineId` 時精準捲到該列；否則退回以 `productId` 對應合併目標列（相容舊行為）。
+   */
+  scrollTarget: { productId: string; lineId?: string; seq: number } | null;
   clearScrollTarget: (seq: number) => void;
 
   addItem: (product: Product, qty?: number) => void;
@@ -280,7 +285,9 @@ export const useCartStore = create<CartStore>()((set, get) => ({
             set((state) => ({
               items: items.map((i) => (i === existing ? { ...i, quantity: i.quantity + qty } : i)),
               highlightTokens: { ...state.highlightTokens, [existing.productId]: nextToken },
-              scrollTarget: isTargetReturn ? state.scrollTarget : { productId: existing.productId, seq: nextScroll },
+              scrollTarget: isTargetReturn
+                ? state.scrollTarget
+                : { productId: existing.productId, lineId: existing.lineId, seq: nextScroll },
             }));
             return;
           }
@@ -306,7 +313,9 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         const nextScroll = ++scrollSeq;
         set((state) => ({
           items: [...items, newItem],
-          scrollTarget: isTargetReturn ? state.scrollTarget : { productId: product.id, seq: nextScroll },
+          scrollTarget: isTargetReturn
+            ? state.scrollTarget
+            : { productId: product.id, lineId: newItem.lineId, seq: nextScroll },
         }));
       },
 
@@ -344,7 +353,11 @@ export const useCartStore = create<CartStore>()((set, get) => ({
                   .filter((i) => i !== currentItem)
                   .map((i) => (i === existingTarget ? { ...i, quantity: mergedQty } : i)),
                 highlightTokens: nextTokens,
-                scrollTarget: { productId: existingTarget.productId, seq: nextScroll },
+                scrollTarget: {
+                  productId: existingTarget.productId,
+                  lineId: existingTarget.lineId,
+                  seq: nextScroll,
+                },
               };
             });
             return;

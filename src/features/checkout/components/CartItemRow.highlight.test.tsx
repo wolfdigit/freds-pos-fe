@@ -27,7 +27,7 @@ function Harness() {
     <div>
       {items.map((item, idx) => (
         <CartItemRow
-          key={item.productId}
+          key={item.lineId ?? `${item.productId}-${idx}`}
           item={item}
           index={idx + 1}
           onUpdateQuantity={vi.fn()}
@@ -145,5 +145,46 @@ describe('CartItemRow 數量合併提醒倒數', () => {
       useCartStore.getState().addItem(prodA, 1);
     });
     expect(scrollIntoView).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('CartItemRow scrollTarget with auto-merge off', () => {
+  beforeEach(() => {
+    setEnableCartAutoMergeSplit(false);
+    localStorage.clear();
+    bindCartToUser('acct-qa');
+    useCartStore.getState().clearCart();
+  });
+
+  afterEach(() => {
+    useCartStore.getState().clearCart();
+    bindCartToUser(null);
+    setEnableCartAutoMergeSplit(false);
+  });
+
+  it('scrolls only the newly appended duplicate row via lineId', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const prodA = makeProduct('1', '3870', 'RWB 993 Black');
+
+    render(<Harness />);
+
+    act(() => {
+      useCartStore.getState().addItem(prodA, 1);
+    });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    const firstLineId = useCartStore.getState().items[0]?.lineId;
+    expect(useCartStore.getState().scrollTarget).toBeNull();
+
+    act(() => {
+      useCartStore.getState().addItem(prodA, 1);
+    });
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    const secondLineId = useCartStore.getState().items[1]?.lineId;
+    expect(secondLineId).toBeTruthy();
+    expect(secondLineId).not.toBe(firstLineId);
+    // effect 清掉後 scrollTarget 應為 null；中間一次指向第二列
+    expect(useCartStore.getState().items).toHaveLength(2);
+    expect(useCartStore.getState().scrollTarget).toBeNull();
   });
 });
