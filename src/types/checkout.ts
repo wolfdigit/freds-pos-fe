@@ -185,6 +185,10 @@ export interface OrderSearchParams {
    * 必須搭配 processedDate 或 processedMonth（否則後端回 422）；此時 storeName 比對辦理門市。
    */
   crossPeriod?: boolean;
+  /**
+   * 查原單退貨用：true 時只回至少有一列正數量的銷售單或換貨單，排除整張都是負數量列的純退貨單。
+   */
+  returnableOnly?: boolean;
   minAmount?: number;
   maxAmount?: number;
   status?: OrderStatus | 'all';
