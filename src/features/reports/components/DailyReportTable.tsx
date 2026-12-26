@@ -235,7 +235,7 @@ export function DailyReportTable({
                     }
                   >
                     {/* 單號與狀態 */}
-                    <td className={isAttachedReturn ? 'border-l-2 border-rose-500/60 pl-4 pr-2.5 py-1' : 'px-2.5 py-1'}>
+                    <td className={isAttachedReturn ? 'pl-5 pr-2.5 py-1' : 'px-2.5 py-1'}>
                       <div className={isAttachedReturn ? 'flex items-start gap-1.5' : ''}>
                         {isAttachedReturn && (
                           <span aria-hidden="true" className="shrink-0 select-none font-mono text-sm leading-tight text-rose-400/80">
