@@ -491,6 +491,8 @@ export class MockCheckoutService implements ICheckoutService {
 
     return orders.filter((o) => {
       if (params.customerId && o.customerId !== params.customerId) return false;
+      // 與後端相同：查原單退貨排除純退貨單（沒有任何正數量列的單）。
+      if (params.returnableOnly && !o.items.some((i) => i.quantity > 0)) return false;
       if (params.orderNumber && !o.orderNumber.toLowerCase().includes(params.orderNumber.toLowerCase())) return false;
       if (params.productId && !o.items.some((i) => i.productId === params.productId)) return false;
       if (params.status && params.status !== 'all' && o.status !== params.status) return false;

@@ -115,6 +115,7 @@ describe('ReturnOrderModal', () => {
       keyword: undefined,
       minAmount: undefined,
       maxAmount: undefined,
+      returnableOnly: true,
       page: 1,
       pageSize: RETURN_ORDER_PAGE_SIZE,
     });
