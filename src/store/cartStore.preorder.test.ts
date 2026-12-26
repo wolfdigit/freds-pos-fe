@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setBoundCartUserId } from '@/auth/cartOwner';
 import type { Customer } from '@/types/customer';
 import type { Product } from '@/types/product';
-import { findConflictingFlagLine, useCartStore, type CartItem } from './cartStore';
+import {
+  findConflictingFlagLine,
+  setEnableCartAutoMergeSplit,
+  useCartStore,
+  type CartItem,
+} from './cartStore';
 
 const member: Customer = {
   id: 'cust-1',
@@ -38,8 +43,13 @@ const kind = (item: CartItem) => `${item.pointsDiscountApplied ? 'P' : ''}${item
 
 describe('cart 預購取貨（分裂成兩條細項）', () => {
   beforeEach(() => {
+    setEnableCartAutoMergeSplit(true);
     setBoundCartUserId('user-1');
     useCartStore.setState({ items: [], attachedCustomer: member, shippingFee: 0, orderNote: '', highlightTokens: {} });
+  });
+
+  afterEach(() => {
+    setEnableCartAutoMergeSplit(false);
   });
 
   it('splits 1 unit into a preorder line and leaves the rest on the plain line', () => {
