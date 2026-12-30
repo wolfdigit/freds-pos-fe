@@ -69,6 +69,23 @@ export function canBeReturnOriginal(order: CheckoutOrder): boolean {
   return orderKind(order) !== 'return' && order.items.some(isPurchasedLine);
 }
 
+/** 退貨 modal 內原單品項列的唯一 key（選取狀態、列表 React key 同源）。 */
+export function getReturnOrderItemKey(
+  order: CheckoutOrder,
+  item: CheckoutOrderItem,
+  lineIndex?: number
+): string {
+  if (item.id) {
+    return `${order.id}_${item.id}`;
+  }
+  const legacyKey = `${order.id}_${item.productId}_${item.sku}`;
+  return lineIndex !== undefined ? `${legacyKey}_${lineIndex}` : legacyKey;
+}
+
+function purchasedLineIndex(order: CheckoutOrder, item: CheckoutOrderItem): number {
+  return order.items.filter(isPurchasedLine).indexOf(item);
+}
+
 function appendUnique(current: CheckoutOrder[], next: CheckoutOrder[]): CheckoutOrder[] {
   // 翻頁期間若有新訂單成立，offset 會位移，同一張單可能出現在兩頁。
   const seen = new Set(current.map((order) => order.id));
@@ -129,15 +146,11 @@ export function ReturnOrderModal({
   /** 目前清單用的篩選條件；載入下一頁沿用它，避免使用者改了欄位但還沒按查詢時混到不同條件。 */
   const appliedFiltersRef = useRef<OrderSearchParams>({});
 
-  // 複選品項狀態：key 為 `${order.id}_${item.productId || (item as any).id}_${item.sku}`
+  // 複選品項狀態：key 見 getReturnOrderItemKey
   const [selectedItems, setSelectedItems] = useState<Record<string, SelectedReturnItemEntry>>({});
 
   const { importReturnItem, addUnlinkedReturnItem, attachedCustomer } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
-
-  const getItemKey = (order: CheckoutOrder, item: CheckoutOrderItem) => {
-    return `${order.id}_${item.productId || (item as any).id}_${item.sku}`;
-  };
 
   if (open !== trackedOpen) {
     setTrackedOpen(open);
@@ -273,7 +286,8 @@ export function ReturnOrderModal({
 
   // 單獨品項勾選 / 取消勾選 (支援複選)
   const handleToggleItem = (order: CheckoutOrder, item: CheckoutOrderItem) => {
-    const key = getItemKey(order, item);
+    const idx = purchasedLineIndex(order, item);
+    const key = getReturnOrderItemKey(order, item, idx >= 0 ? idx : undefined);
     if (selectedItems[key]) {
       // 取消選取
       const updated = { ...selectedItems };
@@ -588,7 +602,10 @@ export function ReturnOrderModal({
             </div>
           ) : (
             orders.filter(canBeReturnOriginal).map((order) => {
-              const orderHasSelected = order.items.some((item) => !!selectedItems[getItemKey(order, item)]);
+              const purchasedLines = order.items.filter(isPurchasedLine);
+              const orderHasSelected = purchasedLines.some(
+                (item, idx) => !!selectedItems[getReturnOrderItemKey(order, item, idx)]
+              );
 
               return (
                 <div
@@ -627,7 +644,7 @@ export function ReturnOrderModal({
                   {/* 訂單內商品列表 (每個品項獨立選取與設定) */}
                   <div className="divide-y divide-zinc-800/40 p-1.5">
                     {order.items.filter(isPurchasedLine).map((item, idx) => {
-                      const key = getItemKey(order, item);
+                      const key = getReturnOrderItemKey(order, item, idx);
                       const isSelected = !!selectedItems[key];
                       const returned = item.returnedQuantity ?? 0;
                       const remaining = item.quantity - returned;
@@ -635,7 +652,7 @@ export function ReturnOrderModal({
 
                       return (
                         <div
-                          key={idx}
+                          key={key}
                           className={`p-2.5 rounded-lg transition-all ${
                             !isSelectable
                               ? 'opacity-40 bg-zinc-950/20'
