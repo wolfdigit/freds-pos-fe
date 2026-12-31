@@ -41,6 +41,7 @@ function order(n: number, quantity = 2, returnedQuantity = 0): CheckoutOrder {
     status: returnedQuantity > 0 ? 'partially_refunded' : 'completed',
     items: [
       {
+        id: `oi-order-${n}-0`,
         productId: `prod-${n}`,
         sku: `SKU-${n}`,
         name: `QA-商品${n}`,
@@ -101,9 +102,9 @@ describe('getReturnOrderItemKey', () => {
   it('uses order id and line id so split rows of the same product stay distinct', () => {
     const order = splitProductOrder();
     const [a, b] = order.items;
-    expect(getReturnOrderItemKey(order, a, 0)).toBe('order-split_oi-line-0');
-    expect(getReturnOrderItemKey(order, b, 1)).toBe('order-split_oi-line-1');
-    expect(getReturnOrderItemKey(order, a, 0)).not.toBe(getReturnOrderItemKey(order, b, 1));
+    expect(getReturnOrderItemKey(order, a)).toBe('order-split_oi-line-0');
+    expect(getReturnOrderItemKey(order, b)).toBe('order-split_oi-line-1');
+    expect(getReturnOrderItemKey(order, a)).not.toBe(getReturnOrderItemKey(order, b));
   });
 });
 

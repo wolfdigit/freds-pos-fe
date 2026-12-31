@@ -14079,6 +14079,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-tr-20260122-012-0",
         "productId": "prod-mgt01100l",
         "sku": "MGT01100-L",
         "name": "Lamborghini Countach LB-WORKS Red LHD",
@@ -14091,6 +14092,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "MGT01052-L 瑕疵退換"
       },
       {
+        "id": "oi-so-tr-20260122-012-1",
         "productId": "prod-mgt01009l",
         "sku": "MGT01009-L",
         "name": "Porsche 911 Dakar Rally 1974",
@@ -14103,6 +14105,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "MGT01052-L 瑕疵退換"
       },
       {
+        "id": "oi-so-tr-20260122-012-2",
         "productId": "prod-mgt01052l",
         "sku": "MGT01052-L",
         "name": "Porsche 911 GT3 R #77 AO Racing \n 2024 IMSA ROAD AMERICA",
@@ -14143,6 +14146,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0963803558",
     "items": [
       {
+        "id": "oi-so-tr-20260122-015-0",
         "productId": "prod-mgt00895r",
         "sku": "MGT00895-R",
         "name": "Nissan LB-Super Silhouette S15 SILVIA #555 2023 Formula Drift Japan RHD",
@@ -14179,6 +14183,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-tr-20260122-039-0",
         "productId": "prod-840456307557",
         "sku": "840456307557",
         "name": "MINI GT 840456307557",
@@ -14216,6 +14221,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "909876543",
     "items": [
       {
+        "id": "oi-so-tr-20260123-040-0",
         "productId": "prod-mgt00813bl",
         "sku": "MGT00813-BL",
         "name": "Lamborghini Huracan GT3 EVO2 #63 Iron Lynx IMSA 2023 Daytona 24 Hrs. LHD/ Blister Packaging",
@@ -14227,6 +14233,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 470
       },
       {
+        "id": "oi-so-tr-20260123-040-1",
         "productId": "prod-mgt00813l",
         "sku": "MGT00813-L",
         "name": "Lamborghini Huracan GT3 EVO2 #63 Iron Lynx IMSA 2023 Daytona 24 Hrs. LHD",
@@ -14239,6 +14246,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-tr-20260123-040-2",
         "productId": "prod-mgt00855bl",
         "sku": "MGT00855-BL",
         "name": "Nissan Silvia (S15) D-MAX #70 D-MAX Racing 2023 D1 Grand Prix - Japan Exclusive RHD / D1 Blister Packaging",
@@ -14277,6 +14285,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-tr-20260123-043-0",
         "productId": "prod-mgt01024r",
         "sku": "MGT01024-R",
         "name": "Nissan Skyline GT-R (NISMO BNR32 CRS Version) \n Dark Metal Gray",
@@ -14289,6 +14298,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-tr-20260123-043-1",
         "productId": "prod-ad2428",
         "sku": "AD-2428",
         "name": "1:64 Figure Set: Behind the Scenes 2\n (Include 4 figures & 5 accessories total 9 pieces)",
@@ -14329,6 +14339,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-tr-20260206-061-0",
         "productId": "prod-mgt01007bl",
         "sku": "MGT01007-BL",
         "name": "#1007BL RB VCARB 01 #22 Y. Tsunoda 2024 F1 Bahrain GP 吊卡版",
@@ -14341,6 +14352,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "現貨加購"
       },
       {
+        "id": "oi-so-tr-20260206-061-1",
         "productId": "prod-mgt01007bl",
         "sku": "MGT01007-BL",
         "name": "#1007BL RB VCARB 01 #22 Y. Tsunoda 2024 F1 Bahrain GP 吊卡版",
@@ -14382,6 +14394,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260206-034823-34-0",
         "productId": "prod-mgt00777l",
         "sku": "MGT00777-L",
         "name": "McLaren 720S LB★WORKS Black LHD",
@@ -14395,6 +14408,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(瑕疵) (瑕疵)"
       },
       {
+        "id": "oi-so-pay-20260206-034823-34-1",
         "productId": "prod-mgt00777r",
         "sku": "MGT00777-R",
         "name": "McLaren 720S LB★WORKS Black RHD",
@@ -14436,6 +14450,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260206-040630-72-0",
         "productId": "prod-mgt00777r",
         "sku": "MGT00777-R",
         "name": "McLaren 720S LB★WORKS Black RHD",
@@ -14449,6 +14464,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(瑕疵) (瑕疵)"
       },
       {
+        "id": "oi-so-pay-20260206-040630-72-1",
         "productId": "prod-khmg999",
         "sku": "KHMG999",
         "name": "MINI GT KHMG999",
@@ -14490,6 +14506,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260206-041805-9-0",
         "productId": "prod-mgt00777blc",
         "sku": "MGT00777-BLC",
         "name": "MGT00777-BLC",
@@ -14503,6 +14520,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵) (點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260206-041805-9-1",
         "productId": "prod-khmg888",
         "sku": "KHMG888",
         "name": "MINI GT KHMG888",
@@ -14544,6 +14562,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260206-111122-51-0",
         "productId": "prod-mgt00666mjc",
         "sku": "MGT00666-MJC",
         "name": "MGT00666-MJC",
@@ -14557,6 +14576,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵) (點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260206-111122-51-1",
         "productId": "prod-khmg888",
         "sku": "KHMG888",
         "name": "MINI GT KHMG888",
@@ -14598,6 +14618,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260210-1900-093-0",
         "productId": "prod-mgt00869r",
         "sku": "MGT00869-R",
         "name": "Nissan Skyline GT-R (R32) Nismo Gunmetal W/ Matsuda Figure Tsugio Matsuda Collection",
@@ -14611,6 +14632,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260210-1900-093-1",
         "productId": "prod-mgt00998l",
         "sku": "MGT00998-L",
         "name": "BMW Z8 Silver",
@@ -14624,6 +14646,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260210-1900-093-2",
         "productId": "prod-mgt01103l",
         "sku": "MGT01103-L",
         "name": "LB★WORKS Toyota GR Supra Red/White",
@@ -14637,6 +14660,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260210-1900-093-3",
         "productId": "prod-mgt00843bl",
         "sku": "MGT00843-BL",
         "name": "Nissan LB-ER34 Super Silhouette SKYLINE Red/Black/ Blister Packaging",
@@ -14650,6 +14674,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260210-1900-093-4",
         "productId": "prod-mgt00990bl",
         "sku": "MGT00990-BL",
         "name": "Mazda RX-7 LB-Super Silhouette 787B \n / Blister Packaging",
@@ -14663,6 +14688,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260210-1900-093-5",
         "productId": "prod-ad2402",
         "sku": "AD-2402",
         "name": "Weekend Warriors",
@@ -14702,6 +14728,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-pay-20260315-1420-107-0",
         "productId": "prod-mgt01089r",
         "sku": "MGT01089-R",
         "name": "NISSAN GT-R 2013 Dark Metal Gray \n (NISMO R35 CRS Version)",
@@ -14715,6 +14742,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260315-1420-107-1",
         "productId": "prod-mgt01106l",
         "sku": "MGT01106-L",
         "name": "Mazda RX-7 RE-Amemiya Silver Metallic",
@@ -14754,6 +14782,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-tr-20260205-051-0",
         "productId": "prod-mgt00717bl",
         "sku": "MGT00717-BL",
         "name": "Porsche 911 1964 Slate Grey LHD/ Blister Packaging",
@@ -14795,6 +14824,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerPhone": "0900000000",
     "items": [
       {
+        "id": "oi-so-pay-20260210-0349-089-0",
         "productId": "prod-mgt01080l",
         "sku": "MGT01080-L",
         "name": "BMW M5 Touring (G99) Marina Bay \n Blue Metallic",
@@ -14831,6 +14861,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-pay-20260315-1520-132-0",
         "productId": "prod-mgt01124bl",
         "sku": "MGT01124-BL",
         "name": "LB-Silhouette WORKS GT \n NISSAN 35GT-RR Ver.2 Blue\n /Blister packaging",
@@ -14842,6 +14873,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 470
       },
       {
+        "id": "oi-so-pay-20260315-1520-132-1",
         "productId": "prod-mgt00803bl",
         "sku": "MGT00803-BL",
         "name": "Lamborghini Aventador SVJ 63 Roadster Nero Aldebaran LHD / Blister Packaging",
@@ -14854,6 +14886,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 400
       },
       {
+        "id": "oi-so-pay-20260315-1520-132-2",
         "productId": "prod-mgt01080bl",
         "sku": "MGT01080-BL",
         "name": "BMW M5 Touring (G99) Marina Bay \n Blue Metallic\n /Blister packaging",
@@ -14865,6 +14898,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 430
       },
       {
+        "id": "oi-so-pay-20260315-1520-132-3",
         "productId": "prod-mgt00788r",
         "sku": "MGT00788-R",
         "name": "Lamborghini Huracán STO Bianco Asopo RHD",
@@ -14878,6 +14912,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "note": "(點數折抵)"
       },
       {
+        "id": "oi-so-pay-20260315-1520-132-4",
         "productId": "prod-mgt01101r",
         "sku": "MGT01101-R",
         "name": "MAZDA RX-7 LB-Super Silhouette FD-NILES RHD",
@@ -14915,6 +14950,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
     "customerName": "Retail",
     "items": [
       {
+        "id": "oi-so-pay-20260315-1720-182-0",
         "productId": "prod-khmg172",
         "sku": "KHMG172",
         "name": "Nissan Fairlady Z Kaido GT ADVAN",
@@ -14926,6 +14962,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 630
       },
       {
+        "id": "oi-so-pay-20260315-1720-182-1",
         "productId": "prod-mgt01100l",
         "sku": "MGT01100-L",
         "name": "Lamborghini Countach LB-WORKS Red LHD",
@@ -14937,6 +14974,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 370
       },
       {
+        "id": "oi-so-pay-20260315-1720-182-2",
         "productId": "prod-mgt00843r",
         "sku": "MGT00843-R",
         "name": "Nissan LB-ER34 Super Silhouette SKYLINE Red/Black",
@@ -14948,6 +14986,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 430
       },
       {
+        "id": "oi-so-pay-20260315-1720-182-3",
         "productId": "prod-mgt00785r",
         "sku": "MGT00785-R",
         "name": "MAZDA RX-7 LB-Super Silhouette Liberty Walk Black",
@@ -14959,6 +14998,7 @@ export const INITIAL_ORDERS: CheckoutOrder[] = [
         "subtotal": 430
       },
       {
+        "id": "oi-so-pay-20260315-1720-182-4",
         "productId": "prod-mgt01124bl",
         "sku": "MGT01124-BL",
         "name": "LB-Silhouette WORKS GT \n NISSAN 35GT-RR Ver.2 Blue\n /Blister packaging",

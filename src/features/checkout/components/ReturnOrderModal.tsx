@@ -70,20 +70,8 @@ export function canBeReturnOriginal(order: CheckoutOrder): boolean {
 }
 
 /** 退貨 modal 內原單品項列的唯一 key（選取狀態、列表 React key 同源）。 */
-export function getReturnOrderItemKey(
-  order: CheckoutOrder,
-  item: CheckoutOrderItem,
-  lineIndex?: number
-): string {
-  if (item.id) {
-    return `${order.id}_${item.id}`;
-  }
-  const legacyKey = `${order.id}_${item.productId}_${item.sku}`;
-  return lineIndex !== undefined ? `${legacyKey}_${lineIndex}` : legacyKey;
-}
-
-function purchasedLineIndex(order: CheckoutOrder, item: CheckoutOrderItem): number {
-  return order.items.filter(isPurchasedLine).indexOf(item);
+export function getReturnOrderItemKey(order: CheckoutOrder, item: CheckoutOrderItem): string {
+  return `${order.id}_${item.id}`;
 }
 
 function appendUnique(current: CheckoutOrder[], next: CheckoutOrder[]): CheckoutOrder[] {
@@ -286,8 +274,7 @@ export function ReturnOrderModal({
 
   // 單獨品項勾選 / 取消勾選 (支援複選)
   const handleToggleItem = (order: CheckoutOrder, item: CheckoutOrderItem) => {
-    const idx = purchasedLineIndex(order, item);
-    const key = getReturnOrderItemKey(order, item, idx >= 0 ? idx : undefined);
+    const key = getReturnOrderItemKey(order, item);
     if (selectedItems[key]) {
       // 取消選取
       const updated = { ...selectedItems };
@@ -457,6 +444,7 @@ export function ReturnOrderModal({
       [unlinkedKey]: {
         unlinkedProduct: prefillProduct,
         item: {
+          id: `unlinked-${prefillProduct.id}`,
           productId: prefillProduct.id,
           sku: prefillProduct.sku,
           name: prefillProduct.name,
@@ -604,7 +592,7 @@ export function ReturnOrderModal({
             orders.filter(canBeReturnOriginal).map((order) => {
               const purchasedLines = order.items.filter(isPurchasedLine);
               const orderHasSelected = purchasedLines.some(
-                (item, idx) => !!selectedItems[getReturnOrderItemKey(order, item, idx)]
+                (item) => !!selectedItems[getReturnOrderItemKey(order, item)]
               );
 
               return (
@@ -643,8 +631,8 @@ export function ReturnOrderModal({
 
                   {/* 訂單內商品列表 (每個品項獨立選取與設定) */}
                   <div className="divide-y divide-zinc-800/40 p-1.5">
-                    {order.items.filter(isPurchasedLine).map((item, idx) => {
-                      const key = getReturnOrderItemKey(order, item, idx);
+                    {order.items.filter(isPurchasedLine).map((item) => {
+                      const key = getReturnOrderItemKey(order, item);
                       const isSelected = !!selectedItems[key];
                       const returned = item.returnedQuantity ?? 0;
                       const remaining = item.quantity - returned;

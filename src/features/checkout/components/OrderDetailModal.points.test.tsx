@@ -6,7 +6,7 @@ import { ReceiptDocument } from './ReceiptDocument';
 
 function line(name: string, originalPrice: number, unitPrice: number, quantity: number, points = false) {
   return {
-    productId: name, sku: name, name, originalPrice, unitPrice, quantity,
+    id: `oi-${name}-${unitPrice}-${quantity}`, productId: name, sku: name, name, originalPrice, unitPrice, quantity,
     isManualPrice: originalPrice !== unitPrice && !points, subtotal: unitPrice * quantity,
     pointsDiscountApplied: points,
   };

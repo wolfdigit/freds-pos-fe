@@ -26,6 +26,7 @@ function order(n: number): CheckoutOrder {
     status: 'completed',
     items: [
       {
+        id: `oi-order-${n}-0`,
         productId: `prod-${n}`,
         sku: `SKU-${n}`,
         name: `QA-商品${n}`,

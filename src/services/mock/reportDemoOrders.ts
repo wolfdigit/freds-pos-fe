@@ -71,6 +71,7 @@ function saleItem(
   const quantity = extra.quantity ?? 1;
   const { unitPrice: _u, quantity: _q, subtotal: _s, ...rest } = extra;
   return {
+    id: rest.id ?? `oi-${product.productId}`,
     productId: product.productId,
     sku: product.sku,
     name: product.name,
@@ -192,7 +193,10 @@ function order(params: {
     kind: orderKind({ items: params.items }),
     businessDate: params.businessDate ?? params.ymd,
     ...customer,
-    items: params.items,
+    items: params.items.map((item, index) => ({
+      ...item,
+      id: `oi-${params.id}-${index}`,
+    })),
     itemsSubtotal,
     discountAmount,
     pointsDiscountAmount,

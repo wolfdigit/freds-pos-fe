@@ -199,7 +199,7 @@ export class MockCheckoutService implements ICheckoutService {
             }
 
             const originalItem =
-              originalOrder.items.find((i) => i.id && i.id === item.originalOrderItemId) ??
+              originalOrder.items.find((i) => i.id === item.originalOrderItemId) ??
               originalOrder.items.find((i) => i.productId === item.productId);
             if (originalItem) {
               const returnedSoFar = originalItem.returnedQuantity ?? 0;
@@ -233,6 +233,7 @@ export class MockCheckoutService implements ICheckoutService {
       }
 
       calculatedItems.push({
+        id: `oi-pending-${calculatedItems.length}`,
         productId: product.id,
         sku: product.sku,
         name: product.name,
@@ -374,10 +375,9 @@ export class MockCheckoutService implements ICheckoutService {
         nextOrders = nextOrders.map((ord) => {
           if (ord.id !== item.originalOrderId) return ord;
           const updatedItems = ord.items.map((oi) => {
-            const matchesReturnLine =
-              item.originalOrderItemId && oi.id
-                ? oi.id === item.originalOrderItemId
-                : oi.productId === item.productId;
+            const matchesReturnLine = item.originalOrderItemId
+              ? oi.id === item.originalOrderItemId
+              : oi.productId === item.productId;
             if (matchesReturnLine) {
               const currentReturned = oi.returnedQuantity ?? 0;
               return { ...oi, returnedQuantity: currentReturned + Math.abs(item.quantity) };
