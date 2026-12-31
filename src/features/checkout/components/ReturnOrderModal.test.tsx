@@ -1,11 +1,27 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutOrder, CheckoutOrderPage, OrderPageParams } from '@/types/checkout';
-import { buildReturnOrderFilters, ReturnOrderModal, RETURN_ORDER_PAGE_SIZE } from './ReturnOrderModal';
+import type { CheckoutOrderItem } from '@/types/checkout';
+import { useSessionStore } from '@/store/sessionStore';
+import {
+  buildReturnOrderFilters,
+  getReturnOrderItemKey,
+  ReturnOrderModal,
+  RETURN_ORDER_PAGE_SIZE,
+} from './ReturnOrderModal';
 import { activeAutoLoadObserver, installFakeIntersectionObserver, noActiveAutoLoadObserver } from '@/test/fakeIntersectionObserver';
 
 const searchOrderPage = vi.fn<(params: OrderPageParams) => Promise<CheckoutOrderPage>>();
 const getOrderHistory = vi.fn();
+const importReturnItem = vi.fn();
+
+vi.mock('@/store/cartStore', () => ({
+  useCartStore: () => ({
+    importReturnItem,
+    addUnlinkedReturnItem: vi.fn(),
+    attachedCustomer: null,
+  }),
+}));
 
 vi.mock('@/services', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services')>()),
@@ -25,6 +41,7 @@ function order(n: number, quantity = 2, returnedQuantity = 0): CheckoutOrder {
     status: returnedQuantity > 0 ? 'partially_refunded' : 'completed',
     items: [
       {
+        id: `oi-order-${n}-0`,
         productId: `prod-${n}`,
         sku: `SKU-${n}`,
         name: `QA-商品${n}`,
@@ -50,10 +67,52 @@ function pageOf(items: CheckoutOrder[], page: number, total: number): CheckoutOr
   return { items, page, pageSize: RETURN_ORDER_PAGE_SIZE, total };
 }
 
+function splitProductOrder(): CheckoutOrder {
+  const createdAt = new Date(Date.UTC(2026, 10, 18, 10, 0, 0)).toISOString();
+  const line = (id: string, name: string): CheckoutOrderItem => ({
+    id,
+    productId: 'prod-shared',
+    sku: 'SKU-SHARED',
+    name,
+    unitPrice: 350,
+    originalPrice: 350,
+    isManualPrice: false,
+    quantity: 1,
+    subtotal: 350,
+    returnedQuantity: 0,
+  });
+  return {
+    id: 'order-split',
+    orderNumber: 'SO-SPLIT-0001',
+    cashierId: 'staff-001',
+    cashierName: '店長',
+    status: 'completed',
+    items: [line('oi-line-0', '拆行商品 A'), line('oi-line-1', '拆行商品 B')],
+    itemsSubtotal: 700,
+    discountAmount: 0,
+    shippingFee: 0,
+    totalAmount: 700,
+    payments: [],
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
+
+describe('getReturnOrderItemKey', () => {
+  it('uses order id and line id so split rows of the same product stay distinct', () => {
+    const order = splitProductOrder();
+    const [a, b] = order.items;
+    expect(getReturnOrderItemKey(order, a)).toBe('order-split_oi-line-0');
+    expect(getReturnOrderItemKey(order, b)).toBe('order-split_oi-line-1');
+    expect(getReturnOrderItemKey(order, a)).not.toBe(getReturnOrderItemKey(order, b));
+  });
+});
+
 describe('ReturnOrderModal', () => {
   beforeEach(() => {
     searchOrderPage.mockReset();
     getOrderHistory.mockReset();
+    importReturnItem.mockReset();
   });
 
   it('loads only the first page on open and never fetches the whole history', async () => {
@@ -115,6 +174,7 @@ describe('ReturnOrderModal', () => {
       keyword: undefined,
       minAmount: undefined,
       maxAmount: undefined,
+      returnableOnly: true,
       page: 1,
       pageSize: RETURN_ORDER_PAGE_SIZE,
     });
@@ -153,6 +213,35 @@ describe('ReturnOrderModal', () => {
     await waitFor(() =>
       expect(searchOrderPage).toHaveBeenLastCalledWith(expect.objectContaining({ productKeyword: undefined, page: 1 }))
     );
+  });
+
+  it('selects split same-product lines independently and sums refund per row', async () => {
+    searchOrderPage.mockResolvedValueOnce(pageOf([splitProductOrder()], 1, 1));
+
+    render(<ReturnOrderModal open onClose={vi.fn()} />);
+    await screen.findByText('SO-SPLIT-0001');
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(2);
+    expect(screen.queryByText(/已勾選退貨品項清單/)).not.toBeInTheDocument();
+
+    fireEvent.click(checkboxes[0]);
+    expect(screen.getByText('已勾選退貨品項清單 (1 項，共 1 件商品)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /確認帶入退貨清單 \(1 項，折抵 -NT\$ 350\)/ })).toBeInTheDocument();
+    expect(checkboxes[0]).toBeChecked();
+    expect(checkboxes[1]).not.toBeChecked();
+
+    fireEvent.click(checkboxes[1]);
+    expect(screen.getByText('已勾選退貨品項清單 (2 項，共 2 件商品)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /確認帶入退貨清單 \(2 項，折抵 -NT\$ 700\)/ })).toBeInTheDocument();
+    expect(checkboxes[0]).toBeChecked();
+    expect(checkboxes[1]).toBeChecked();
+
+    useSessionStore.setState({ storeName: '奇可門市' });
+    fireEvent.click(screen.getByRole('button', { name: /確認帶入退貨清單/ }));
+    expect(importReturnItem).toHaveBeenCalledTimes(2);
+    expect(importReturnItem.mock.calls[0][1].id).toBe('oi-line-0');
+    expect(importReturnItem.mock.calls[1][1].id).toBe('oi-line-1');
   });
 
   it('keeps a letter-containing barcode prefill in barcode mode and a SKU prefill in text mode', async () => {

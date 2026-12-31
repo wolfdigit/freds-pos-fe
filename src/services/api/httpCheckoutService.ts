@@ -60,6 +60,10 @@ function orderHistoryQuery(params?: OrderSearchParams | string): URLSearchParams
   setText(query, 'businessDateFrom', params.businessDateFrom);
   setText(query, 'businessDateTo', params.businessDateTo);
   setText(query, 'month', params.month);
+  setText(query, 'processedDate', params.processedDate);
+  setText(query, 'processedMonth', params.processedMonth);
+  if (params.crossPeriod) query.set('crossPeriod', 'true');
+  if (params.returnableOnly) query.set('returnableOnly', 'true');
   setAmount(query, 'minAmount', params.minAmount);
   setAmount(query, 'maxAmount', params.maxAmount);
   if (params.status && params.status !== 'all') query.set('status', params.status);

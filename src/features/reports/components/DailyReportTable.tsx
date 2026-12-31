@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AutoLoadSentinel, AUTO_LOAD_ROOT_ATTR, supportsAutoLoad } from '@/components/common/AutoLoadSentinel';
 import type { CheckoutOrder } from '@/types/checkout';
+import { orderKind } from '@/types/checkout';
+import { orderBusinessDate, orderProcessedDate } from '@/utils/orderDates';
 import type { DailyReportSummary } from '@/types/report';
 import { paymentMethodLabel } from '@/types/report';
 import { Badge } from '@/components/common/Badge';
@@ -48,9 +50,33 @@ const NO_CASHIERS: ReadonlyMap<string, string> = new Map();
  * 日報表的實收金額已含折抵／折讓，所以用正向表示：
  * 減價顯示 NT$ 40，加價（負折讓）顯示 −NT$ 40，讓 原價 = 實收 + 點數折抵 + 折讓 成立。
  */
-function reportAddonAmount(amount: number): string {
+export function reportAddonAmount(amount: number): string {
   if (Math.round(amount) < 0) return `−${formatCurrency(Math.abs(amount))}`;
   return formatCurrency(amount);
+}
+
+/**
+ * 計算每一列是否視覺上附掛在正上方的原售貨單下。
+ * 只有緊跟在原單（或同原單的連續退貨單）之後的有綁原單退貨才標為 true。
+ */
+export function computeAttachedReturns(orders: readonly CheckoutOrder[]): boolean[] {
+  const result: boolean[] = [];
+  let currentRootId: string | null = null;
+  for (const order of orders) {
+    const kind = orderKind(order);
+    if (kind === 'return' && currentRootId !== null) {
+      const matchesRoot = order.items.some(
+        (item) => item.quantity < 0 && item.originalOrderId === currentRootId,
+      );
+      if (matchesRoot) {
+        result.push(true);
+        continue;
+      }
+    }
+    result.push(false);
+    currentRootId = kind === 'return' ? null : order.id;
+  }
+  return result;
 }
 
 export function DailyReportTable({
@@ -185,28 +211,47 @@ export function DailyReportTable({
                 <th className="w-[10%] px-2 py-1 text-center">查看明細</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/60 font-sans">
-              {orders.map((order) => {
+            <tbody className="font-sans">
+              {(() => {
+                const attachedFlags = computeAttachedReturns(orders);
+                return orders.map((order, orderIndex) => {
+                const isAttachedReturn = attachedFlags[orderIndex] ?? false;
                 const createdLabel = formatDateTime(order.createdAt);
                 const [orderDate, orderClock] = createdLabel.split(' ');
-                const showOrderDate = periodKind === 'month' && Boolean(orderClock);
-                const returnItems = order.items.filter((i) => i.quantity < 0);
-                const isReturnOrder = returnItems.length > 0;
+                // 跨日退貨列在原單那天：辦理日不是這天時顯示完整日期。
+                const processedElsewhere = periodKind === 'day' && orderProcessedDate(order) !== orderBusinessDate(order);
+                const showOrderDate = (periodKind === 'month' || processedElsewhere) && Boolean(orderClock);
+                const kind = orderKind(order);
                 const { discount, points } = reportDiscountSplit(order);
 
                 return (
                   <tr
                     key={order.id}
-                    className="hover:bg-zinc-800/40 transition-colors group"
+                    data-attached-return={isAttachedReturn ? 'true' : undefined}
+                    className={
+                      isAttachedReturn
+                        ? 'border-t border-dashed border-rose-500/20 bg-rose-500/[0.04] hover:bg-rose-500/[0.08] transition-colors group'
+                        : 'border-t border-zinc-800/60 first:border-t-0 hover:bg-zinc-800/40 transition-colors group'
+                    }
                   >
                     {/* 單號與狀態 */}
-                    <td className="px-2.5 py-1">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="font-mono text-sm font-bold leading-tight text-zinc-100">{order.orderNumber}</span>
-                        {renderStatusBadge(order.status)}
-                        {isReturnOrder && (
-                          <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">含退換貨</Badge>
+                    <td className={isAttachedReturn ? 'pl-5 pr-2.5 py-1' : 'px-2.5 py-1'}>
+                      <div className={isAttachedReturn ? 'flex items-start gap-1.5' : ''}>
+                        {isAttachedReturn && (
+                          <span aria-hidden="true" className="shrink-0 select-none font-mono text-sm leading-tight text-rose-400/80">
+                            └
+                          </span>
                         )}
+                        <div className="flex min-w-0 flex-wrap items-center gap-1">
+                          <span className="font-mono text-sm font-bold leading-tight text-zinc-100">{order.orderNumber}</span>
+                          {renderStatusBadge(order.status)}
+                          {kind === 'return' && (
+                            <Badge color="rose" className="px-1.5 py-0 text-[11px] leading-4">退貨</Badge>
+                          )}
+                          {kind === 'exchange' && (
+                            <Badge color="amber" className="px-1.5 py-0 text-[11px] leading-4">換貨</Badge>
+                          )}
+                        </div>
                       </div>
                     </td>
 
@@ -317,7 +362,8 @@ export function DailyReportTable({
                     </td>
                   </tr>
                 );
-              })}
+              });
+              })()}
             </tbody>
           </table>
           {hasMore && isLoadingMore && (

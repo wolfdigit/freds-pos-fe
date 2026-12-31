@@ -174,9 +174,15 @@ export function CartItemRow({
   const clearHighlightedProduct = useCartStore((s) => s.clearHighlightedProduct);
   const lineHighlightToken = useCartStore((s) => (item.lineId ? s.highlightLineTokens[item.lineId] : undefined));
   const clearHighlightedLine = useCartStore((s) => s.clearHighlightedLine);
-  const scrollSeq = useCartStore((s) =>
-    isMergeTarget && s.scrollTarget?.productId === item.productId ? s.scrollTarget.seq : undefined
-  );
+  const scrollSeq = useCartStore((s) => {
+    const target = s.scrollTarget;
+    if (!target) return undefined;
+    // 優先依 lineId 精準對到新列；沒有 lineId 時退回 productId（合併目標列）。
+    if (target.lineId) {
+      return item.lineId && item.lineId === target.lineId ? target.seq : undefined;
+    }
+    return isMergeTarget && target.productId === item.productId ? target.seq : undefined;
+  });
   const clearScrollTarget = useCartStore((s) => s.clearScrollTarget);
   const isHighlighted = highlightToken !== undefined;
   const isLineHighlighted = lineHighlightToken !== undefined;

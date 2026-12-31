@@ -21,6 +21,8 @@ export interface PaymentTender {
 export const POINTS_DISCOUNT_AMOUNT = 360;
 
 export interface CheckoutOrderItem {
+  /** 原單／歷史訂單品項列的唯一 ID；退貨 payload 對應 originalOrderItemId。 */
+  id: string;
   productId: string;
   sku: string;
   name: string;
@@ -48,12 +50,31 @@ export interface CheckoutOrderItem {
 
 export type OrderStatus = 'completed' | 'partially_refunded' | 'refunded';
 
+/** 依品項內容分類：全部負數量 = 退貨；有正數量又有負數量 = 換貨；其餘 = 銷售。 */
+export type OrderKind = 'sale' | 'return' | 'exchange';
+
+/** 單據類型。舊後端沒有 kind 時依品項數量推算（與後端相同規則）。 */
+export function orderKind(order: Pick<CheckoutOrder, 'items'> & { kind?: OrderKind }): OrderKind {
+  if (order.kind === 'sale' || order.kind === 'return' || order.kind === 'exchange') return order.kind;
+  const quantities = order.items.map((item) => item.quantity);
+  if (quantities.length > 0 && quantities.every((q) => q < 0)) return 'return';
+  if (quantities.some((q) => q < 0)) return 'exchange';
+  return 'sale';
+}
+
 export interface CheckoutOrder {
   id: string;
   orderNumber: string;
   cashierId: string;
   cashierName: string;
   status: OrderStatus;
+  /** 單據類型（後端依品項內容分類）。舊後端沒有，請用 orderKind() 讀。 */
+  kind?: OrderKind;
+  /**
+   * 歸屬營業日（台北，YYYY-MM-DD）。退貨單是原單的營業日（未綁原單時為店員填的日期），
+   * 其他單是結帳當天。實際辦理日是 createdAt 的台北日期。舊後端沒有這個欄位。
+   */
+  businessDate?: string;
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -72,6 +93,8 @@ export interface CheckoutOrder {
    */
   branchId?: string;
   branchName?: string;
+  /** 未綁原單退貨的手動歸屬門市（由店員在結帳時指定）；其他單據為 null/undefined。 */
+  attributedBranchId?: string | null;
   createdAt: string;
   createdBy?: string;
   updatedAt: string;
@@ -130,6 +153,13 @@ export interface CreateOrderPayload {
   shippingFee: number;
   payments: PaymentTender[];
   note?: string;
+  /**
+   * 未綁原單的退貨（整張只有負數量列）由店員填的歸屬營業日（台北 YYYY-MM-DD），不送 = 今天。
+   * 有綁原單的退貨一律用原單的營業日；銷售與換貨一律是今天，後端會忽略。
+   */
+  businessDate?: string;
+  /** 未綁原單退貨的手動歸屬門市，不送 = 辦理門市。其他單據後端忽略。 */
+  attributedBranchId?: string;
 }
 
 export interface OrderSearchParams {
@@ -140,19 +170,32 @@ export interface OrderSearchParams {
   productKeyword?: string;
   startDate?: string;
   endDate?: string;
-  /** 台北營業日 YYYY-MM-DD：後端篩 createdAt 落在台北當日 00:00 到隔日 00:00。 */
+  /** 歸屬營業日 YYYY-MM-DD（訂單的 businessDate；跨日退貨算原單那天）。 */
   businessDate?: string;
-  /** 台北營業日起日（含），YYYY-MM-DD。 */
+  /** 歸屬營業日起日（含），YYYY-MM-DD。 */
   businessDateFrom?: string;
-  /** 台北營業日迄日（含），YYYY-MM-DD。 */
+  /** 歸屬營業日迄日（含），YYYY-MM-DD。 */
   businessDateTo?: string;
-  /** 台北日曆月 YYYY-MM，等同該月的 businessDateFrom/To。 */
+  /** 歸屬營業日的台北日曆月 YYYY-MM，等同該月的 businessDateFrom/To。 */
   month?: string;
+  /** 實際辦理日 YYYY-MM-DD（createdAt 的台北日期）。 */
+  processedDate?: string;
+  /** 實際辦理月 YYYY-MM（createdAt 的台北月份）。 */
+  processedMonth?: string;
+  /**
+   * 報表的跨日／跨月退款明細：只回辦理日在 processedDate／processedMonth 內、歸屬營業日在外的退貨單。
+   * 必須搭配 processedDate 或 processedMonth（否則後端回 422）；此時 storeName 比對辦理門市。
+   */
+  crossPeriod?: boolean;
+  /**
+   * 查原單退貨用：true 時只回至少有一列正數量的銷售單或換貨單，排除整張都是負數量列的純退貨單。
+   */
+  returnableOnly?: boolean;
   minAmount?: number;
   maxAmount?: number;
   status?: OrderStatus | 'all';
   /**
-   * 只看在這些門市結帳的訂單（後端比對 branchId，可多個，OR）。
+   * 只看歸屬這些門市的訂單（可多個，OR）：有綁原單的退貨算原單門市，未綁原單退貨有指定歸屬門市算該門市，其他算辦理門市（crossPeriod 時是辦理門市）。
    * 不送或 all = 全部門市。['__none__'] = 沒有任何一筆。找不到門市時後端回 404 STORE_NOT_FOUND。
    */
   storeName?: string | string[];
@@ -189,6 +232,8 @@ export function hasOrderHistoryFilter(params: OrderSearchParams | undefined): bo
     params.businessDateFrom,
     params.businessDateTo,
     params.month,
+    params.processedDate,
+    params.processedMonth,
   ].some((value) => typeof value === 'string' && value.trim() !== '');
   const amount = [params.minAmount, params.maxAmount].some(
     (value) => typeof value === 'number' && Number.isFinite(value)

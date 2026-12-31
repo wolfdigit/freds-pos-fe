@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { checkoutService, systemService } from '@/services';
 import type { CheckoutOrder, PaymentMethodType } from '@/types/checkout';
-import { POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
+import { orderKind, POINTS_DISCOUNT_AMOUNT } from '@/types/checkout';
 import type {
+  CrossPeriodRefunds,
   DailyReportSummary,
   DailyReportTotals,
   MonthlyReportTotals,
@@ -10,10 +11,17 @@ import type {
   PointsRedemptionItem,
   PointsRedemptionReport,
 } from '@/types/report';
-import { emptyPointsRedemption, normalizePointsRedemption, PAYMENT_METHOD_OPTIONS, pointsRedemptionFromItems } from '@/types/report';
-import { isYmd, isYearMonth, shiftYmd, shiftYearMonth, taipeiDate, taipeiMonth, taipeiToday } from '@/utils/date';
+import {
+  emptyCrossPeriodRefunds,
+  emptyPointsRedemption,
+  normalizePointsRedemption,
+  PAYMENT_METHOD_OPTIONS,
+  pointsRedemptionFromItems,
+} from '@/types/report';
+import { isYmd, isYearMonth, shiftYmd, shiftYearMonth, taipeiMonth, taipeiToday } from '@/utils/date';
 import { safeAdd } from '@/utils/currency';
 import { orderAmountBreakdown } from '@/utils/orderBreakdown';
+import { orderBusinessDate } from '@/utils/orderDates';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import { ALL_SELECTED, defaultCashierSelection, defaultStoreSelection, pruneSelection, selectionQuery, type MultiSelection } from '../reportMultiFilter';
@@ -56,18 +64,72 @@ function chosenPayments(method: PaymentArgument): PaymentMethodType[] | 'all' | 
 /**
  * 日報表的折讓與點數折抵。有原價時用 orderAmountBreakdown 拆開，
  * 折讓不含點數折抵（與後端結帳寫入的 discountAmount 相同）。
+ * 換貨單（有正數量列也有負數量列）：換回的原貨價（負數量列的 |小計|）算折讓，
+ * 負數量列不算點數折抵，與後端報表相同。
  * 測試或舊資料沒有原價時，改用訂單上已算好的欄位。
  */
 export function reportDiscountSplit(order: CheckoutOrder): { discount: number; points: number } {
-  const breakdown = orderAmountBreakdown(order.items);
+  const isExchange = orderKind(order) === 'exchange';
+  const lines = isExchange ? order.items.filter((item) => item.quantity > 0) : order.items;
+  const exchangeReturned = isExchange
+    ? safeAdd(...order.items.filter((item) => item.quantity < 0).map((item) => Math.abs(item.subtotal)))
+    : 0;
+  const breakdown = orderAmountBreakdown(lines);
   const canSplit = order.items.some(
     (item) => typeof item.originalPrice === 'number' && Number.isFinite(item.originalPrice),
   );
   if (canSplit) {
     // priceAdjustment 減價為負；報表折讓與 discountAmount 一樣用正數表示減價。
-    return { discount: -breakdown.priceAdjustment, points: breakdown.pointsDiscount };
+    return { discount: safeAdd(-breakdown.priceAdjustment, exchangeReturned), points: breakdown.pointsDiscount };
   }
-  return { discount: order.discountAmount, points: order.pointsDiscountAmount ?? 0 };
+  return { discount: safeAdd(order.discountAmount, exchangeReturned), points: order.pointsDiscountAmount ?? 0 };
+}
+
+/**
+ * 跨日／跨月退款加總（mock 與測試用，規則與後端相同）：orders 是已篩好的跨期退貨單。
+ * 有選付款方式時只看含該付款方式的單，付款統計也只算那種付款。
+ */
+export function buildCrossPeriodRefunds(
+  orders: CheckoutOrder[],
+  selectedPaymentMethod: PaymentMethodType | readonly PaymentMethodType[] | 'all' = 'all',
+): CrossPeriodRefunds {
+  const allowed: Set<string> | null =
+    selectedPaymentMethod === 'all'
+      ? null
+      : new Set<string>(Array.isArray(selectedPaymentMethod) ? selectedPaymentMethod : [selectedPaymentMethod]);
+  const matched = allowed === null ? orders : orders.filter((o) => o.payments.some((p) => allowed.has(p.type)));
+  let returnedQuantity = 0;
+  let refundAmount = 0;
+  const paymentMap = new Map<PaymentMethodType, { count: number; totalAmount: number }>();
+  for (const order of matched) {
+    for (const item of order.items) {
+      if (item.quantity < 0) {
+        returnedQuantity += Math.abs(item.quantity);
+        refundAmount = safeAdd(refundAmount, Math.abs(item.subtotal));
+      }
+    }
+    for (const p of order.payments) {
+      if (allowed !== null && !allowed.has(p.type)) continue;
+      const current = paymentMap.get(p.type) || { count: 0, totalAmount: 0 };
+      current.count += 1;
+      current.totalAmount = safeAdd(current.totalAmount, p.amount);
+      paymentMap.set(p.type, current);
+    }
+  }
+  const refunded = safeAdd(...Array.from(paymentMap.values()).map((v) => Math.abs(Math.min(0, v.totalAmount))));
+  const paymentStats: PaymentMethodStat[] = PAYMENT_METHOD_OPTIONS.filter((opt) => opt.type !== 'all')
+    .map((opt) => {
+      const stat = paymentMap.get(opt.type as PaymentMethodType) || { count: 0, totalAmount: 0 };
+      return {
+        type: opt.type as PaymentMethodType,
+        label: opt.label,
+        count: stat.count,
+        totalAmount: stat.totalAmount,
+        percentage: refunded > 0 ? (Math.abs(Math.min(0, stat.totalAmount)) / refunded) * 100 : 0,
+      };
+    })
+    .filter((stat) => stat.count > 0 || stat.totalAmount !== 0);
+  return { count: matched.length, returnedQuantity, refundAmount, paymentStats };
 }
 
 export function emptyDailyReportTotals(date: string): DailyReportTotals {
@@ -85,6 +147,7 @@ export function emptyDailyReportTotals(date: string): DailyReportTotals {
     totalDiscountAmount: 0,
     totalPointsDiscountAmount: 0,
     paymentStats: [],
+    crossPeriodRefunds: emptyCrossPeriodRefunds(),
     pointsRedemption: emptyPointsRedemption(),
   };
 }
@@ -102,8 +165,10 @@ function pointsDiscountForLine(originalPrice: number, quantity: number): number 
 export function buildPointsRedemption(orders: CheckoutOrder[]): PointsRedemptionReport {
   const groups = new Map<string, PointsRedemptionItem>();
   for (const order of orders) {
+    const kind = orderKind(order);
     for (const item of order.items ?? []) {
       if (!item?.pointsDiscountApplied) continue;
+      if ((item.quantity || 0) < 0 && kind === 'exchange') continue;
       const productId = item.productId ?? '';
       const sku = item.sku ?? '';
       const name = item.name ?? '';
@@ -135,6 +200,7 @@ function totalsFromReport(
     ...emptyDailyReportTotals(periodLabel),
     ...report,
     date: reportDate || periodLabel,
+    crossPeriodRefunds: report.crossPeriodRefunds ?? emptyCrossPeriodRefunds(),
     pointsRedemption: normalizePointsRedemption(report.pointsRedemption),
   };
 }
@@ -169,6 +235,8 @@ export function buildDailyReportSummary(
   let totalReturnOrdersCount = 0;
   let totalRefundAmount = 0;
   for (const order of dayOrders) {
+    // 換貨單的負數量列不算退貨／退款（換回的原貨價記成折讓），與後端相同。
+    if (orderKind(order) !== 'return') continue;
     let hasReturnInThisOrder = false;
     for (const item of order.items) {
       if (item.quantity < 0) {
@@ -513,10 +581,10 @@ export function useDailyReport() {
   const availableDatesWithOrders = useMemo(() => {
     const dates = new Set<string>();
     for (const order of recentOrders) {
-      dates.add(taipeiDate(order.createdAt));
+      dates.add(orderBusinessDate(order));
     }
     for (const order of pageOrders) {
-      dates.add(taipeiDate(order.createdAt));
+      dates.add(orderBusinessDate(order));
     }
     return Array.from(dates).filter(Boolean).sort((a, b) => (a < b ? 1 : -1));
   }, [pageOrders, recentOrders]);

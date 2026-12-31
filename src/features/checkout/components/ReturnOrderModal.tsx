@@ -15,7 +15,7 @@ import { useToastStore } from '@/components/feedback/toastStore';
 import { formatCurrency } from '@/utils/currency';
 import { formatDateTime } from '@/utils/date';
 import type { Product } from '@/types/product';
-import type { CheckoutOrder, CheckoutOrderItem, OrderSearchParams } from '@/types/checkout';
+import { orderKind, type CheckoutOrder, type CheckoutOrderItem, type OrderSearchParams } from '@/types/checkout';
 
 /** 每次查詢只抓一頁；捲到清單底部自動載入下一頁。 */
 export const RETURN_ORDER_PAGE_SIZE = 20;
@@ -54,7 +54,24 @@ export function buildReturnOrderFilters(input: ReturnOrderFilterInput): OrderSea
     keyword: input.customerKeyword.trim() || undefined,
     minAmount: amount,
     maxAmount: amount,
+    // 純退貨單不能當原單，交給後端在分頁前排除（total 與頁數才正確）。
+    returnableOnly: true,
   };
+}
+
+/** 只有正數量的購買列可以退；換貨單裡的負數量退貨列、純退貨單的列都不算。 */
+export function isPurchasedLine(item: Pick<CheckoutOrderItem, 'quantity'>): boolean {
+  return item.quantity > 0;
+}
+
+/** 純退貨單（或沒有任何購買列的單）不可選成退貨原單。 */
+export function canBeReturnOriginal(order: CheckoutOrder): boolean {
+  return orderKind(order) !== 'return' && order.items.some(isPurchasedLine);
+}
+
+/** 退貨 modal 內原單品項列的唯一 key（選取狀態、列表 React key 同源）。 */
+export function getReturnOrderItemKey(order: CheckoutOrder, item: CheckoutOrderItem): string {
+  return `${order.id}_${item.id}`;
 }
 
 function appendUnique(current: CheckoutOrder[], next: CheckoutOrder[]): CheckoutOrder[] {
@@ -117,15 +134,11 @@ export function ReturnOrderModal({
   /** 目前清單用的篩選條件；載入下一頁沿用它，避免使用者改了欄位但還沒按查詢時混到不同條件。 */
   const appliedFiltersRef = useRef<OrderSearchParams>({});
 
-  // 複選品項狀態：key 為 `${order.id}_${item.productId || (item as any).id}_${item.sku}`
+  // 複選品項狀態：key 見 getReturnOrderItemKey
   const [selectedItems, setSelectedItems] = useState<Record<string, SelectedReturnItemEntry>>({});
 
   const { importReturnItem, addUnlinkedReturnItem, attachedCustomer } = useCartStore();
   const showToast = useToastStore((s) => s.showToast);
-
-  const getItemKey = (order: CheckoutOrder, item: CheckoutOrderItem) => {
-    return `${order.id}_${item.productId || (item as any).id}_${item.sku}`;
-  };
 
   if (open !== trackedOpen) {
     setTrackedOpen(open);
@@ -261,7 +274,7 @@ export function ReturnOrderModal({
 
   // 單獨品項勾選 / 取消勾選 (支援複選)
   const handleToggleItem = (order: CheckoutOrder, item: CheckoutOrderItem) => {
-    const key = getItemKey(order, item);
+    const key = getReturnOrderItemKey(order, item);
     if (selectedItems[key]) {
       // 取消選取
       const updated = { ...selectedItems };
@@ -276,6 +289,11 @@ export function ReturnOrderModal({
         `原單屬於會員【${order.customerName || order.customerId}】，不可在當前會員【${attachedCustomer.name}】之結帳中退貨`,
         'error'
       );
+      return;
+    }
+
+    if (!canBeReturnOriginal(order) || !isPurchasedLine(item)) {
+      showToast('退貨單的品項不可作為退貨原單', 'warning');
       return;
     }
 
@@ -426,6 +444,7 @@ export function ReturnOrderModal({
       [unlinkedKey]: {
         unlinkedProduct: prefillProduct,
         item: {
+          id: `unlinked-${prefillProduct.id}`,
           productId: prefillProduct.id,
           sku: prefillProduct.sku,
           name: prefillProduct.name,
@@ -565,13 +584,16 @@ export function ReturnOrderModal({
               <Spinner />
               <p className="text-sm">查詢歷史訂單中...</p>
             </div>
-          ) : orders.length === 0 ? (
+          ) : orders.filter(canBeReturnOriginal).length === 0 ? (
             <div className="py-12 text-center text-zinc-500 rounded-xl border border-dashed border-zinc-800">
               <p className="text-sm">查無符合條件之歷史訂單，請調整搜尋條件</p>
             </div>
           ) : (
-            orders.map((order) => {
-              const orderHasSelected = order.items.some((item) => !!selectedItems[getItemKey(order, item)]);
+            orders.filter(canBeReturnOriginal).map((order) => {
+              const purchasedLines = order.items.filter(isPurchasedLine);
+              const orderHasSelected = purchasedLines.some(
+                (item) => !!selectedItems[getReturnOrderItemKey(order, item)]
+              );
 
               return (
                 <div
@@ -609,8 +631,8 @@ export function ReturnOrderModal({
 
                   {/* 訂單內商品列表 (每個品項獨立選取與設定) */}
                   <div className="divide-y divide-zinc-800/40 p-1.5">
-                    {order.items.map((item, idx) => {
-                      const key = getItemKey(order, item);
+                    {order.items.filter(isPurchasedLine).map((item) => {
+                      const key = getReturnOrderItemKey(order, item);
                       const isSelected = !!selectedItems[key];
                       const returned = item.returnedQuantity ?? 0;
                       const remaining = item.quantity - returned;
@@ -618,7 +640,7 @@ export function ReturnOrderModal({
 
                       return (
                         <div
-                          key={idx}
+                          key={key}
                           className={`p-2.5 rounded-lg transition-all ${
                             !isSelectable
                               ? 'opacity-40 bg-zinc-950/20'

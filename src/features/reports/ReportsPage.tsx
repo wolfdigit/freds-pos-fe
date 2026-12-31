@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { checkoutService } from '@/services';
 import { businessDateQuery, monthQuery, useDailyReport } from './hooks/useDailyReport';
 import { DailyReportTable } from './components/DailyReportTable';
+import { CrossPeriodRefundsPanel } from './components/CrossPeriodRefundsPanel';
+import { useCrossPeriodRefundList } from './hooks/useCrossPeriodRefundList';
 import { PointsRedemptionScreen } from './components/PointsRedemptionSection';
 import type { OrderSearchParams, PaymentMethodType } from '@/types/checkout';
 import { PAYMENT_METHOD_OPTIONS } from '@/types/report';
@@ -95,6 +97,34 @@ export function ReportsPage() {
     if (!cashiersLoaded) return;
     pruneCashierSelection(cashierIds);
   }, [cashiersLoaded, cashierIds, pruneCashierSelection]);
+  const crossSummary = summary.crossPeriodRefunds;
+  const hasCrossRefunds = (crossSummary?.count ?? 0) > 0;
+  const [crossExpanded, setCrossExpanded] = useState(false);
+  const crossStoreQuery = useMemo(() => selectionQuery(storeSelection), [storeSelection]);
+  const crossPaymentQuery = useMemo(
+    () => selectionQuery(paymentSelection) as PaymentMethodType[] | undefined,
+    [paymentSelection],
+  );
+  const crossCashierQuery = useMemo(() => selectionQuery(cashierSelection), [cashierSelection]);
+  const crossList = useCrossPeriodRefundList({
+    enabled: !isPoints && crossExpanded && hasCrossRefunds,
+    isMonthly,
+    period: periodLabel,
+    storeName: crossStoreQuery,
+    paymentMethod: crossPaymentQuery,
+    cashierId: crossCashierQuery,
+  });
+  const { refresh: refreshCross, reload: reloadCross } = crossList;
+  // 換日期／月份或日報、月報時收合跨期退款明細。
+  useEffect(() => {
+    setCrossExpanded(false);
+  }, [isMonthly, periodLabel]);
+  const handleOrderUpdated = useCallback(async () => {
+    await Promise.all([refreshOrders(), refreshCross()]);
+  }, [refreshOrders, refreshCross]);
+  const handleReload = useCallback(async () => {
+    await Promise.all([reload(), reloadCross()]);
+  }, [reload, reloadCross]);
   const orderExportParams = useMemo((): OrderSearchParams => {
     const storeName = selectionQuery(storeSelection);
     const paymentMethod = selectionQuery(paymentSelection) as PaymentMethodType[] | undefined;
@@ -234,7 +264,7 @@ export function ReportsPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={reload}
+            onClick={handleReload}
             loading={isLoading}
             className="flex items-center gap-1 text-xs px-2.5 py-1"
             title="重新整理訂單數據"
@@ -386,7 +416,7 @@ export function ReportsPage() {
               showStoreColumn={showsStoreColumn(storeSelection)}
               cashierLabels={cashierLabels}
               storeNames={storeNames}
-              onOrderUpdated={refreshOrders}
+              onOrderUpdated={handleOrderUpdated}
               onOpenPoints={() => setReportTab(reportTab === 'monthly' ? 'points-monthly' : 'points')}
               pageTotal={pageTotal}
               hasMore={hasMore}
@@ -396,6 +426,27 @@ export function ReportsPage() {
             />
           )}
         </div>
+      )}
+
+      {!isLoading && !isPoints && hasCrossRefunds && crossSummary && (
+        <CrossPeriodRefundsPanel
+          periodKind={isMonthly ? 'month' : 'day'}
+          summary={crossSummary}
+          expanded={crossExpanded}
+          onToggle={() => setCrossExpanded((value) => !value)}
+          orders={crossList.orders}
+          total={crossList.total}
+          isLoading={crossList.isLoading}
+          loadFailed={crossList.loadFailed}
+          hasMore={crossList.hasMore}
+          isLoadingMore={crossList.isLoadingMore}
+          loadMoreFailed={crossList.loadMoreFailed}
+          onLoadMore={crossList.loadMore}
+          onRetry={reloadCross}
+          showStoreColumn={showsStoreColumn(storeSelection)}
+          storeNames={storeNames}
+          onOrderUpdated={handleOrderUpdated}
+        />
       )}
     </div>
   );

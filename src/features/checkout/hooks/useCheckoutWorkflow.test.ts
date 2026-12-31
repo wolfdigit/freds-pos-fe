@@ -20,6 +20,7 @@ import { CHECKOUT_IDEMPOTENCY_STORAGE_KEY, clearCheckoutKey } from '../checkoutI
 import {
   CHECKOUT_PRODUCT_NOT_FOUND_MESSAGE,
   CHECKOUT_UNCERTAIN_MESSAGE,
+  RETURN_ORIGINAL_DATES_MIXED_MESSAGE,
   useCheckoutWorkflow,
 } from './useCheckoutWorkflow';
 
@@ -287,3 +288,90 @@ describe('useCheckoutWorkflow points discount payload', () => {
   });
 });
 
+
+describe('useCheckoutWorkflow 退貨營業日', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    clearCheckoutKey();
+    createCheckoutOrder.mockReset();
+    useSessionStore.setState({ storeName: '奇可門市' });
+    useToastStore.setState({ toasts: [] });
+  });
+
+  const refund: PaymentTender[] = [{ type: 'cash', name: '現金退款', amount: -100 }];
+
+  it('整張未綁原單的退貨才送 businessDate', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-1'));
+    setCart([item('p1', -1)]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { businessDate: '2026-11-10' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0].businessDate).toBe('2026-11-10');
+  });
+
+  it('有綁原單或有銷售列時不送 businessDate', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-2'));
+    setCart([{ ...item('p1', -1), originalOrderId: 'o1', originalOrderBusinessDate: '2026-10-01' }]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { businessDate: '2026-11-10' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('businessDate');
+  });
+
+  it('整張未綁原單的退貨才送 attributedBranchId（並去除前後空白）', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-ATTR-1'));
+    setCart([item('p1', -1)]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { businessDate: '2026-11-10', attributedBranchId: ' 線上網購 ' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0].attributedBranchId).toBe('線上網購');
+  });
+
+  it('有綁原單退貨或一般銷售時不送 attributedBranchId', async () => {
+    createCheckoutOrder.mockResolvedValue(receipt('SO-ATTR-2'));
+    setCart([{ ...item('p1', -1), originalOrderId: 'o1', originalOrderBusinessDate: '2026-10-01' }]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund, { attributedBranchId: '線上網購' });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('attributedBranchId');
+
+    createCheckoutOrder.mockClear();
+    setCart([item('p1', 1)]);
+    const { result: saleResult } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await saleResult.current.submitCheckout([{ type: 'cash', name: '現金支付', amount: 100 }], {
+        attributedBranchId: '線上網購',
+      });
+    });
+    expect(createCheckoutOrder.mock.calls[0][0]).not.toHaveProperty('attributedBranchId');
+  });
+
+  it('原單不同天時先擋下，不送出', async () => {
+    setCart([
+      { ...item('p1', -1), originalOrderId: 'o1', originalOrderBusinessDate: '2026-10-01' },
+      { ...item('p2', -1), originalOrderId: 'o2', originalOrderBusinessDate: '2026-10-02' },
+    ]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund);
+    });
+    expect(createCheckoutOrder).not.toHaveBeenCalled();
+    expect(toasts()).toContain(RETURN_ORIGINAL_DATES_MIXED_MESSAGE);
+  });
+
+  it('後端回 RETURN_ORIGINAL_DATES_MIXED 時顯示拆單訊息', async () => {
+    createCheckoutOrder.mockRejectedValue(
+      new ApiError('mixed', 422, 'Unprocessable Entity', '/checkout/orders', undefined, 'RETURN_ORIGINAL_DATES_MIXED'),
+    );
+    setCart([{ ...item('p1', -1), originalOrderId: 'o1' }]);
+    const { result } = renderHook(() => useCheckoutWorkflow());
+    await act(async () => {
+      await result.current.submitCheckout(refund);
+    });
+    expect(toasts()).toContain(RETURN_ORIGINAL_DATES_MIXED_MESSAGE);
+  });
+});
