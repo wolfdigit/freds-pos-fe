@@ -342,6 +342,15 @@ export function useDailyReport() {
   const pruneCashierSelection = useCallback((ids: readonly string[]) => {
     setCashierSelectionState((current) => {
       const pruned = pruneSelection(current, ids);
+      // 清單內容沒變時保留原本的選擇，避免報表與已展開的明細重新載入。
+      if (
+        current.kind === 'some' &&
+        pruned.kind === 'some' &&
+        current.ids.length === pruned.ids.length &&
+        current.ids.every((id, index) => id === pruned.ids[index])
+      ) {
+        return current;
+      }
       // 選到的收銀員都已不在清單時，回到全選，不讓篩選變成全空。
       return pruned.kind === 'none' && current.kind === 'some' ? ALL_SELECTED : pruned;
     });
