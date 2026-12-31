@@ -120,6 +120,7 @@ describe('OrderDetailModal 更改付款方式', () => {
           status: 'refunded',
           items: [
             {
+              id: 'oi-ord-1-0',
               productId: 'p1', sku: 'SKU-1', name: 'Ferrari SF-25 CL16', quantity: -1,
               unitPrice: 350, originalPrice: 350, subtotal: -350, isManualPrice: false,
             },

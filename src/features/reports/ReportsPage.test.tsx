@@ -19,7 +19,7 @@ function order(id: string, branchName: string, branchId = branchName): CheckoutO
     cashierId: 'acct-1',
     cashierName: '店員甲',
     status: 'completed',
-    items: [{ productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
+    items: [{ id: `oi-${id}-0`, productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
     itemsSubtotal: 100,
     discountAmount: 0,
     shippingFee: 0,
@@ -153,6 +153,7 @@ describe('ReportsPage 點數折抵', () => {
         status: 'completed',
         items: [
           {
+            id: 'oi-points-0',
             productId: 'p1',
             sku: 'SKU-1',
             name: '模型',
@@ -208,6 +209,7 @@ describe('ReportsPage 點數折抵', () => {
         status: 'completed',
         items: [
           {
+            id: 'oi-markup-0',
             productId: 'p1',
             sku: 'SKU-1',
             name: '模型',
@@ -435,6 +437,7 @@ describe('ReportsPage 點數兌換報表', () => {
     stubDailyReportApis([
       redeemed('sale', [
         {
+          id: 'oi-sale-0',
           productId: 'prd-hidden-a',
           sku: 'SKU-PTS-A',
           name: '車A',
@@ -448,6 +451,7 @@ describe('ReportsPage 點數兌換報表', () => {
       ], 280),
       redeemed('ret', [
         {
+          id: 'oi-ret-0',
           productId: 'prd-hidden-a',
           sku: 'SKU-PTS-A',
           name: '車A',
@@ -533,6 +537,7 @@ describe('ReportsPage 點數兌換報表', () => {
     stubDailyReportApis([
       redeemed('ret', [
         {
+          id: 'oi-ret-0',
           productId: 'prd-hidden-a',
           sku: 'SKU-PTS-A',
           name: '車A',

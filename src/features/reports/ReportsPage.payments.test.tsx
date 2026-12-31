@@ -19,7 +19,7 @@ function order(id: string, branchId: string, payment = { type: 'cash', name: '�
     cashierId: 'acct-1',
     cashierName: '店員甲',
     status: 'completed',
-    items: [{ productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
+    items: [{ id: `oi-${id}-0`, productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
     itemsSubtotal: 100,
     discountAmount: 0,
     shippingFee: 0,

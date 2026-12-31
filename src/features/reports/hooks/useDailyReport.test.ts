@@ -536,6 +536,7 @@ describe('buildPointsRedemption', () => {
   ): CheckoutOrder['items'][number] => {
     const unitPrice = extra.unitPrice ?? Math.max(0, originalPrice - 360);
     return {
+      id: extra.id ?? `oi-${sku}-${quantity}-${unitPrice}`,
       productId: extra.productId ?? `prd-${sku}`,
       sku,
       name: extra.name ?? `車 ${sku}`,

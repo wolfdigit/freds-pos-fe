@@ -21,6 +21,8 @@ export interface PaymentTender {
 export const POINTS_DISCOUNT_AMOUNT = 360;
 
 export interface CheckoutOrderItem {
+  /** 原單／歷史訂單品項列的唯一 ID；退貨 payload 對應 originalOrderItemId。 */
+  id: string;
   productId: string;
   sku: string;
   name: string;

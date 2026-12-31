@@ -132,6 +132,7 @@ describe('per-page CSV export buttons', () => {
       status: 'completed',
       items: [
         {
+          id: 'oi-sale-0',
           productId: 'prd-a',
           sku: 'SKU-PTS-A',
           name: '車A',

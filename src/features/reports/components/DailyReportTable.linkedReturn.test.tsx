@@ -19,7 +19,7 @@ function mkOrder(
     cashierName: '店長 Fred',
     status,
     businessDate: '2026-12-01',
-    items,
+    items: items.map((item, index) => ({ ...item, id: `oi-${id}-${index}` })),
     itemsSubtotal: total,
     discountAmount: 0,
     shippingFee: 0,
@@ -33,6 +33,7 @@ function mkOrder(
 
 function mkLine(qty: number, originalOrderId?: string): CheckoutOrderItem {
   return {
+    id: originalOrderId ? `oi-${originalOrderId}-${qty}` : `oi-p1-${qty}`,
     productId: 'p1',
     sku: 'SKU-1',
     name: 'Ferrari SF-25 CL16',

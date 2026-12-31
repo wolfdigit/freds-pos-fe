@@ -21,7 +21,7 @@ function refundOrder(index: number): CheckoutOrder {
     kind: 'return',
     businessDate: '2026-11-10',
     items: [
-      { productId: 'p1', sku: 'SKU-1', name: '模型', quantity: -1, unitPrice: 100, originalPrice: 100, subtotal: -100, isManualPrice: false },
+      { id: `oi-r${index}-0`, productId: 'p1', sku: 'SKU-1', name: '模型', quantity: -1, unitPrice: 100, originalPrice: 100, subtotal: -100, isManualPrice: false },
     ],
     itemsSubtotal: -100,
     discountAmount: 0,
