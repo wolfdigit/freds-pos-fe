@@ -161,6 +161,7 @@ function historyOrder(id: string, totalAmount: number, itemName: string): Checko
     status: 'completed',
     items: [
       {
+        id: `oi-${id}-0`,
         productId: 'prod-1',
         sku: 'SKU-1',
         name: itemName,

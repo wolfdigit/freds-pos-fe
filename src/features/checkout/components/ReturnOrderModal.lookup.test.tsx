@@ -15,6 +15,7 @@ vi.mock('@/services', async (importOriginal) => ({
 
 function line(id: string, name: string, quantity: number): CheckoutOrderItem {
   return {
+    id,
     productId: `prod-${id}`,
     sku: `SKU-${id}`,
     name,

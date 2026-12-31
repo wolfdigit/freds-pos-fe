@@ -135,6 +135,7 @@ function product(id: string): Product {
 
 function soldOrder(id: string, businessDate: string, productId: string): CheckoutOrder {
   const item: CheckoutOrderItem = {
+    id: `oi-${id}-0`,
     productId,
     sku: `SKU-${productId}`,
     name: '模型',
@@ -317,7 +318,7 @@ describe('mock 訂單列表排序：退貨單緊跟原售貨單下一條', () =>
       cashierName: '店長 Fred',
       status: 'completed',
       businessDate,
-      items,
+      items: items.map((item, index) => ({ ...item, id: `oi-${id}-${index}` })),
       itemsSubtotal: items.reduce((s, i) => s + i.subtotal, 0),
       discountAmount: 0,
       shippingFee: 0,
@@ -328,6 +329,7 @@ describe('mock 訂單列表排序：退貨單緊跟原售貨單下一條', () =>
       updatedAt: createdAt,
     });
     const line = (qty: number, originalOrderId?: string): CheckoutOrderItem => ({
+      id: originalOrderId ? `oi-${originalOrderId}-${qty}` : `oi-p1-${qty}`,
       productId: 'p1',
       sku: 'SKU-1',
       name: '模型',

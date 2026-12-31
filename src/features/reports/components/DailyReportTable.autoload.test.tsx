@@ -21,6 +21,7 @@ function order(index: number): CheckoutOrder {
     status: 'completed',
     items: [
       {
+        id: `oi-o${index}-0`,
         productId: 'p1',
         sku: 'SKU-1',
         name: '模型',
@@ -151,6 +152,7 @@ describe('DailyReportTable auto-load', () => {
 
   it('hides 正常完成 and summarizes the item list only past three items', () => {
     const line = (name: string) => ({
+      id: `oi-${name}`,
       productId: name,
       sku: name,
       name,

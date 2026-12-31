@@ -18,7 +18,7 @@ function order(id: string, branchName: string, cashierId = 'acct-1'): CheckoutOr
     cashierId,
     cashierName: 'snapshot@example.com',
     status: 'completed',
-    items: [{ productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
+    items: [{ id: `oi-${id}-0`, productId: 'p1', sku: 'SKU-1', name: '模型', quantity: 1, unitPrice: 100, originalPrice: 100, subtotal: 100 }],
     itemsSubtotal: 100,
     discountAmount: 0,
     shippingFee: 0,

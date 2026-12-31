@@ -434,7 +434,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
         const maxReturnable = Math.max(0, item.quantity - (item.returnedQuantity ?? 0));
         const absQty = Math.min(Math.max(1, Math.abs(returnQty)), maxReturnable > 0 ? maxReturnable : Math.abs(returnQty));
         const existingIndex = items.findIndex(
-          (i) => i.originalOrderId === order.id && (i.productId === item.productId || i.originalOrderItemId === (item as any).id)
+          (i) => i.originalOrderId === order.id && i.originalOrderItemId === item.id
         );
 
         if (existingIndex !== -1) {
@@ -469,7 +469,7 @@ export const useCartStore = create<CartStore>()((set, get) => ({
           quantity: -absQty,
           originalOrderId: order.id,
           originalOrderNumber: order.orderNumber,
-          originalOrderItemId: (item as any).id || item.productId,
+          originalOrderItemId: item.id,
           originalOrderCustomerId: order.customerId,
           originalOrderCustomerName: order.customerName,
           originalOrderPaymentType: mainPaymentType(order),

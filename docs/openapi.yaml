@@ -2154,6 +2154,7 @@ components:
     CheckoutOrderItem:
       type: object
       required:
+        - id
         - productId
         - sku
         - name
@@ -2163,6 +2164,9 @@ components:
         - quantity
         - subtotal
       properties:
+        id:
+          type: string
+          description: 訂單品項列唯一 ID，對應退貨的 originalOrderItemId
         productId:
           type: string
         sku:

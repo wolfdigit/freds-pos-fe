@@ -4,7 +4,7 @@ import type { CheckoutOrder } from '@/types/checkout';
 import { ReceiptDocument, receiptQuantityLabel } from './ReceiptDocument';
 
 function line(name: string, unitPrice: number, quantity: number) {
-  return { productId: name, sku: name, name, originalPrice: unitPrice, unitPrice, quantity, isManualPrice: false, subtotal: unitPrice * quantity };
+  return { id: `oi-${name}-${quantity}`, productId: name, sku: name, name, originalPrice: unitPrice, unitPrice, quantity, isManualPrice: false, subtotal: unitPrice * quantity };
 }
 
 function order(items: ReturnType<typeof line>[]): CheckoutOrder {
