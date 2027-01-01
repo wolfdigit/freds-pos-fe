@@ -4,7 +4,7 @@ import { checkoutService, systemService } from '@/services';
 import { useSessionStore } from '@/store/sessionStore';
 import { useUiStore } from '@/store/uiStore';
 import type { CheckoutOrder, OrderPageParams } from '@/types/checkout';
-import type { StoreDto } from '@/types/system';
+import type { CashierChoice, StoreDto } from '@/types/system';
 import { activeAutoLoadObserver, installFakeIntersectionObserver } from '@/test/fakeIntersectionObserver';
 import { emptyDailyReportTotals } from './hooks/useDailyReport';
 import { ReportsPage } from './ReportsPage';
@@ -120,4 +120,37 @@ describe('ReportsPage 跨日／跨月退款區塊', () => {
     await screen.findByText(/查無符合條件/);
     expect(screen.queryByTestId('cross-period-refunds')).toBeNull();
   });
+
+  it('延遲載入相同的收銀員清單時，不重新載入已展開的跨期退款', async () => {
+    const cashiers: CashierChoice[] = [
+      { id: useSessionStore.getState().cashierId, email: 'a@example.com' },
+      { id: 'other-cashier', email: 'b@example.com' },
+    ];
+    let releaseSecond: () => void = () => {};
+    const second = new Promise<CashierChoice[]>((resolve) => {
+      releaseSecond = () => resolve(cashiers);
+    });
+    vi.spyOn(systemService, 'listCashierChoices')
+      .mockResolvedValueOnce(cashiers)
+      .mockImplementationOnce(() => second);
+
+    render(<ReportsPage />);
+    const panel = await screen.findByTestId('cross-period-refunds');
+    fireEvent.click(within(panel).getByTestId('cross-period-toggle'));
+    await waitFor(() => expect(within(panel).getAllByTestId('cross-period-row')).toHaveLength(50));
+    act(() => activeAutoLoadObserver().fire());
+    await waitFor(() => expect(within(panel).getAllByTestId('cross-period-row')).toHaveLength(60));
+    const dailyCalls = vi.mocked(checkoutService.getDailyReport).mock.calls.length;
+
+    await act(async () => {
+      releaseSecond();
+      await second;
+    });
+
+    expect(vi.mocked(checkoutService.getDailyReport).mock.calls.length).toBe(dailyCalls);
+    expect(screen.getByTestId('cross-period-refunds')).toBe(panel);
+    expect(within(panel).getAllByTestId('cross-period-row')).toHaveLength(60);
+    expect(pageCalls.filter((p) => p.crossPeriod).map((p) => p.page)).toEqual([1, 2]);
+  });
+
 });
