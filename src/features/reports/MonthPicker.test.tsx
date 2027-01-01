@@ -50,7 +50,7 @@ describe('MonthPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: '選擇結算月份' }));
     const dialog = screen.getByRole('dialog', { name: '選擇月份' });
     fireEvent.click(within(dialog).getByRole('button', { name: '上一年' }));
-    expect(screen.getByText(`${Number(taipeiMonth().slice(0, 4)) - 1} 年`)).toBeInTheDocument();
+    expect(screen.getByText(`${Number(previous.slice(0, 4)) - 1} 年`)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '顯示本月' }));
     expect(onChange).not.toHaveBeenCalled();
