@@ -24,6 +24,7 @@ export interface CreateCustomerRequest {
   email?: string | null;
   vipTier?: VipTier;
   note?: string;
+  confirmDuplicatePhone?: boolean;
 }
 
 export interface UpdateCustomerRequest {
@@ -32,6 +33,7 @@ export interface UpdateCustomerRequest {
   email?: string | null;
   vipTier?: VipTier;
   note?: string;
+  confirmDuplicatePhone?: boolean;
 }
 
 export interface CustomerSearchParams {

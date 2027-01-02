@@ -44,11 +44,11 @@ export class HttpCustomerService implements ICustomerService {
   }
 
   async createCustomer(request: CreateCustomerRequest): Promise<Customer> {
-    return httpClient.post<Customer>('/customers', request);
+    return httpClient.post<Customer>('/customers', request, { silentToast: true });
   }
 
   async updateCustomer(id: string, request: UpdateCustomerRequest): Promise<Customer | null> {
-    return httpClient.put<Customer>(`/customers/${id}`, request);
+    return httpClient.put<Customer>(`/customers/${id}`, request, { silentToast: true });
   }
 
   async deleteCustomer(id: string): Promise<void> {

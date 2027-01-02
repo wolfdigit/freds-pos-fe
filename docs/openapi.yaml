@@ -969,13 +969,17 @@ paths:
       tags: [customers]
       operationId: searchCustomers
       summary: Search customers
-      description: Maps to `ICustomerService.searchCustomers`. Empty query returns all with pagination.
+      description: |
+        Maps to `ICustomerService.searchCustomers`. Empty query returns all with pagination.
+        Phone keyword matching uses the same normalization key as duplicate checks
+        (see `CreateCustomerRequest.phone`): spaces, hyphens, and parentheses are ignored,
+        and `+886` is treated as a leading `0`.
       parameters:
         - name: keyword
           in: query
           schema:
             type: string
-          description: Phone, name, or email for fuzzy matching
+          description: Phone, name, or email for fuzzy matching. Phone matching is normalized.
         - name: vipTier
           in: query
           schema:
@@ -1009,7 +1013,17 @@ paths:
       tags: [customers]
       operationId: createCustomer
       summary: Create customer
-      description: Maps to `ICustomerService.createCustomer`. Server assigns `id` and `createdAt`.
+      description: |
+        Maps to `ICustomerService.createCustomer`. Server assigns `id` and `createdAt`.
+        `phone` is converted to half-width, then validated (digits including full-width ０-９,
+        a leading `+` or full-width `＋`, any Unicode whitespace including NBSP, `-` and full-width `－`,
+        and parentheses `()` / `（）`; letters and other symbols are rejected).
+        Invalid phones return `422` `CUSTOMER_PHONE_INVALID`.
+        Duplicate phones return `409` `CUSTOMER_PHONE_DUPLICATE`.
+        An exact raw match (`exactMatch: true`) cannot be overridden.
+        A normalized-only match (`exactMatch: false`) can be confirmed by resending with
+        `confirmDuplicatePhone: true`.
+        The customer response stores the submitted `phone` string and does not include `phoneNormalized`.
       requestBody:
         required: true
         content:
@@ -1023,6 +1037,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Customer'
+        '409':
+          description: |
+            Phone already used by another customer (`CUSTOMER_PHONE_DUPLICATE`),
+            or email already used (`CUSTOMER_EMAIL_DUPLICATE`).
+            For phone duplicates, `exactMatch: true` means the raw phone string is identical
+            and cannot be overridden. `exactMatch: false` means only the normalized key matches;
+            resend with `confirmDuplicatePhone: true` to create anyway.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CustomerPhoneDuplicateError'
+                  - $ref: '#/components/schemas/BusinessError'
+              examples:
+                exactPhone:
+                  value:
+                    code: CUSTOMER_PHONE_DUPLICATE
+                    message: 此電話與既有會員的電話格式完全相同
+                    exactMatch: true
+                    existingCustomers:
+                      - id: cust-001
+                        name: 範例客戶
+                        phone: '0900000000'
+                normalizedPhone:
+                  value:
+                    code: CUSTOMER_PHONE_DUPLICATE
+                    message: 電話號碼與其他會員重複
+                    exactMatch: false
+                    existingCustomers:
+                      - id: cust-001
+                        name: 範例客戶
+                        phone: '0900000000'
+                email:
+                  value:
+                    code: CUSTOMER_EMAIL_DUPLICATE
+                    message: 電子信箱已存在
+        '422':
+          description: Phone failed validation (`CUSTOMER_PHONE_INVALID`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessError'
+              example:
+                code: CUSTOMER_PHONE_INVALID
+                message: 電話格式不正確：僅允許數字、開頭的 +、空白、-、括號；不可含字母或其他符號
 
   /customers/export:
     get:
@@ -1071,7 +1130,15 @@ paths:
       tags: [customers]
       operationId: updateCustomer
       summary: Update customer information
-      description: Maps to `ICustomerService.updateCustomer`.
+      description: |
+        Maps to `ICustomerService.updateCustomer`.
+        When `phone` is sent and differs from the stored value, the same validation and
+        duplicate rules as create apply: `422` `CUSTOMER_PHONE_INVALID` for invalid phones,
+        `409` `CUSTOMER_PHONE_DUPLICATE` for duplicates.
+        An exact raw match (`exactMatch: true`) cannot be overridden.
+        A normalized-only match (`exactMatch: false`) can be confirmed by resending with
+        `confirmDuplicatePhone: true`.
+        The customer response stores the submitted `phone` string and does not include `phoneNormalized`.
       parameters:
         - $ref: '#/components/parameters/CustomerId'
       requestBody:
@@ -1089,6 +1156,51 @@ paths:
                 $ref: '#/components/schemas/Customer'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            Phone already used by another customer (`CUSTOMER_PHONE_DUPLICATE`),
+            or email already used (`CUSTOMER_EMAIL_DUPLICATE`).
+            For phone duplicates, `exactMatch: true` means the raw phone string is identical
+            and cannot be overridden. `exactMatch: false` means only the normalized key matches;
+            resend with `confirmDuplicatePhone: true` to update anyway.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CustomerPhoneDuplicateError'
+                  - $ref: '#/components/schemas/BusinessError'
+              examples:
+                exactPhone:
+                  value:
+                    code: CUSTOMER_PHONE_DUPLICATE
+                    message: 此電話與既有會員的電話格式完全相同
+                    exactMatch: true
+                    existingCustomers:
+                      - id: cust-001
+                        name: 範例客戶
+                        phone: '0900000000'
+                normalizedPhone:
+                  value:
+                    code: CUSTOMER_PHONE_DUPLICATE
+                    message: 電話號碼與其他會員重複
+                    exactMatch: false
+                    existingCustomers:
+                      - id: cust-001
+                        name: 範例客戶
+                        phone: '0900000000'
+                email:
+                  value:
+                    code: CUSTOMER_EMAIL_DUPLICATE
+                    message: 電子信箱已存在
+        '422':
+          description: Phone failed validation (`CUSTOMER_PHONE_INVALID`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessError'
+              example:
+                code: CUSTOMER_PHONE_INVALID
+                message: 電話格式不正確：僅允許數字、開頭的 +、空白、-、括號；不可含字母或其他符號
     delete:
       tags: [customers]
       operationId: deleteCustomer
@@ -1614,6 +1726,10 @@ components:
         - PRODUCT_NOT_FOUND
         - PRODUCT_SKU_DUPLICATE
         - PRODUCT_NOT_IN_STORE
+        - CUSTOMER_PHONE_INVALID
+        - CUSTOMER_PHONE_DUPLICATE
+        - CUSTOMER_EMAIL_DUPLICATE
+        - CUSTOMER_NOT_FOUND
         - ORDER_NOT_FOUND
         - LOCATION_NOT_FOUND
         - INVALID_LOCATION_TRANSFER
@@ -2465,7 +2581,9 @@ components:
           description: Customer_Name (客戶姓名/名稱)
         phone:
           type: string
-          description: Phone (電話/手機)
+          description: |
+            Phone (電話/手機). Stored as submitted (trimmed). The customer response
+            does not include `phoneNormalized`.
         email:
           type: string
           format: email
@@ -2496,6 +2614,57 @@ components:
           readOnly: true
           description: 更新人員 (後端由 Auth 取得)
 
+    CustomerPhone:
+      type: string
+      description: |
+        Customer phone. Input is converted to half-width before validation and normalization.
+        Allowed after conversion: digits (full-width `０-９` accepted), a leading `+`
+        (full-width `＋` accepted), any Unicode whitespace including NBSP (treated as a space),
+        `-` (full-width `－` accepted), and parentheses `()` / `（）`.
+        Letters and other symbols are rejected. At most one `+`, and it must be the first character.
+        Duplicate checks compare both the raw trimmed string (`exactMatch: true`) and a
+        normalized key: convert to half-width, strip Unicode whitespace / `-` / parentheses;
+        convert `+886…` to a leading `0`. The stored display phone is the trimmed original input.
+      examples:
+        - '0912345678'
+        - '0912-345-678'
+        - '+886912345678'
+        - '０９１２３４５６７８'
+
+    ExistingCustomerBrief:
+      type: object
+      required: [id, name, phone]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+          description: Stored phone string of the matching customer
+
+    CustomerPhoneDuplicateError:
+      type: object
+      required: [code, message, exactMatch, existingCustomers]
+      properties:
+        code:
+          type: string
+          const: CUSTOMER_PHONE_DUPLICATE
+        message:
+          type: string
+        exactMatch:
+          type: boolean
+          description: |
+            `true` when another customer already has the same raw trimmed phone string.
+            Exact raw matches cannot be overridden; `confirmDuplicatePhone` does not allow the write.
+            `false` when the stored phones differ but share the same normalized key.
+            Normalized-only matches can be confirmed by resending with `confirmDuplicatePhone: true`.
+        existingCustomers:
+          type: array
+          description: Summary of matching customers (`id`, `name`, `phone`).
+          items:
+            $ref: '#/components/schemas/ExistingCustomerBrief'
+
     CreateCustomerRequest:
       type: object
       required:
@@ -2505,7 +2674,7 @@ components:
         name:
           type: string
         phone:
-          type: string
+          $ref: '#/components/schemas/CustomerPhone'
         email:
           type: string
           format: email
@@ -2513,6 +2682,11 @@ components:
           $ref: '#/components/schemas/VipTier'
         note:
           type: string
+        confirmDuplicatePhone:
+          type: boolean
+          description: |
+            Optional. When `true`, a normalized-only phone duplicate (`exactMatch: false`) is allowed.
+            Ignored for an exact raw phone match (`exactMatch: true`), which always returns 409.
 
     UpdateCustomerRequest:
       type: object
@@ -2520,7 +2694,7 @@ components:
         name:
           type: string
         phone:
-          type: string
+          $ref: '#/components/schemas/CustomerPhone'
         email:
           type: string
           format: email
@@ -2528,6 +2702,11 @@ components:
           $ref: '#/components/schemas/VipTier'
         note:
           type: string
+        confirmDuplicatePhone:
+          type: boolean
+          description: |
+            Optional. When `true`, a normalized-only phone duplicate (`exactMatch: false`) is allowed.
+            Ignored for an exact raw phone match (`exactMatch: true`), which always returns 409.
 
     CustomerSearchResponse:
       type: object
