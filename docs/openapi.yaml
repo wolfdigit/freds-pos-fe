@@ -1015,8 +1015,10 @@ paths:
       summary: Create customer
       description: |
         Maps to `ICustomerService.createCustomer`. Server assigns `id` and `createdAt`.
-        `phone` is validated after trim (digits, a leading `+`, spaces, `-`, and parentheses;
-        letters and other symbols are rejected). Invalid phones return `422` `CUSTOMER_PHONE_INVALID`.
+        `phone` is converted to half-width, then validated (digits including full-width ０-９,
+        a leading `+` or full-width `＋`, any Unicode whitespace including NBSP, `-` and full-width `－`,
+        and parentheses `()` / `（）`; letters and other symbols are rejected).
+        Invalid phones return `422` `CUSTOMER_PHONE_INVALID`.
         Duplicate phones return `409` `CUSTOMER_PHONE_DUPLICATE`.
         An exact raw match (`exactMatch: true`) cannot be overridden.
         A normalized-only match (`exactMatch: false`) can be confirmed by resending with
@@ -2615,15 +2617,19 @@ components:
     CustomerPhone:
       type: string
       description: |
-        Customer phone after trim. Allowed characters: digits, a leading `+`, spaces, `-`,
-        and parentheses `()` / `（）`. Letters and other symbols are rejected.
-        At most one `+`, and it must be the first character.
+        Customer phone. Input is converted to half-width before validation and normalization.
+        Allowed after conversion: digits (full-width `０-９` accepted), a leading `+`
+        (full-width `＋` accepted), any Unicode whitespace including NBSP (treated as a space),
+        `-` (full-width `－` accepted), and parentheses `()` / `（）`.
+        Letters and other symbols are rejected. At most one `+`, and it must be the first character.
         Duplicate checks compare both the raw trimmed string (`exactMatch: true`) and a
-        normalized key: strip spaces, hyphens, and parentheses; convert `+886…` to a leading `0`.
+        normalized key: convert to half-width, strip Unicode whitespace / `-` / parentheses;
+        convert `+886…` to a leading `0`. The stored display phone is the trimmed original input.
       examples:
         - '0912345678'
         - '0912-345-678'
         - '+886912345678'
+        - '０９１２３４５６７８'
 
     ExistingCustomerBrief:
       type: object

@@ -165,6 +165,38 @@ describe('CustomerModal - 電話驗證與重複', () => {
     expect(screen.getByText(CUSTOMER_PHONE_INVALID_MESSAGE)).toBeInTheDocument();
   });
 
+  it('全形數字與開頭全形＋可通過驗證並送出', async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(customerService, 'createCustomer').mockResolvedValue(
+      makeCustomer({ id: 'new-fw', name: '全形會員', phone: '０９１２３４５６７８' })
+    );
+
+    render(<CustomerModal open customer={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+
+    await user.type(screen.getByLabelText(/客戶姓名/), '全形會員');
+    await user.type(screen.getByLabelText(/手機號碼/), '０９１２３４５６７８');
+    await user.click(screen.getByRole('button', { name: '建立會員' }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy.mock.calls[0][0]).toMatchObject({ phone: '０９１２３４５６７８' });
+  });
+
+  it('電話含 NBSP 可通過驗證並送出', async () => {
+    const user = userEvent.setup();
+    const createSpy = vi.spyOn(customerService, 'createCustomer').mockResolvedValue(
+      makeCustomer({ id: 'new-nbsp', name: '空白會員', phone: '0912\u00A0345678' })
+    );
+
+    render(<CustomerModal open customer={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+
+    await user.type(screen.getByLabelText(/客戶姓名/), '空白會員');
+    await user.type(screen.getByLabelText(/手機號碼/), '0912\u00A0345678');
+    await user.click(screen.getByRole('button', { name: '建立會員' }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy.mock.calls[0][0]).toMatchObject({ phone: '0912\u00A0345678' });
+  });
+
   it('exactMatch true 時顯示不可放行 UI，無仍要建立', async () => {
     const user = userEvent.setup();
     vi.spyOn(customerService, 'createCustomer').mockRejectedValue(
