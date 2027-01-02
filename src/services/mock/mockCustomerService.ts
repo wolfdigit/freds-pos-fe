@@ -9,7 +9,35 @@ import type {
 import { getVipTierName } from '@/types/customer';
 import { getCustomers, setCustomers, simulateDelay } from './storageHelper';
 import { nowIso } from '@/utils/date';
-import { BusinessError } from '@/utils/errors';
+import { normalizeCustomerPhone, validateCustomerPhone } from '@/utils/customerPhone';
+import { BusinessError, CustomerPhoneDuplicateError, type ExistingCustomerBrief } from '@/utils/errors';
+
+function toBrief(customers: Customer[]): ExistingCustomerBrief[] {
+  return customers.map((c) => ({ id: c.id, name: c.name, phone: c.phone }));
+}
+
+function throwPhoneDuplicate(exactMatch: boolean, matches: Customer[]): never {
+  const message = exactMatch ? '此電話與既有會員的電話格式完全相同' : '電話號碼與其他會員重複';
+  throw new CustomerPhoneDuplicateError(message, exactMatch, toBrief(matches));
+}
+
+function assertPhoneAvailable(
+  customers: Customer[],
+  phone: string,
+  normalized: string,
+  confirmDuplicatePhone: boolean | undefined,
+  excludeId?: string
+): void {
+  const others = excludeId ? customers.filter((c) => c.id !== excludeId) : customers;
+
+  const exactMatches = others.filter((c) => c.phone === phone);
+  if (exactMatches.length > 0) throwPhoneDuplicate(true, exactMatches);
+
+  const normMatches = others.filter((c) => normalizeCustomerPhone(c.phone) === normalized);
+  if (normMatches.length > 0 && !confirmDuplicatePhone) {
+    throwPhoneDuplicate(false, normMatches);
+  }
+}
 
 export class MockCustomerService implements ICustomerService {
   async searchCustomers(params?: CustomerSearchParams | string): Promise<CustomerSearchResponse> {
@@ -34,10 +62,11 @@ export class MockCustomerService implements ICustomerService {
 
     if (keyword) {
       const q = keyword.toLowerCase();
+      const normalizedKeyword = normalizeCustomerPhone(keyword);
       filtered = filtered.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
-          c.phone.includes(q) ||
+          normalizeCustomerPhone(c.phone).includes(normalizedKeyword) ||
           (c.email && c.email.toLowerCase().includes(q))
       );
     }
@@ -70,9 +99,11 @@ export class MockCustomerService implements ICustomerService {
     const customers = getCustomers();
 
     const phone = request.phone.trim();
-    if (customers.some((c) => c.phone === phone)) {
-      throw new BusinessError('CUSTOMER_PHONE_DUPLICATE', '手機號碼已存在');
-    }
+    const invalid = validateCustomerPhone(phone);
+    if (invalid) throw new BusinessError('CUSTOMER_PHONE_INVALID', invalid);
+
+    const normalized = normalizeCustomerPhone(phone);
+    assertPhoneAvailable(customers, phone, normalized, request.confirmDuplicatePhone);
 
     const email = request.email ? request.email.trim() : null;
     if (email && customers.some((c) => c.email && c.email.toLowerCase() === email.toLowerCase())) {
@@ -109,8 +140,12 @@ export class MockCustomerService implements ICustomerService {
 
     if (request.phone !== undefined) {
       const phone = request.phone.trim();
-      if (phone !== current.phone && customers.some((c) => c.id !== id && c.phone === phone)) {
-        throw new BusinessError('CUSTOMER_PHONE_DUPLICATE', '手機號碼已存在');
+      if (phone !== current.phone) {
+        const invalid = validateCustomerPhone(phone);
+        if (invalid) throw new BusinessError('CUSTOMER_PHONE_INVALID', invalid);
+
+        const normalized = normalizeCustomerPhone(phone);
+        assertPhoneAvailable(customers, phone, normalized, request.confirmDuplicatePhone, id);
       }
     }
 
@@ -134,8 +169,8 @@ export class MockCustomerService implements ICustomerService {
         request.email === null
           ? null
           : request.email !== undefined
-          ? request.email.trim() || null
-          : current.email,
+            ? request.email.trim() || null
+            : current.email,
       vipTier: nextTier,
       vipTierName: getVipTierName(nextTier),
       note: request.note !== undefined ? request.note.trim() || undefined : current.note,
